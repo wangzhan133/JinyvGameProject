@@ -18,6 +18,9 @@ var _listening := ""
 var _font: Font
 var _save_notice: Label
 var _notice_timer: Timer
+var _volume_label: Label
+var _volume: HSlider
+var _dragging_volume := false
 
 
 func _ready() -> void:
@@ -182,7 +185,19 @@ func _build() -> void:
 	_panel_style(_settings_panel)
 	add_child(_settings_panel)
 
-	_settings_panel.add_child(_label("设 置 · 控 制", Vector2(16, 8), Vector2(300, 22), 16, Color(0.85, 0.97, 1.0)))
+	_settings_panel.add_child(_label("设置 · 控制与音效", Vector2(16, 8), Vector2(210, 22), 16, Color(0.85, 0.97, 1.0)))
+	_volume_label = _label("", Vector2(268, 12), Vector2(90, 20), 11, Color("9be8d8"))
+	_settings_panel.add_child(_volume_label)
+	_volume = HSlider.new()
+	_volume.position = Vector2(350, 9)
+	_volume.size = Vector2(167, 22)
+	_volume.step = 5
+	_volume.value = InputConfig.sound_level
+	_volume.value_changed.connect(_change_volume)
+	_volume.drag_started.connect(func(): _dragging_volume = true)
+	_volume.drag_ended.connect(_save_volume)
+	_settings_panel.add_child(_volume)
+	_volume_label.text = "音效  %d%%" % InputConfig.sound_level
 	_settings_panel.add_child(_label("Esc 返回  ·  1–6 精灵槽  ·  B 建造  ·  选择操作后按下新键", Vector2(16, 32), Vector2(508, 14), 9, Color(0.62, 0.72, 0.82)))
 
 	var cols := HBoxContainer.new()
@@ -225,8 +240,22 @@ func _build() -> void:
 
 	_msg = _label("", Vector2(16, 286), Vector2(360, 16), 10, Color(1.0, 0.85, 0.45))
 	_settings_panel.add_child(_msg)
-	_settings_panel.add_child(_button("恢复默认", Vector2(300, 306), Vector2(100, 24), _on_reset))
+	_settings_panel.add_child(_button("恢复键位", Vector2(300, 306), Vector2(100, 24), _on_reset))
 	_settings_panel.add_child(_button("返 回", Vector2(410, 306), Vector2(100, 24), _on_back))
+
+
+func _change_volume(value: float) -> void:
+	Combat.set_volume(int(value))
+	_volume_label.text = "音效  %d%%" % InputConfig.sound_level
+	if not _dragging_volume:
+		_save_volume(true)
+
+
+func _save_volume(changed: bool) -> void:
+	_dragging_volume = false
+	if changed:
+		InputConfig.save()
+		Combat.cue("boon")
 
 
 func _close_ui() -> void:

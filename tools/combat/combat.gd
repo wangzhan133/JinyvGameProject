@@ -3,6 +3,22 @@ extends Node
 ## 由 project.godot 的 [autoload] 注册为 Combat。
 
 const MAX_NUMBERS := 12
+const CUES := {
+	"hit": preload("res://assets/sound/hit.wav"),
+	"hurt": preload("res://assets/sound/hurt.wav"),
+	"dash": preload("res://assets/sound/dash.wav"),
+	"dodge": preload("res://assets/sound/dodge.wav"),
+	"caught": preload("res://assets/sound/caught.wav"),
+	"miss": preload("res://assets/sound/miss.wav"),
+	"boon": preload("res://assets/sound/boon.wav"),
+	"win": preload("res://assets/sound/win.wav"),
+	"lose": preload("res://assets/sound/lose.wav"),
+	"tide": preload("res://assets/sound/tide.wav"),
+	"whale": preload("res://assets/sound/whale.wav")
+}
+
+var _voices: Dictionary = {}
+var _last_played: Dictionary = {}
 
 var _hitstop_token := 0
 var _shake_token := 0
@@ -16,6 +32,34 @@ func _ready() -> void:
 	])
 	f.font_weight = 600
 	_font = f
+
+
+## 每种提示使用独立的播放通道，避免连击打断鲸歌或结算音。
+func cue(id: String) -> void:
+	if InputConfig.sound_level <= 0 or DisplayServer.get_name() == "headless" or not CUES.has(id):
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(_last_played.get(id, -500)) < 85:
+		return
+	_last_played[id] = now
+	if not _voices.has(id):
+		var player := AudioStreamPlayer.new()
+		player.stream = CUES[id]
+		player.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(player)
+		_voices[id] = player
+	var voice: AudioStreamPlayer = _voices[id]
+	voice.volume_db = linear_to_db(InputConfig.sound_level / 100.0)
+	voice.play()
+
+
+func set_volume(level: int) -> void:
+	InputConfig.sound_level = clampi(level, 0, 100)
+	for player in _voices.values():
+		if InputConfig.sound_level == 0:
+			player.stop()
+		else:
+			player.volume_db = linear_to_db(InputConfig.sound_level / 100.0)
 
 
 ## 命中停顿：把整个游戏时间压到 5%，持续 seconds 秒。
@@ -35,6 +79,8 @@ func hitstop(seconds: float = 0.06) -> void:
 func damage_number(parent: Node, pos: Vector2, amount: float, kind: String = "enemy") -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
+	if kind in ["enemy", "crit"]:
+		cue("hit")
 	var active := get_tree().get_nodes_in_group("damage_numbers")
 	if active.size() >= MAX_NUMBERS:
 		active[0].remove_from_group("damage_numbers")

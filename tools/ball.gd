@@ -120,6 +120,7 @@ func _hit_monster(m: Node2D) -> void:
 		m.retire()
 		if thrower and thrower.has_method("add_tide"):
 			thrower.add_tide(20.0)
+  Combat.cue("caught" if success else "miss")
 	_spawn_flash(m.position, result, success, rate)
 	queue_free()
 
