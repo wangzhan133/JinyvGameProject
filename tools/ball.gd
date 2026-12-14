@@ -136,6 +136,8 @@ func _spawn_flash(pos: Vector2, result: String, ok: bool, rate: float) -> void:
 	label.add_theme_constant_override("outline_size", 3)
 	label.add_theme_color_override("font_outline_color", Color("0b1a28"))
 	label.add_theme_color_override("font_color", Color("97ffca") if ok else Color("ff9b88"))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	DisplayConfig.adapt(label, Vector2(0.5, 1))
 	get_parent().add_child(label)
 	var tween := label.create_tween()
 	tween.tween_property(label, "position:y", label.position.y - 26, 3.0)

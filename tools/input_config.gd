@@ -1,9 +1,13 @@
 extends Node
-## 操作键位：统一读写，默认键 + 自定义，存 user://controls.json。
+## 键位、音效和已确认的显示选项保存在 user://controls.json。
 
 signal changed
 
 const SAVE_PATH := "user://controls.json"
+const AUTO_SCALE := 0.0
+const MIN_UI_SCALE := 0.25
+const MAX_UI_SCALE := 1.0
+const SCALE_STEP := 0.01
 
 const ACTION_ORDER := [
 	"move_up", "move_down", "move_left", "move_right",
@@ -30,6 +34,8 @@ const DEFAULTS := {
 
 var bindings: Dictionary = {}
 var sound_level := 45
+var resolution := ""
+var ui_scale_override := AUTO_SCALE
 var sandbox := false
 
 
@@ -147,16 +153,25 @@ func reset_defaults() -> void:
 	changed.emit()
 
 
-func save() -> void:
+func save() -> bool:
 	if sandbox:
-		return
+		return true
 	var out := {}
 	for id in ACTION_ORDER:
 		out[id] = bindings[id]
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"bindings": out, "sound_level": sound_level}))
-		f.close()
+	var temporary := SAVE_PATH + ".tmp"
+	var f := FileAccess.open(temporary, FileAccess.WRITE)
+	if not f:
+		return false
+	var written := f.store_string(JSON.stringify({
+		"bindings": out, "sound_level": sound_level, "resolution": resolution,
+		"ui_scale": ui_scale_override
+	}))
+	f.flush()
+	var ok := written and f.get_error() == OK
+	f.close()
+	return ok and DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary),
+		ProjectSettings.globalize_path(SAVE_PATH)) == OK
 
 
 func _reset_memory() -> void:
@@ -179,6 +194,13 @@ func _load() -> void:
 		return
 	if typeof(d.get("sound_level")) in [TYPE_INT, TYPE_FLOAT]:
 		sound_level = clampi(int(d.sound_level), 0, 100)
+	if d.get("resolution") is String:
+		resolution = d.resolution
+	var factor = d.get("ui_scale", AUTO_SCALE)
+	if typeof(factor) in [TYPE_INT, TYPE_FLOAT] and factor >= MIN_UI_SCALE and factor <= MAX_UI_SCALE:
+		ui_scale_override = snappedf(factor, SCALE_STEP)
+	else:
+		ui_scale_override = AUTO_SCALE
 	var saved: Variant = d.get("bindings", {})
 	if not (saved is Dictionary):
 		return

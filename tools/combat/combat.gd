@@ -104,6 +104,7 @@ func damage_number(parent: Node, pos: Vector2, amount: float, kind: String = "en
 			lbl.add_theme_color_override("font_color", Color(0.40, 1.0, 0.50))
 		_:
 			lbl.add_theme_color_override("font_color", Color(1.0, 0.93, 0.76))
+	DisplayConfig.adapt(lbl)
 	parent.add_child(lbl)
 	lbl.global_position = pos + Vector2(-4, -6)
 	var tw := lbl.create_tween()
@@ -127,6 +128,7 @@ func popup_text(parent: Node, pos: Vector2, text: String, color: Color = Color(1
 	lbl.add_theme_constant_override("outline_size", 4)
 	lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.08, 0.95))
 	lbl.add_theme_color_override("font_color", color)
+	DisplayConfig.adapt(lbl)
 	parent.add_child(lbl)
 	lbl.global_position = pos + Vector2(-28, -12)
 	var tw := lbl.create_tween()
