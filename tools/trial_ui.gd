@@ -118,8 +118,13 @@ func show_result(won: bool) -> void:
 		if not GameState.pet_inst.is_empty():
 			summary += "    经验 +%d    %s Lv.%d" % [
 				arena.mode.exp, GameState.pet_inst.form_name, arena.outcome.level_after]
+		var news: Array[String] = []
+		if arena.outcome.first:
+			news.append("铁砧铺解锁「%s」配方" % GameState.CHARMS[arena.mode.id].name)
 		if arena.outcome.harvest > 0:
-			summary += "\n安澜居 · %d 块农田可收获" % arena.outcome.harvest
+			news.append("安澜居 · %d 块农田可收获" % arena.outcome.harvest)
+		if not news.is_empty():
+			summary += "\n" + "    ".join(news)
 	UI.rect(_items, Rect2(22, 123, 510, 1), UI.EDGE)
 	UI.label(_items, Rect2(18, 130, 518, 43), summary, 12, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	UI.button(_items, Rect2(86, 186, 185, 34), "再战一场  " + InputConfig.primary_text("interact"), _retry)

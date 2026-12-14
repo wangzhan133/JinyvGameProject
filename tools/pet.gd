@@ -492,6 +492,8 @@ func _pet_hit(t: Node2D, dmg: float, status: String, chance: float, duration: fl
 	if not is_instance_valid(t) or t.is_queued_for_deletion() or not visible:
 		return
 	var real := dmg * power_scale * PetData.multiplier(_element, str(t.get("element")))
+	if GameState.equipped_charm == "spring":
+		real *= 1.12
 	if passive == "wet_crit" and t.has_method("has_status") and t.has_status("wet") \
 			and randf() < 0.25:
 		real *= 1.5
@@ -739,7 +741,7 @@ func take_damage(dmg: float) -> void:
 
 func _down() -> void:
 	_downed = true
-	_downed_t = 8.0
+	_downed_t = 5.0 if GameState.equipped_charm == "rising" else 8.0
 	_rooted = false
 	visible = false
 	Combat.popup_text(get_parent(), global_position + Vector2(0, -24),

@@ -10,13 +10,21 @@ const ARMOR_PRICE := 24
 const WOOD_DEFENSE := 5
 const FREE_SUPPLY := 3
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
+# 配方键沿用竞技场难度 ID，旧通关记录自动解锁。
+const CHARMS := {
+	"calm": {"name": "潮纹坠", "icon": "tide", "price": 60, "effect": "潮汐获取量 +20%"},
+	"rising": {"name": "回响铃", "icon": "bell", "price": 120, "effect": "伙伴力竭时间降至 5 秒"},
+	"spring": {"name": "鲸尾徽", "icon": "fin", "price": 200, "effect": "伙伴直接伤害 +12%"}
+}
 const SEED_PRICE := 8
 const FRUIT_PRICE := 18
 const FRUIT_HEAL := 35
 
 var trial_tier := 0  # 仅用于本次跨场景传递，战斗强化由场景持有。
 var trial_records: Dictionary = {}
+var charms: Array = []
+var equipped_charm := ""
 var dewfruit := 0
 var gold := 0
 var balls := 5
@@ -236,6 +244,36 @@ func buy_armor() -> bool:
 	return true
 
 
+func recipe_unlocked(id: String) -> bool:
+	return CHARMS.has(id) and int(trial_records.get(id, {}).get("wins", 0)) > 0
+
+
+func forge_charm(id: String) -> bool:
+	if not recipe_unlocked(id) or id in charms:
+		return false
+	var cost := int(CHARMS[id].price)
+	if gold < cost:
+		return false
+	gold -= cost
+	charms.append(id)
+	if save():
+		return true
+	gold += cost
+	charms.erase(id)
+	return false
+
+
+func equip_charm(id: String) -> bool:
+	if not id.is_empty() and (not CHARMS.has(id) or id not in charms):
+		return false
+	var previous := equipped_charm
+	equipped_charm = id
+	if save():
+		return true
+	equipped_charm = previous
+	return false
+
+
 func buy_fruit() -> bool:
 	if gold < FRUIT_PRICE:
 		return false
@@ -311,6 +349,7 @@ func _snapshot() -> Dictionary:
 	state.merge({
 		"version": SAVE_VERSION, "gold": gold, "balls": balls, "pokedex": pokedex,
 		"trial_records": trial_records, "dewfruit": dewfruit,
+		"charms": charms, "equipped_charm": equipped_charm,
 		"caught": caught, "storage": storage, "pet_index": pet_index,
 		"equipped_weapon": equipped_weapon, "equipped_armor": equipped_armor,
 		"armor_owned": armor_owned, "home_buildings": home_buildings
@@ -399,6 +438,8 @@ func _valid_save(data: Variant) -> bool:
 				return false
 	if not data.get("pet_inst", {}) is Dictionary or not data.get("pokedex", {}) is Dictionary:
 		return false
+	if not data.get("charms", []) is Array or not data.get("equipped_charm", "") is String:
+		return false
 	if not data.get("trial_records", {}) is Dictionary:
 		return false
 	for result in data.get("trial_records", {}).values():
@@ -428,6 +469,13 @@ func _restore(data: Dictionary) -> void:
 	_reserved_balls = 0
 	dewfruit = maxi(0, int(data.get("dewfruit", 0)))
 	trial_records = data.get("trial_records", {})
+	charms = []
+	for id in data.get("charms", []):
+		if CHARMS.has(id) and id not in charms:
+			charms.append(id)
+	equipped_charm = str(data.get("equipped_charm", ""))
+	if equipped_charm not in charms:
+		equipped_charm = ""
 	pokedex = data.get("pokedex", {})
 	caught = data.get("caught", [])
 	storage = data.get("storage", [])
@@ -437,7 +485,8 @@ func _restore(data: Dictionary) -> void:
 	home_buildings = data.get("home_buildings", [])
 	_extra_fields = data.duplicate()
 	for key in ["version", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
-			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "home_buildings", "trial_records", "dewfruit"]:
+			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "home_buildings", "trial_records", "dewfruit",
+			"charms", "equipped_charm"]:
 		_extra_fields.erase(key)
 
 	var active := int(data.get("pet_index", -1))

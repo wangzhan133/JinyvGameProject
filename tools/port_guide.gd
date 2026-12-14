@@ -39,6 +39,9 @@ func open(page: String, from_guide := false, notice := "") -> void:
 		"arena":
 			name_text = "涨潮竞技场"
 			_trial()
+		"smith":
+			name_text = "铁砧铺 · 饰品"
+			_smith(notice)
 		"herb":
 			name_text = "药草堂"
 			_clinic(notice)
@@ -81,7 +84,8 @@ func _destinations() -> void:
 		tip = "出战   %s   Lv.%d" % [GameState.pet_inst.form_name, GameState.pet_inst.level]
 	if growing + ripe > 0:
 		tip += "     ·     农田   %d 块生长中，%d 块可收获" % [growing, ripe]
-	UI.label(_items, Rect2(16, 241, 546, 26), tip, 11, UI.MUTED)
+	UI.label(_items, Rect2(16, 241, 398, 26), tip, 11, UI.MUTED)
+	UI.button(_items, Rect2(418, 241, 144, 28), "铁砧铺 · 打造饰品", open.bind("smith", true), false, 11)
 
 
 func _visit(action: String) -> void:
@@ -124,6 +128,49 @@ func _enter(index: int) -> void:
 	if error != OK:
 		_busy = false
 		open("arena")
+
+
+func _smith(notice: String) -> void:
+	for i in Rules.MODES.size():
+		var mode: Dictionary = Rules.MODES[i]
+		var id := str(mode.id)
+		var charm: Dictionary = GameState.CHARMS[id]
+		var owned := id in GameState.charms
+		var unlocked := GameState.recipe_unlocked(id)
+		var row := UI.card(_items, Rect2(16, 46 + 64 * i, 546, 58))
+		var icon := TextureRect.new()
+		icon.texture = Art.harbor_icon(charm.icon)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.position = Vector2(14, 6)
+		icon.size = Vector2(45, 45)
+		row.add_child(icon)
+		UI.label(row, Rect2(73, 5, 152, 22), charm.name, 14, UI.GOLD)
+		UI.label(row, Rect2(73, 29, 211, 20), charm.effect, 11, UI.TEXT)
+		var condition := "%s首通解锁" % mode.name
+		if unlocked:
+			condition = "已解锁" if not owned else "已拥有"
+		UI.label(row, Rect2(247, 15, 123, 28), condition, 11, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		var text := "打造 · %d 币" % charm.price
+		var equipped := GameState.equipped_charm == id
+		if owned:
+			text = "已佩戴" if equipped else "佩戴"
+		var enabled: bool = not equipped and (owned or (unlocked and GameState.gold >= charm.price))
+		var callback := _wear.bind(id) if owned else _forge.bind(id)
+		UI.button(row, Rect2(378, 13, 154, 32), text, callback, enabled, 12).disabled = not enabled
+	if notice.is_empty():
+		notice = "每件饰品只需打造一次。可在行囊的人物页切换，同时佩戴一件。"
+	UI.label(_items, Rect2(16, 238, 546, 28), notice, 11, UI.SEA)
+
+
+func _forge(id: String) -> void:
+	if GameState.forge_charm(id):
+		open("smith", _from_guide, "已打造「%s」，点击佩戴即可生效。" % GameState.CHARMS[id].name)
+
+
+func _wear(id: String) -> void:
+	if GameState.equip_charm(id):
+		open("smith", _from_guide, "已佩戴「%s」" % GameState.CHARMS[id].name)
 
 
 func _clinic(notice := "") -> void:

@@ -162,7 +162,8 @@ func add_tide(n: float) -> void:
 	_combat_t = 6.0
 	if flood_t > 0.0:
 		return
-	tide = clampf(tide + n * tide_scale, 0.0, 100.0)
+	var bonus := 1.2 if GameState.equipped_charm == "calm" else 1.0
+	tide = clampf(tide + n * tide_scale * bonus, 0.0, 100.0)
 	if tide >= 100.0:
 		_start_flood()
 

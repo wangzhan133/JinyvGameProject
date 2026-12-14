@@ -22,6 +22,7 @@ func _initialize() -> void:
 	await _warnings()
 	await _companions()
 	await _home()
+	await _charms()
 	Engine.time_scale = 1.0
 	print("[check_adventure] %d / %d PASS" % [_checks - _failed, _checks])
 	quit(0 if _failed == 0 else 1)
@@ -316,5 +317,44 @@ func _home() -> void:
 	click.button_index = MOUSE_BUTTON_RIGHT
 	root.push_input(click, true)
 	_check(gs.home_buildings.is_empty(), "按点击位置删除")
+	scene.queue_free()
+	await process_frame
+
+
+func _charms() -> void:
+	var pet := PetData.make_instance("grass", 0, 5, "renzhen")
+	gs._restore({"version": 3, "gold": 59, "caught": [pet], "pet_index": 0,
+		"trial_records": {"calm": {"wins": 1, "score": 600, "time": 81}}})
+	_check(gs.recipe_unlocked("calm") and not gs.recipe_unlocked("spring"), "旧档按通关难度解锁")
+	_check(not gs.forge_charm("calm") and gs.gold == 59, "余额不足不扣费")
+	gs.gold = 500
+	_check(not gs.forge_charm("spring") and not gs.equip_charm("spring"), "禁止打造锁定配方和佩戴未拥有饰品")
+	_check(gs.forge_charm("calm") and not gs.forge_charm("calm") and gs.gold == 440, "重复打造只结算一次")
+	gs.equip_charm("calm")
+	gs._restore(JSON.parse_string(JSON.stringify(gs._snapshot())))
+	_check(gs.equipped_charm == "calm" and gs.charms == ["calm"], "饰品读档")
+	var scene := await _open_scene("plain")
+	var hero := scene.get_node("Player")
+	var partner := scene.get_node("Pet")
+	hero.add_tide(10.0)
+	_check(is_equal_approx(hero.tide, 12.0), "潮纹坠加成")
+	scene.get_node("Bag")._wear_charm("")
+	_check(gs.equipped_charm == "calm", "战斗中禁止卸下")
+	gs.trial_records.rising = {"wins": 1}
+	gs.trial_records.spring = {"wins": 1}
+	gs.forge_charm("rising")
+	gs.forge_charm("spring")
+	gs.equip_charm("rising")
+	partner.take_damage(10000)
+	_check(is_equal_approx(partner._downed_t, 5.0), "回响铃缩短力竭")
+	partner.restore_for_wave()
+	gs.equip_charm("spring")
+	var mob: Node = scene._make_monster(hero.position + Vector2(60, 0), 2)
+	scene.add_child(mob)
+	var hp: float = mob.hp
+	partner._pet_hit(mob, 10.0, "", 0.0, 0.0)
+	_check(is_equal_approx(hp - mob.hp, 11.2), "鲸尾徽提高直接伤害")
+	hero.add_tide(10.0)
+	_check(is_equal_approx(hero.tide, 22.0), "换装后原效果停止")
 	scene.queue_free()
 	await process_frame

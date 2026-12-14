@@ -313,6 +313,8 @@ func _build_spots() -> void:
 				_spots.append({"pos": door, "label": "进入安澜居", "action": "home"})
 			"arena":
 				_spots.append({"pos": door, "label": "参加涨潮竞技场", "action": "arena"})
+			"smith":
+				_spots.append({"pos": door, "label": "铁砧铺 · 打造饰品", "action": "smith"})
 			"herb":
 				_spots.append({"pos": door, "label": "药草堂 · 潮露果", "action": "herb"})
 			"watch":
@@ -430,7 +432,7 @@ func _do_action(action: String, _spot: Dictionary) -> void:
 			get_tree().change_scene_to_file("res://scenes/home.tscn")
 		"map":
 			_guide.open("guide")
-		"herb", "arena":
+		"herb", "arena", "smith":
 			_guide.open(action)
 		"notice":
 			_show_toast("每片野外有 6 只精灵，全部击败或捕捉即可领取探索奖励。\n%s 标记目标让伙伴留血，%s 朝鼠标方向投球。" % [

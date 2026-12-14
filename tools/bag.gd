@@ -234,14 +234,18 @@ func _character_page() -> void:
 		["helmet", "头盔", "空"],
 		["chest", "胸甲", "简易的木制防具" if armor else "空"],
 		["legs", "护腿", "空"],
-		["accessory", "饰品", "空"]
+		["accessory", "饰品", GameState.CHARMS.get(GameState.equipped_charm, {}).get("name", "空")]
 	]
 	for i in slots.size():
 		var slot: Array = slots[i]
 		var b := UI.button(_body, Rect2(265, i * 34, 307, 29), "    %s     %s" % [slot[1], slot[2]],
 			_pick_equip.bind(str(slot[0])), _equip_slot == slot[0])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.disabled = slot[0] not in ["weapon", "chest"]
+		b.disabled = slot[0] not in ["weapon", "chest", "accessory"]
+	if _equip_slot == "accessory":
+		left.hide()
+		_charm_list(locked)
+		return
 	var can_equip := _equip_slot == "weapon" or GameState.armor_owned
 	var text := "卸下木弓" if bow else "装备木弓"
 	if _equip_slot == "chest":
@@ -252,6 +256,40 @@ func _character_page() -> void:
 		text = "挑战结束后可换装" if hero.in_trial else "脱战后可换装"
 	UI.button(_body, Rect2(265, 179, 307, 33), text, _do_equip, true).disabled = locked or not can_equip
 	_hint.text = "点选装备槽查看操作。卸下木弓后切换为近战。"
+
+
+func _charm_list(locked: bool) -> void:
+	var row := 0
+	for id in GameState.CHARMS:
+		var charm: Dictionary = GameState.CHARMS[id]
+		var worn: bool = id == GameState.equipped_charm
+		var owned: bool = id in GameState.charms
+		var panel := UI.card(_body, Rect2(0, row * 72, 253, 66))
+		var picture := TextureRect.new()
+		picture.texture = Art.harbor_icon(charm.icon)
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.position = Vector2(8, 11)
+		picture.size = Vector2(40, 42)
+		panel.add_child(picture)
+		UI.label(panel, Rect2(54, 6, 122, 23), charm.name, 12, UI.GOLD if worn else UI.TEXT)
+		UI.label(panel, Rect2(54, 32, 147, 22), charm.effect, 10, UI.MUTED)
+		var text := "卸下" if worn else "佩戴"
+		if not owned:
+			text = "未打造"
+		var callback := _wear_charm.bind("" if worn else id)
+		UI.button(panel, Rect2(193, 16, 54, 32), text, callback, worn, 10).disabled = locked or not owned
+		row += 1
+	UI.button(_body, Rect2(265, 179, 307, 33), "返回人物属性", _pick_equip.bind("weapon"))
+	_hint.text = "战斗结束后可切换饰品。" if locked else "每档竞技场首次通关解锁一件饰品，在鲸落港的铁砧铺打造。"
+
+
+func _wear_charm(id: String) -> void:
+	var hero := get_parent().get_node_or_null("Player")
+	if hero and hero.call("in_combat"):
+		return
+	if GameState.equip_charm(id):
+		_refresh()
 
 
 func _pick_equip(slot: String) -> void:
