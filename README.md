@@ -60,11 +60,11 @@
 | [tools/lan/](tools/lan/) | 房间发现、队伍聊天、场景切换、战斗同步与奖励结算 |
 | [assets/](assets/) · [data/](data/) | 游戏资源与数据 |
 
-项目采用 640 × 360 的内部视口，默认窗口为 1280 × 720，使用整数缩放和 GL Compatibility 渲染器。
+项目采用 640 × 360 的内部视口，默认窗口为 1280 × 720，使用等比缩放和 GL Compatibility 渲染器。按 Esc 进入设置可调整分辨率和界面比例。
 
 ## 回归测试
 
-首次导入资源后，在仓库根目录分别运行以下命令，依次检查冒险与装备、战斗、操作设置、精灵战斗风格和竞技场。
+首次导入资源后，在仓库根目录分别运行以下命令，依次检查冒险与装备、战斗、操作设置、精灵战斗风格、竞技场、显示设置和河滩栖息地。
 
 ```sh
 godot --headless --path . --script res://tests/check_adventure.gd
@@ -72,6 +72,8 @@ godot --headless --path . --script res://tests/check_combat.gd
 godot --headless --path . --script res://tests/check_controls.gd
 godot --headless --path . --script res://tests/check_pet_styles.gd
 godot --headless --path . --script res://tests/check_trial.gd
+godot --headless --path . --script res://tests/check_display.gd
+godot --headless --path . --script res://tests/check_riverbank.gd
 ```
 
 联机回归需在两个终端中依次启动房主与客机，第二条命令在房主启动后 14 秒内执行。测试仅使用内存中的游戏进度，覆盖聊天、移动、捕捉、结算、切图、断线与重新加入。
@@ -79,6 +81,20 @@ godot --headless --path . --script res://tests/check_trial.gd
 ```sh
 godot --headless --path . --script res://tests/check_lan.gd -- host 24980
 godot --headless --path . --script res://tests/check_lan.gd -- guest 24980
+```
+
+## Windows 导出验证
+
+安装匹配的 Godot 导出模板后，在仓库根目录用 PowerShell 运行以下命令。测试从构建目录读取单文件程序中的资源，避免源目录里的同名文件掩盖缺失资源。脚本使用内存中的测试进度，检查数据表、图集、着色器、音效及五个场景中的关键操作。
+
+```powershell
+$buildDir = New-Item -ItemType Directory -Path build -Force
+$appFile = Join-Path $buildDir.FullName 'whale_realm.exe'
+$checkFile = (Resolve-Path -LiteralPath 'tests/check_release.gd').Path
+godot --headless --path . --export-release 'Windows Desktop' $appFile
+if ($LASTEXITCODE -ne 0) { throw '导出失败' }
+godot --headless --path $buildDir.FullName --main-pack $appFile --script $checkFile
+if ($LASTEXITCODE -ne 0) { throw '导出验证失败' }
 ```
 
 ## 设计文档
