@@ -5,6 +5,7 @@ const T := 16
 const MAP_W := 40
 const MAP_H := 22
 const UI := preload("res://tools/harbor_ui.gd")
+const Terrain := preload("res://tools/terrain.gd")
 const Art := preload("res://tools/tide_art.gd")
 const BUILD_TYPES := [
 	{"id": "house", "name": "小木屋", "width": 29},
@@ -41,52 +42,18 @@ func _ready() -> void:
 
 
 func _build_map() -> void:
-	var ts := TileSet.new()
-	ts.tile_size = Vector2i(T, T)
-	ts.add_physics_layer(0)
-	var src := TileSetAtlasSource.new()
-	src.texture = load("res://assets/pixels/tiles3.png")
-	src.texture_region_size = Vector2i(T, T)
-	for ty in 6:
-		for tx in 4:
-			src.create_tile(Vector2i(tx, ty))
-	ts.add_source(src, 0)
-	var wall := src.get_tile_data(Vector2i(0, 1), 0)
-	wall.add_collision_polygon(0)
-	wall.set_collision_polygon_points(0, 0, PackedVector2Array([
-		Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)
-	]))
 	var ground := TileMapLayer.new()
 	ground.name = "Ground"
-	ground.tile_set = ts
+	Terrain.prepare(ground)
 	add_child(ground)
 	for y in MAP_H:
 		for x in MAP_W:
-			var is_wall := x == 0 or y == 0 or x == MAP_W - 1 or y == MAP_H - 1
-			if is_wall:
-				ground.set_cell(Vector2i(x, y), 0, Vector2i(0, 1))
-			else:
-				ground.set_cell(Vector2i(x, y), 0, _floor_tile(x, y))
+			var wall := x == 0 or y == 0 or x == MAP_W - 1 or y == MAP_H - 1
+			Terrain.paint(ground, Vector2i(x, y), Terrain.ROAD if wall else Terrain.GRASS, wall)
 	_buildings_root = Node2D.new()
 	_buildings_root.name = "Buildings"
 	_buildings_root.y_sort_enabled = true
 	add_child(_buildings_root)
-
-
-func _floor_tile(x: int, y: int) -> Vector2i:
-	var h := (x * 73856093 + y * 19349663) % 100
-	if h < 0:
-		h = -h
-	if h < 7:
-		return Vector2i(2, 0)
-	elif h < 14:
-		return Vector2i(3, 0)
-	elif h < 40:
-		return Vector2i(1, 0)
-	elif h < 70:
-		return Vector2i(0, 0)
-	else:
-		return Vector2i(3, 3)
 
 
 func _make_player() -> void:

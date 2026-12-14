@@ -3,6 +3,7 @@ extends Node2D
 ## 60 × 40 格，14 栋建筑、钟楼、鲸骨喷泉、进化祭坛和南北两门。
 ## 布局见 游戏策划/鲸域-主城鲸落港规划v1.0.md
 
+const Terrain := preload("res://tools/terrain.gd")
 const Art := preload("res://tools/tide_art.gd")
 const UI := preload("res://tools/harbor_ui.gd")
 const T := 16
@@ -69,37 +70,6 @@ func _setup_font() -> void:
 	_font = f
 
 
-func _make_tileset() -> TileSet:
-	var ts := TileSet.new()
-	ts.tile_size = Vector2i(T, T)
-	ts.add_physics_layer(0)
-	var tex: Texture2D = load("res://assets/pixels/tiles3.png")
-
-	var solid := TileSetAtlasSource.new()
-	solid.texture = tex
-	solid.texture_region_size = Vector2i(T, T)
-
-	var flat := TileSetAtlasSource.new()
-	flat.texture = tex
-	flat.texture_region_size = Vector2i(T, T)
-
-	for ty in 6:
-		for tx in 4:
-			solid.create_tile(Vector2i(tx, ty))
-			flat.create_tile(Vector2i(tx, ty))
-
-	ts.add_source(solid, 0)
-	ts.add_source(flat, 1)
-
-	var td := solid.get_tile_data(Vector2i(0, 1), 0)
-	td.add_collision_polygon(0)
-	td.set_collision_polygon_points(0, 0, PackedVector2Array([
-		Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)
-	]))
-
-	return ts
-
-
 func _goes_through(x: int, y: int) -> bool:
 	if y == 2 and x >= 2 and x <= 57 and x != 28 and x != 29:
 		return false
@@ -123,59 +93,23 @@ func _is_road(x: int, y: int) -> bool:
 	return false
 
 
-func _floor_tile(x: int, y: int) -> Vector2i:
-	if _is_road(x, y):
-		return Vector2i(0, 1)
-	var h := (x * 73856093 + y * 19349663) % 100
-	if h < 0:
-		h = -h
-	if h < 4:
-		return Vector2i(2, 0)
-	elif h < 8:
-		return Vector2i(3, 0)
-	elif h < 40:
-		return Vector2i(0, 0)
-	elif h < 70:
-		return Vector2i(1, 0)
-	elif h < 85:
-		return Vector2i(0, 3)
-	else:
-		return Vector2i(1, 3)
-
-
 func _build_ground() -> void:
-	var ts := _make_tileset()
-
 	var ground := TileMapLayer.new()
 	ground.name = "Ground"
-	ground.tile_set = ts
 	ground.z_index = -20
-	for y in MAP_H:
-		for x in MAP_W:
-			ground.set_cell(Vector2i(x, y), 1, _floor_tile(x, y))
+	Terrain.prepare(ground)
 	add_child(ground)
-
-	var walls := TileMapLayer.new()
-	walls.name = "Walls"
-	walls.tile_set = ts
-	walls.z_index = -19
 	for y in MAP_H:
 		for x in MAP_W:
+			var cell := Vector2i(x, y)
+			var outside := x < 2 or x > 57 or y < 2 or y > 37
+			var bridge := x in [28, 29]
 			if not _goes_through(x, y):
-				walls.set_cell(Vector2i(x, y), 0, Vector2i(0, 1))
-	add_child(walls)
-
-	# 城外土路
-	for y in [0, 1, 38, 39]:
-		for x in [28, 29]:
-			ground.set_cell(Vector2i(x, y), 1, Vector2i(1, 1))
-
-	# 门口杂物（木箱，纯装饰）
-	for c in [Vector2i(41, 17), Vector2i(42, 17), Vector2i(17, 26), Vector2i(18, 26),
-			Vector2i(11, 26), Vector2i(52, 27)]:
-		ground.set_cell(c, 1, Vector2i(1, 2))
-
-	# 地图四边隐形墙
+				Terrain.paint(ground, cell, Terrain.ROAD, true)
+			elif outside and not bridge:
+				Terrain.paint(ground, cell, Terrain.SEA, true)
+			else:
+				Terrain.paint(ground, cell, Terrain.ROAD if _is_road(x, y) else Terrain.GRASS)
 	_add_bounds()
 
 

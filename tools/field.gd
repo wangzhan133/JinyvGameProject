@@ -1,6 +1,8 @@
 extends Node2D
 ## 地形由固定种子生成；每次出港重新挑选可达的遭遇地点。
 
+const Terrain := preload("res://tools/terrain.gd")
+
 @export var map_w := 60
 @export var map_h := 40
 @export var encounter_seed := 0
@@ -18,45 +20,18 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _ground(world_seed: int) -> PackedByteArray:
 	y_sort_enabled = true
-	var patches := FastNoiseLite.new()
-	patches.seed = world_seed
-	patches.frequency = 0.105
-	var ts := TileSet.new()
-	ts.tile_size = Vector2i(16, 16)
-	ts.add_physics_layer(0)
-	var src := TileSetAtlasSource.new()
-	src.texture = load("res://assets/pixels/tiles3.png")
-	src.texture_region_size = Vector2i(16, 16)
-	for ty in 6:
-		for tx in 4:
-			src.create_tile(Vector2i(tx, ty))
-	ts.add_source(src, 0)
-	var wall := src.get_tile_data(Vector2i(0, 1), 0)
-	wall.add_collision_polygon(0)
-	wall.set_collision_polygon_points(0, 0, PackedVector2Array([
-		Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)
-	]))
 	var ground: TileMapLayer = $Ground
 	ground.z_index = -10
-	ground.self_modulate = Color(0.73, 0.88, 1.15) if field_name == "树林" else Color(1.12, 1.05, 0.94)
-	ground.tile_set = ts
-	ground.clear()
-
+	Terrain.prepare(ground)
+	var surface := Terrain.FOREST if field_name == "树林" else Terrain.GRASS
 	rng.seed = world_seed
 	var grid := PackedByteArray()
 	grid.resize(map_w * map_h)
-	grid.fill(1)
-
-	# 草地 + 边界墙
 	for y in map_h:
 		for x in map_w:
-			var is_wall := x == 0 or y == 0 or x == map_w - 1 or y == map_h - 1
-			if is_wall:
-				grid[y * map_w + x] = 0
-				ground.set_cell(Vector2i(x, y), 0, Vector2i(0, 1))
-			else:
-				ground.set_cell(Vector2i(x, y), 0, _floor_tile(x, y, patches.get_noise_2d(x, y)))
-
+			var wall := x == 0 or y == 0 or x == map_w - 1 or y == map_h - 1
+			grid[y * map_w + x] = 0 if wall else 1
+			Terrain.paint(ground, Vector2i(x, y), Terrain.ROAD if wall else surface, wall)
 	return grid
 
 
@@ -139,21 +114,6 @@ func _on_resolved() -> void:
 	monsters_left -= 1
 	if monsters_left == 0:
 		GameState.complete_outing(60, 4, "探索完成")
-
-
-func _floor_tile(x: int, y: int, noise: float) -> Vector2i:
-	var h := (x * 73856093 + y * 19349663) % 100
-	if field_name == "树林":
-		if noise > 0.28:
-			return Vector2i(1, 5) if h < 9 else Vector2i(2, 5)
-		if noise < -0.18:
-			return Vector2i(3, 1)
-		return Vector2i(1, 0) if h < 60 else Vector2i(3, 2)
-	if noise > 0.18:
-		return Vector2i(2, 0) if h < 55 else Vector2i(3, 0)
-	if noise < -0.18:
-		return Vector2i(3, 3) if h < 58 else Vector2i(3, 2)
-	return Vector2i(0, 3) if h < 55 else Vector2i(2, 3)
 
 
 func _make_monster(pos: Vector2, ti: int = 0) -> CharacterBody2D:
