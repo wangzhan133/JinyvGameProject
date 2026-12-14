@@ -218,7 +218,7 @@ func equip(id: int, profile: Dictionary) -> void:
 	if not heroes.has(id):
 		_add_member(id)
 	var inventory: Node = heroes[id].inventory
-	inventory.equipped_weapon = "wood_bow" if profile.bow else ""
+	inventory.equipped_weapon = profile.weapon
 	inventory.restore_gear(profile.gear)
 	inventory.hunts_unlocked = profile.hunts
 	inventory.player_skills.restore(profile.skills)
@@ -275,6 +275,7 @@ func dispose() -> void:
 	var hero: Node = heroes[Lan.local_id]
 	hero.collision_layer = _local_layer
 	hero.collision_mask = _local_mask
+	hero.cancel_attack()
 	hero.set_physics_process(true)
 	pets[Lan.local_id].set_physics_process(true)
 	_tags[Lan.local_id].queue_free()
@@ -294,8 +295,9 @@ func snapshot() -> Array:
 			"hp": h.hp, "capacity": h.max_hp, "revive": h.revive_time, "shield": h.shield, "tide": h.tide,
 			"flood": h.flood_t, "cmd": h.pet_cmd, "fruit": h.used_fruit,
 			"dash": h._dash_cd, "skill": h._skill_cd, "ball": h._catch_cd,
-			"balls": h.inventory.available_balls(), "bow": h.inventory.equipped_weapon == "wood_bow",
-			"attack": h._attack_cd, "aim": h._aim_dir(),
+			"balls": h.inventory.available_balls(), "weapon": h.weapon_pose.weapon,
+			"attack": h._attack_cd, "aim": h.weapon_pose.aim,
+			"motion": h.weapon_pose.action, "elapsed": h.weapon_pose.elapsed,
 			"pet": p.position, "moving": p.velocity, "family": p.instance.get("family_id", ""),
 			"stage": p._stage, "level": p._last_level, "health": p.hp, "max": p.max_hp,
 			"down": p._downed_t, "cooldown": p._skill_cd, "buried": p.concealed()
@@ -318,21 +320,19 @@ func apply_snapshot(state: Array) -> void:
 		var p: Node = pets[id]
 		if not fresh and h.hp > data.hp:
 			Combat.damage_number(scene, h.position + Vector2(0, -24), h.hp - data.hp, "player")
-			Combat.flash(h.anim, Color(2.2, 0.8, 0.8))
+			Combat.flash(h, Color(2.2, 0.8, 0.8))
 		elif not fresh and zone != "city" and h.hp < data.hp:
 			Combat.damage_number(scene, h.position + Vector2(0, -24), data.hp - h.hp, "heal")
 		if not fresh and h.shield < data.shield:
 			p._spawn_ring_fx(data.pos, 27, Color("99e7ff"))
 		if data.dash > h._dash_cd:
 			h._spawn_afterimage()
-		if not data.bow:
-			if data.attack > h._attack_cd:
-				h._spawn_slash(data.pos + data.aim * 22, data.aim)
-			if data.skill > h._skill_cd:
-				p._spawn_ring_fx(data.pos, 44, UI.GOLD)
+		if id != Lan.local_id:
+			h.inventory.equipped_weapon = data.weapon
 		h._last_dir = data.dir
 		h.anim.play(("walk_" if data.walk else "idle_") + h.DIR_NAMES[data.dir])
 		h._face_direction()
+		h.weapon_pose.pose_at(data.motion, data.aim, data.elapsed)
 		# 港内本机换装即时生效，避免上一帧的房主快照覆盖新生命上限。
 		if id != Lan.local_id or (zone != "city"):
 			h.hp = data.hp
@@ -379,6 +379,9 @@ func apply_snapshot(state: Array) -> void:
 
 
 func interpolate(delta: float) -> void:
+	# 两次快照间只补画姿态，箭和伤害由房主统一生成。
+	for h in heroes.values():
+		h.weapon_pose.advance(delta)
 	var blend := minf(1.0, delta * 30.0)
 	for node in _destinations:
 		var goal: Vector2 = _destinations[node]

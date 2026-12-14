@@ -6,7 +6,7 @@ const SUPPLIES := ["ball", "fruit", "jelly", "sandcrab"]
 
 
 static func slot(id: String) -> String:
-	if id == "wood_bow":
+	if id in GameState.WEAPONS:
 		return "weapon"
 	if id in GameState.CHARMS:
 		return "accessory"
@@ -16,7 +16,7 @@ static func slot(id: String) -> String:
 static func worn(key: String) -> String:
 	match key:
 		"weapon":
-			return "wood_bow" if GameState.equipped_weapon == "wood_bow" else ""
+			return GameState.equipped_weapon if GameState.equipped_weapon in GameState.WEAPONS else ""
 		"accessory":
 			return GameState.equipped_charm
 		_:
@@ -32,11 +32,11 @@ static func count(id: String) -> int:
 		"jelly", "sandcrab":
 			return GameState.material_count(id)
 		_:
-			return int(id == "wood_bow" or id in GameState.owned_gear or id in GameState.charms)
+			return int(id in GameState.WEAPONS or id in GameState.owned_gear or id in GameState.charms)
 
 
 static func equipment() -> Array:
-	return ["wood_bow"] + GameState.GEAR.keys() + GameState.CHARMS.keys()
+	return GameState.WEAPONS.keys() + GameState.GEAR.keys() + GameState.CHARMS.keys()
 
 
 static func owned(ids: Array) -> Array:
@@ -44,13 +44,13 @@ static func owned(ids: Array) -> Array:
 
 
 static func title(id: String) -> String:
+	if id in GameState.WEAPONS:
+		return GameState.WEAPONS[id].name
 	match id:
 		"ball":
 			return "捕捉球"
 		"fruit":
 			return "潮露果"
-		"wood_bow":
-			return "木弓"
 		"jelly", "sandcrab":
 			return GameState.REEF_RECIPE[id].name
 		_:
@@ -65,6 +65,8 @@ static func effect(id: String) -> String:
 			return "恢复 %d 点生命" % GameState.FRUIT_HEAL
 		"wood_bow":
 			return "基础攻击 18 点，战技为箭雨"
+		"tide_sword":
+			return "基础攻击 25 点，战技为回旋斩"
 		"jelly", "sandcrab":
 			return "潮鳞甲的专属打造材料"
 		_:
@@ -77,8 +79,8 @@ static func source(id: String) -> String:
 			return "按 %s 投球，潮汐杂货可补给" % InputConfig.primary_text("catch")
 		"fruit":
 			return "按 %s 使用，每次冒险限用 1 个" % InputConfig.primary_text("heal")
-		"wood_bow":
-			return "卸下后改用近战和回旋斩"
+		"wood_bow", "tide_sword":
+			return "初始武器 · 卸下后可徒手战斗"
 		"jelly", "sandcrab":
 			return "%s · 击败%s掉落" % [GameState.REEF_RECIPE[id].area, PetData.get_family(id).name]
 		"reef_mail":

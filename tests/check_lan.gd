@@ -175,6 +175,8 @@ func _host() -> void:
 	_key(KEY_M)
 	await _wait("双方各自回港", func(): return _ready_in("city"))
 	await _wait("队友切换新伙伴与卸装", func(): return lan.world.pets[id].style == "ambush" and lan.world.heroes[id].max_hp == 103)
+	_check(lan.world.heroes[id].weapon_pose.weapon == "tide_sword" and lan.world.heroes[1].weapon_pose.weapon == "wood_bow",
+		"队友在港内换剑后房主仍然持弓")
 	_check(gs.player_skills.spent() == 0 and is_equal_approx(lan.world.heroes[id].damage_scale(), 1.02), "客机回港加点同步到房主，双方属性独立")
 	gs.caught.append(PetData.make_instance("jelly", 0, 5, "renzhen"))
 	gs.select_pet(1)
@@ -309,11 +311,14 @@ func _guest() -> void:
 	_check(gs.learn_skill("power", 1) and gs.learn_skill("guard", 1) and gs.player_skills.points == 0, "客机回港花费两个技能点")
 	gs.select_pet(1)
 	gs.toggle_gear("reef_helm")
+	gs.toggle_weapon("tide_sword")
 	current_scene.get_node("Player").refresh_gear()
 	await create_timer(0.18).timeout
 	current_scene._do_action("forest", {})
 	await _wait("和房主在树林会合", func(): return _ready_in("forest") and current_scene.monsters_left == 6 and is_equal_approx(lan.world.heroes[lan.local_id].hp, 65.45))
 	_check(lan.world.heroes[lan.local_id].max_hp == 103 and gs.player_skills.spent() == 2, "客机再出港保留技能")
+	_check(lan.world.heroes[lan.local_id].weapon_pose.weapon == "tide_sword" and lan.world.heroes[1].weapon_pose.weapon == "wood_bow",
+		"客机和房主在树林会合后各自保留持械外观")
 	_check(lan.world.pets[1].style == "support" and current_scene.get_node("Pet").style == "ambush", "双方新精灵与治疗同步")
 	_key(KEY_R)
 	await _wait("客机收到树林中的指令回执", func(): return lan.world.heroes[lan.local_id].pet_cmd == 1)

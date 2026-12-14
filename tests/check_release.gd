@@ -26,6 +26,7 @@ func _initialize() -> void:
 		var path := "res://data/%s.json" % source
 		_check(JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary, "读取数据表 " + source)
 	for resource in ["assets/tide/reef.png", "assets/tide/riverbank.png", "tools/riverbank.gdshader",
+			"assets/tide/wood_bow.png", "assets/tide/tide_sword.png", "tools/combat/weapon_pose.gd",
 			"assets/tide/whale_spirit.png", "assets/sound/whale.wav",
 			"assets/tide/satchel.png", "assets/tide/harbor_dawn.png"]:
 		_check(load("res://" + resource) != null, "加载 " + resource)

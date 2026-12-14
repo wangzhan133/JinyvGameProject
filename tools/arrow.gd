@@ -8,15 +8,20 @@ var damage := 18.0
 var archer: Node
 
 
-static func draw_arrow(arrow: Node2D) -> void:
-	var poly := Polygon2D.new()
-	poly.polygon = PackedVector2Array([Vector2(-5, -1), Vector2(5, -1), Vector2(5, 1), Vector2(-5, 1)])
-	poly.color = Color(0.68, 0.48, 0.28)
-	arrow.add_child(poly)
-	var tip := Polygon2D.new()
-	tip.polygon = PackedVector2Array([Vector2(5, -2), Vector2(8, 0), Vector2(5, 2)])
-	tip.color = Color(0.92, 0.92, 0.86)
-	arrow.add_child(tip)
+# 飞行时和搭在弦上时使用同一个箭形。碰撞仍按脚底平面的原轨迹计算。
+func _draw() -> void:
+	draw_set_transform(Vector2(0, -13).rotated(-rotation))
+	paint(self)
+
+
+static func paint(canvas: Node2D, tint := Color.WHITE) -> void:
+	canvas.draw_line(Vector2(-10, 0), Vector2(12, 0), Color("392338") * tint, 2.0)
+	canvas.draw_line(Vector2(-10, 0), Vector2(12, 0), Color("ffdc89") * tint, 0.85)
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(-11, -2), Vector2(-6, -1),
+		Vector2(-4, 0), Vector2(-6, 1), Vector2(-11, 2), Vector2(-10, 0)]), Color("65e5cf") * tint)
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(10, -2.5), Vector2(16, 0),
+		Vector2(10, 2.5), Vector2(11, 0)]), Color("e4ffff") * tint)
+	canvas.draw_line(Vector2(11, 1), Vector2(15, 0), Color("55afce") * tint, 1.0)
 
 
 func _physics_process(delta: float) -> void:

@@ -134,9 +134,8 @@ func _create_effect(data: Array) -> Node2D:
 			node.z_index = 10
 			Ball.draw_ball(node)
 		_:
-			node = Node2D.new()
+			node = Arrow.new()
 			node.rotation = data[2]
-			Arrow.draw_arrow(node)
 	node.position = data[1]
 	add_child(node)
 	node.set_physics_process(false)

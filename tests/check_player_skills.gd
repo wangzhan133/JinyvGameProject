@@ -189,12 +189,16 @@ func _effects() -> void:
 	target.max_hp = 1000
 	gs.equipped_weapon = "none"
 	hero._attack_at(Vector2.RIGHT)
+	hero._advance_attack(0.5)
 	_check(is_equal_approx(target.hp, 1000.0 - 25.0 * 1.42), "破浪提高近战伤害")
 	hero._use_skill()
+	hero._advance_attack(0.5)
 	_check(is_equal_approx(target.hp, 1000.0 - 55.0 * 1.42) and hero._skill_cd == 4.5, "回旋斩与满阶冷却")
 	gs.equipped_weapon = "wood_bow"
 	hero._attack_at(Vector2.RIGHT)
+	hero._advance_attack(0.5)
 	hero._use_skill()
+	hero._advance_attack(0.5)
 	var arrows := get_nodes_in_group("wave_effects").filter(func(n): return n.get("archer") == hero)
 	_check(arrows.size() == 6 and is_equal_approx(arrows[0].damage, 18.0 * 1.42) and is_equal_approx(arrows[5].damage, 12.0 * 1.42), "木弓和箭雨享受相同加成")
 	hero.hp = 75

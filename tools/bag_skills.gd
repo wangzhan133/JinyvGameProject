@@ -197,4 +197,4 @@ func _abilities() -> void:
 		Style.label(row, Rect2(63, 8, 125, 24), info[1], 14, Style.GOLD)
 		Style.label(row, Rect2(176, 8, 99, 24), info[2], 11, Style.SEA, HORIZONTAL_ALIGNMENT_RIGHT)
 		Style.label(row, Rect2(63, 33, 217, 28), info[3], 11)
-	hint.emit("在装备栏穿戴或卸下木弓，切换箭雨和回旋斩。")
+	hint.emit("在装备栏换上木弓或潮汐短剑，切换箭雨和回旋斩。")

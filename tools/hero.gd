@@ -19,7 +19,11 @@ var _gear_health := 0
 var _gear_speed := 0
 var _dodge_healed := false
 
-@export var peaceful := false
+@export var peaceful := false:
+	set(value):
+		peaceful = value
+		if value and is_node_ready():
+			cancel_attack()
 @export var speed: float = 80.0
 @export var max_hp: float = 100.0
 @export var atk: float = 25.0
@@ -31,6 +35,7 @@ var hp: float = 100.0
 var facing_vec := Vector2.DOWN
 var _last_dir: int = 0
 var _attack_cd: float = 0.0
+var _queued_skill := Vector2.ZERO
 var _catch_cd: float = 0.0
 var _invuln: float = 0.0
 var _dash_t: float = 0.0
@@ -57,11 +62,13 @@ var shield_t: float = 0.0
 var external_move := Vector2.ZERO
 var external_aim := Vector2.INF
 
-@onready var anim: AnimatedSprite2D = $AnimatedSprite2D
-
 const Art := preload("res://tools/tide_art.gd")
+const WeaponPose := preload("res://tools/combat/weapon_pose.gd")
 const DIR_NAMES := Art.DIRECTIONS
 const PET_CMDS := ["跟随", "进攻", "驻守"]
+
+@onready var anim: AnimatedSprite2D = $AnimatedSprite2D
+@onready var weapon_pose := WeaponPose.new()
 
 
 func _ready() -> void:
@@ -72,6 +79,11 @@ func _ready() -> void:
 	hp = max_hp
 	add_to_group("player")
 	_set_player_sprite()
+	weapon_pose.name = "WeaponPose"
+	weapon_pose.actor = anim
+	add_child(weapon_pose)
+	inventory.weapon_changed.connect(_weapon_changed)
+	_face_direction()
 
 
 func refresh_gear() -> void:
@@ -103,6 +115,16 @@ func _face_direction() -> void:
 	anim.flip_h = _last_dir > 4
 	if _last_dir == 0 or _last_dir == 4:
 		anim.flip_h = anim.frame >= 2
+	weapon_pose.carry(inventory.equipped_weapon, _last_dir, _sprite_column())
+
+
+func _sprite_column() -> int:
+	return anim.frame if anim.animation.begins_with("walk_") else 1
+
+
+func _weapon_changed() -> void:
+	cancel_attack()
+	_face_direction()
 
 
 # ---------------------------------------------------------------- 受击 / 潮汐
@@ -130,6 +152,7 @@ func take_damage(dmg: float) -> void:
 	if hp > 0.0:
 		add_tide(5.0)
 	else:
+		cancel_attack()
 		if Lan.in_field(get_parent()):
 			revive_time = 8.0
 			_dash_t = 0.0
@@ -323,13 +346,19 @@ func _physics_process(delta: float) -> void:
 
 	if peaceful or _dash_t > 0.0 or _returning:
 		return
-	if buttons & ATTACK and _attack_cd <= 0.0:
-		var bow: bool = inventory.equipped_weapon == "wood_bow"
-		_attack_cd = 0.5 if bow else 0.4
-		_attack()
-
-	if buttons & SKILL and _skill_cd <= 0.0:
-		_use_skill()
+	_advance_attack(delta)
+	if hp <= 0 or peaceful or _returning:
+		return
+	# 按住普攻时仍可在收招前按战技，记住按键瞬间的目标方向。
+	if buttons & SKILL and _skill_cd <= 0.0 and _queued_skill == Vector2.ZERO:
+		_queued_skill = _aim_dir()
+	if weapon_pose.action != weapon_pose.IDLE:
+		return
+	if _queued_skill != Vector2.ZERO:
+		_use_skill(_queued_skill)
+		_queued_skill = Vector2.ZERO
+	elif buttons & ATTACK and _attack_cd <= 0.0:
+		_attack_at(_aim_dir())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -372,6 +401,7 @@ func try_dash(dir: Vector2) -> void:
 		d = facing_vec
 	if d == Vector2.ZERO:
 		d = Vector2.DOWN
+	cancel_attack()
 	_dash_dir = d.normalized()
 	_dodge_healed = false
 	_dash_t = dash_time
@@ -387,23 +417,32 @@ func _spawn_afterimage() -> void:
 	var tex := anim.sprite_frames.get_frame_texture(anim.animation, anim.frame)
 	if tex == null:
 		return
+	var shadow := Node2D.new()
+	shadow.z_index = -1
+	shadow.modulate = Color(0.45, 0.85, 1.0, 0.55)
+	get_parent().add_child(shadow)
+	shadow.global_position = global_position
 	var s := Sprite2D.new()
 	s.texture = tex
 	s.scale = anim.scale
 	s.flip_h = anim.flip_h
-	s.z_index = -1
-	s.modulate = Color(0.45, 0.85, 1.0, 0.55)
-	get_parent().add_child(s)
-	s.global_position = anim.global_position
-	var tw := s.create_tween()
-	tw.tween_property(s, "modulate:a", 0.0, 0.28)
-	tw.tween_callback(s.queue_free)
+	s.position = anim.position
+	shadow.add_child(s)
+	var previous := WeaponPose.new()
+	shadow.add_child(previous)
+	previous.carry(weapon_pose.weapon, _last_dir, _sprite_column())
+	var tw := shadow.create_tween()
+	tw.tween_property(shadow, "modulate:a", 0.0, 0.28)
+	tw.tween_callback(shadow.queue_free)
 
 
 # ---------------------------------------------------------------- 攻击 / 技能
 
-func _attack() -> void:
-	_attack_at(_aim_dir())
+func cancel_attack() -> void:
+	_queued_skill = Vector2.ZERO
+	if weapon_pose.action == weapon_pose.SPECIAL and weapon_pose.elapsed < weapon_pose.contact_time():
+		_skill_cd = 0.0
+	weapon_pose.stop()
 
 
 ## 攻击/技能的释放方向：鼠标位置；演示脚本可用 external_aim 覆盖。
@@ -432,20 +471,53 @@ func skill_cooldown() -> float:
 
 
 func _attack_at(dir: Vector2) -> void:
-	if dir == Vector2.ZERO:
-		dir = facing_vec
-	var gs := inventory
-	var mult := damage_scale()
+	if _begin_attack(weapon_pose.BASIC, dir):
+		_attack_cd = 0.5 if weapon_pose.weapon == "wood_bow" else 0.4
+
+
+func _use_skill(dir := Vector2.ZERO) -> void:
+	if _begin_attack(weapon_pose.SPECIAL, _aim_dir() if dir == Vector2.ZERO else dir):
+		_skill_cd = skill_cooldown()
+
+
+func _begin_attack(kind: int, dir: Vector2) -> bool:
+	if peaceful or _dash_t > 0 or _returning or hp <= 0 or weapon_pose.action != weapon_pose.IDLE:
+		return false
 	_combat_t = 6.0
-	if gs and gs.equipped_weapon == "wood_bow":
-		_spawn_arrow(dir, 18.0 * mult)
+	facing_vec = (dir if dir != Vector2.ZERO else facing_vec).normalized()
+	_dir8(facing_vec)
+	anim.play(("walk_" if velocity != Vector2.ZERO else "idle_") + DIR_NAMES[_last_dir])
+	_face_direction()
+	weapon_pose.pose_at(kind, facing_vec, 0)
+	return true
+
+
+# 只有本地单机或房主消费命中帧。客机单独插值画面，不参与判定。
+func _advance_attack(delta: float) -> void:
+	var kind := weapon_pose.advance(delta)
+	if kind == weapon_pose.IDLE:
 		return
-	var hit := global_position + dir * 22.0
-	_spawn_slash(hit, dir)
-	var dmg := atk * mult
+	var special := kind == weapon_pose.SPECIAL
+	var bow := weapon_pose.weapon == "wood_bow"
+	var dir := weapon_pose.aim
+	var mult := damage_scale()
+	if special:
+		Combat.shake(_camera(), 2.5, 0.12)
+		Combat.popup_text(get_parent(), global_position + Vector2(0, -38),
+			"箭雨" if bow else "回旋斩", Color(0.95, 0.9, 0.6), 12)
+	if bow:
+		if special:
+			for i in range(-2, 3):
+				_spawn_arrow(dir.rotated(i * 0.18), 12.0 * mult)
+		else:
+			_spawn_arrow(dir, 18.0 * mult)
+		return
+	var center := global_position if special else global_position + dir * 22.0
+	var radius := 34.0 if special else 14.0
+	var damage := atk * mult * (1.2 if special else 1.0)
 	for m in Lan.members(self, "monsters"):
-		if is_instance_valid(m) and m.global_position.distance_to(hit) < 14.0 + float(m.hit_radius):
-			_melee_hit(m, dmg)
+		if is_instance_valid(m) and m.global_position.distance_to(center) < radius + float(m.hit_radius):
+			_melee_hit(m, damage)
 
 
 func _melee_hit(enemy: Node2D, damage: float) -> void:
@@ -458,66 +530,14 @@ func _melee_hit(enemy: Node2D, damage: float) -> void:
 
 
 func _spawn_arrow(dir: Vector2, dmg: float) -> void:
-	var arrow := Node2D.new()
-	arrow.set_script(load("res://tools/arrow.gd"))
+	var arrow := preload("res://tools/arrow.gd").new()
 	arrow.add_to_group("wave_effects")
-	arrow.set("dir", dir)
-	arrow.set("damage", dmg)
-	arrow.set("archer", self)
+	arrow.dir = dir
+	arrow.damage = dmg
+	arrow.archer = self
 	arrow.position = global_position + dir * 12.0
 	arrow.rotation = dir.angle()
-	preload("res://tools/arrow.gd").draw_arrow(arrow)
 	get_parent().add_child(arrow)
-
-
-func _use_skill() -> void:
-	var gs := inventory
-	var mult := damage_scale()
-	_skill_cd = skill_cooldown()
-	_combat_t = 6.0
-	Combat.shake(_camera(), 2.5, 0.12)
-	if gs and gs.equipped_weapon == "wood_bow":
-		Combat.popup_text(get_parent(), global_position + Vector2(0, -30),
-			"箭雨", Color(0.95, 0.9, 0.6), 12)
-		var base := _aim_dir()
-		for i in 5:
-			var ang := -0.36 + 0.18 * float(i)
-			_spawn_arrow(base.rotated(ang), 12.0 * mult)
-		return
-	Combat.popup_text(get_parent(), global_position + Vector2(0, -30),
-		"回旋斩", Color(0.95, 0.9, 0.6), 12)
-	var fx := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for i in 24:
-		var a := TAU * float(i) / 24.0
-		pts.append(Vector2(cos(a), sin(a)) * 44.0)
-	fx.polygon = pts
-	fx.color = Color(1.0, 0.95, 0.7, 0.28)
-	get_parent().add_child(fx)
-	fx.global_position = global_position
-	var tw := fx.create_tween()
-	tw.tween_property(fx, "scale", Vector2(1.4, 1.4), 0.18)
-	tw.parallel().tween_property(fx, "modulate:a", 0.0, 0.18)
-	tw.tween_callback(fx.queue_free)
-	var dmg := atk * 1.2 * mult
-	for m in Lan.members(self, "monsters"):
-		if is_instance_valid(m) and m.global_position.distance_to(global_position) < 34.0 + float(m.hit_radius):
-			_melee_hit(m, dmg)
-
-
-func _spawn_slash(pos: Vector2, dir: Vector2) -> void:
-	var fx := Polygon2D.new()
-	fx.polygon = PackedVector2Array([
-		Vector2(-10, -3), Vector2(10, -3), Vector2(12, 3), Vector2(-12, 3)
-	])
-	fx.color = Color(1.0, 0.95, 0.7, 0.9)
-	fx.position = pos
-	fx.rotation = dir.angle()
-	get_parent().add_child(fx)
-	var tw := fx.create_tween()
-	tw.tween_property(fx, "scale", Vector2(1.7, 1.7), 0.12)
-	tw.parallel().tween_property(fx, "modulate:a", 0.0, 0.12)
-	tw.tween_callback(fx.queue_free)
 
 
 func _cycle_pet_cmd() -> void:

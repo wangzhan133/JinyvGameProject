@@ -224,10 +224,16 @@ func _character_page() -> void:
 	var progress := GameState.player_skills
 	Style.label(_profile, Rect2(36, 3, 56, 27), "Lv.%d" % progress.level, 15, Style.GOLD)
 	Style.label(_profile, Rect2(89, 3, 104, 27), title, 12, Style.TEXT)
-	Style.label(_profile, Rect2(188, 3, 92, 27), "木弓  ·  箭雨" if bow else "近战  ·  回旋斩", 12, Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
+	var weapon: Dictionary = GameState.WEAPONS.get(GameState.equipped_weapon, {"name": "徒手", "skill": "回旋斩"})
+	Style.label(_profile, Rect2(185, 3, 95, 27), "%s · %s" % [weapon.name, weapon.skill], 11, Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 	Style.frame(_profile, Rect2(7, 32, 278, 117), Style.DARK)
 	UI.icon(_profile, Rect2(8, 33, 276, 115), Style.HARBOR)
 	UI.icon(_profile, Rect2(107, 40, 72, 98), Art.hero_frame(0, 1))
+	var pose := preload("res://tools/combat/weapon_pose.gd").new()
+	pose.scale = Vector2.ONE * (98.0 / 52.0)
+	pose.position = Vector2(143, 89 + 13 * pose.scale.y)
+	_profile.add_child(pose)
+	pose.carry(GameState.equipped_weapon, 0, 1)
 	var partner := GameState.pet_inst
 	if not partner.is_empty():
 		_portrait(_profile, partner, Rect2(170, 98, 49, 42))
@@ -298,12 +304,7 @@ func _do_equip(id := "wood_armor") -> void:
 		return
 	var saved := false
 	if _equip_slot == "weapon":
-		id = "wood_bow"
-		var before := GameState.equipped_weapon
-		GameState.equipped_weapon = "none" if before == id else id
-		saved = GameState.save()
-		if not saved:
-			GameState.equipped_weapon = before
+		saved = GameState.toggle_weapon(id)
 	elif id in GameState.CHARMS and _equip_slot == "accessory":
 		saved = GameState.equip_charm("" if GameState.equipped_charm == id else id)
 	elif id in GameState.GEAR and Items.slot(id) == _equip_slot:
@@ -367,6 +368,8 @@ func _item_details() -> void:
 	_equip_button.disabled = locked
 	if locked:
 		_hint.text = "挑战结束后可换装。" if hero.in_trial else "脱战后可换装。"
+	elif _equip_slot == "weapon":
+		_hint.text = "木弓可拉弓远射，潮汐短剑可近身挥砍。按 %s 施放对应战技。" % InputConfig.primary_text("skill")
 	elif _equip_slot == "accessory":
 		_hint.text = "竞技场首次通关可解锁饰品配方。前往鲸落港的铁砧铺打造，每次只能佩戴一件。"
 	elif _item == "reef_mail":

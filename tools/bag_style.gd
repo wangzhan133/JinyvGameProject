@@ -25,6 +25,8 @@ const ICONS := {
 
 
 static func texture(id: String) -> Texture2D:
+	if id == "tide_sword":
+		return preload("res://assets/tide/tide_sword.png")
 	if ICONS.has(id):
 		return Art.region(SHEET, ICONS[id])
 	if id == "fruit":
@@ -59,7 +61,12 @@ static func label(parent: Node, area: Rect2, text: String, fs := 12, color := TE
 
 static func icon(parent: Node, rect: Rect2, id: String) -> TextureRect:
 	UI.icon(parent, rect, texture(id))
-	return parent.get_child(-1) as TextureRect
+	var picture := parent.get_child(-1) as TextureRect
+	if id == "tide_sword":
+		picture.pivot_offset = rect.size * 0.5
+		picture.rotation = -PI / 4
+		picture.scale = Vector2.ONE * 1.18
+	return picture
 
 
 static func button(parent: Node, area: Rect2, text: String, callback: Callable,

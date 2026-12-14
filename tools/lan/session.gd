@@ -7,7 +7,7 @@ signal message(text: String)
 const PORT := 24870
 const BEACON_PORT := 24871
 # 同步分图序号与角色技能。旧版缺少技能配置，不能混用。
-const PROTOCOL := "WhaleRealm/6"
+const PROTOCOL := "WhaleRealm/7"
 const CAPACITY := 4
 const MAPS := ["city", "plain", "forest"]
 const TIMEOUT_MS := 8000
@@ -470,7 +470,7 @@ func _send_profile() -> void:
 	var pet := GameState.pet_inst
 	var profile := [str(pet.get("family_id", "")), PetData.form_index(pet),
 		int(pet.get("level", 1)), int(pet.get("exp", 0)), str(pet.get("nature_id", "")),
-		GameState.equipped_weapon == "wood_bow", GameState.worn_gear.duplicate(),
+		GameState.equipped_weapon, GameState.worn_gear.duplicate(),
 		GameState.equipped_charm, GameState.balls, GameState.dewfruit, GameState.hunts_unlocked,
 		GameState.player_skills.snapshot()]
 	if _last_profile == profile:
@@ -482,10 +482,12 @@ func _send_profile() -> void:
 
 @rpc("any_peer", "reliable")
 func _loadout(generation: int, family: String, stage: int, level: int, experience: int,
-		nature: String, bow: bool, gear: Dictionary, charm: String, balls: int, fruit: int, hunts: bool,
+		nature: String, weapon: String, gear: Dictionary, charm: String, balls: int, fruit: int, hunts: bool,
 		skills: Dictionary) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not hosting or _generations.get(id) != generation or not GameState.PlayerSkills.valid(skills):
+		return
+	if weapon != "none" and weapon not in GameState.WEAPONS:
 		return
 	var area: String = locations[id]
 	if area != "city" and not _loading.has(id):
@@ -494,7 +496,7 @@ func _loadout(generation: int, family: String, stage: int, level: int, experienc
 	var pet := PetData.make_instance(family, stage, clampi(level, 1, 999), nature.left(32))
 	if not pet.is_empty():
 		pet.exp = clampi(experience, 0, 20 * int(pet.level) - 1)
-	var profile := {"pet": pet, "bow": bow, "gear": gear, "hunts": hunts, "skills": skills,
+	var profile := {"pet": pet, "weapon": weapon, "gear": gear, "hunts": hunts, "skills": skills,
 		"charm": charm if charm in GameState.CHARMS else "",
 		"balls": clampi(balls, 0, 999999), "fruit": clampi(fruit, 0, 999999)}
 	if not rooms.has(area):

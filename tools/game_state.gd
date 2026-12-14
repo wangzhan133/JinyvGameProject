@@ -5,6 +5,7 @@ signal rewarded(message: String)
 signal save_failed(message: String)
 signal player_experience(amount: int, levels: int)
 signal skills_changed
+signal weapon_changed
 
 const BAG_LIMIT := 6
 const BALL_PRICE := 2
@@ -15,6 +16,11 @@ const SAVE_PATH := "user://save.json"
 const SAVE_VERSION := 7
 const PlayerSkills := preload("res://tools/player_skills.gd")
 const REEF_SET := ["reef_helm", "reef_mail", "reef_boots"]
+# 两把初始武器由所有旅人持有，旧存档沿用原来选择的武器或徒手状态。
+const WEAPONS := {
+	"wood_bow": {"name": "木弓", "skill": "箭雨"},
+	"tide_sword": {"name": "潮汐短剑", "skill": "回旋斩"}
+}
 # 以精灵族为键，普通野怪和同族追猎精英掉落相同的材料。
 const REEF_RECIPE := {
 	"jelly": {"name": "水母凝珠", "area": "平原河流", "need": 1},
@@ -55,7 +61,12 @@ var storage: Array = []
 var pet_inst: Dictionary = {}
 var pet_index := -1
 var marked_monster: Node
-var equipped_weapon := "wood_bow"
+var equipped_weapon := "wood_bow":
+	set(value):
+		var next := value if value in WEAPONS else "none"
+		if next != equipped_weapon:
+			equipped_weapon = next
+			weapon_changed.emit()
 var owned_gear: Array[String] = []
 var worn_gear := {}
 var reef_materials := {}
@@ -394,6 +405,17 @@ func buy_gear(id: String) -> bool:
 	return false
 
 
+func toggle_weapon(id: String) -> bool:
+	if id not in WEAPONS:
+		return false
+	var before := equipped_weapon
+	equipped_weapon = "none" if before == id else id
+	if save():
+		return true
+	equipped_weapon = before
+	return false
+
+
 func toggle_gear(id: String) -> bool:
 	if id not in owned_gear or not GEAR.has(id):
 		return false
@@ -660,6 +682,8 @@ func _valid_save(data: Variant) -> bool:
 	if not data.get("pet_inst", {}) is Dictionary or not data.get("pokedex", {}) is Dictionary:
 		return false
 	if not data.get("charms", []) is Array or not data.get("equipped_charm", "") is String:
+		return false
+	if not data.get("equipped_weapon", "") is String:
 		return false
 	if not data.get("owned_gear", []) is Array or not data.get("worn_gear", {}) is Dictionary:
 		return false
