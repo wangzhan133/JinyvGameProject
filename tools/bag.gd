@@ -5,6 +5,8 @@ const UI := preload("res://tools/harbor_ui.gd")
 const Art := preload("res://tools/tide_art.gd")
 const Style := preload("res://tools/bag_style.gd")
 const Items := preload("res://tools/bag_inventory.gd")
+const SkillPage := preload("res://tools/bag_skills.gd")
+const Growth := preload("res://tools/player_skills.gd")
 enum Page { PETS, EQUIPMENT, ITEMS, DEX, ALL, SKILLS }
 const TABS := {Page.ALL: "全部", Page.EQUIPMENT: "装备", Page.ITEMS: "道具", Page.PETS: "精灵", Page.DEX: "图鉴"}
 const HABITATS := {
@@ -19,6 +21,10 @@ var _money: Label
 var _balls: Label
 var _count: Label
 var _skills: Button
+var _skill_icon: TextureRect
+var _section: Label
+var _tree_page: SkillPage
+var _back_tab: int = Page.ALL
 var _tabs := {}
 var _cur: int = Page.ALL
 var _selected := 0
@@ -45,10 +51,10 @@ func _ready() -> void:
 	Style.frame(_panel, Rect2(247, 10, 55, 23), Style.DARK)
 	Style.icon(_panel, Rect2(251, 12, 19, 18), "ball")
 	_balls = Style.label(_panel, Rect2(269, 10, 30, 22), "", 11, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	Style.label(_panel, Rect2(319, 6, 68, 30), "物品栏", 15, Style.TEXT)
+	_section = Style.label(_panel, Rect2(319, 6, 68, 30), "物品栏", 15, Style.TEXT)
 	_count = Style.label(_panel, Rect2(390, 7, 82, 28), "", 11, Style.MUTED)
-	_skills = Style.button(_panel, Rect2(475, 7, 93, 28), "     技能", _on_tab.bind(Page.SKILLS), true, 13)
-	Style.icon(_skills, Rect2(10, 2, 25, 24), "skills")
+	_skills = Style.button(_panel, Rect2(475, 7, 93, 28), "     技能", _toggle_skills, true, 12)
+	_skill_icon = Style.icon(_skills, Rect2(5, 3, 21, 22), "skills")
 	var close := Style.button(_panel, Rect2(580, 7, 32, 28), "×", _escape, false, 20)
 	close.add_theme_stylebox_override("normal", Style.box(Color("9d392a"), Color("f3a464")))
 	close.add_theme_color_override("font_color", Style.TEXT)
@@ -97,6 +103,8 @@ func _input(event: InputEvent) -> void:
 func _escape() -> void:
 	_pending_release = -1
 	_panel.hide()
+	if _cur == Page.SKILLS:
+		_cur = _back_tab
 	GameState.close_panel(self)
 
 
@@ -104,6 +112,14 @@ func _process(_delta: float) -> void:
 	if _pending_release >= 0 and Time.get_ticks_msec() >= _confirm_until:
 		_pending_release = -1
 		_refresh()
+
+
+func _toggle_skills() -> void:
+	if _cur == Page.SKILLS:
+		_on_tab(_back_tab)
+	else:
+		_back_tab = _cur
+		_on_tab(Page.SKILLS)
 
 
 func _on_tab(i: int) -> void:
@@ -157,19 +173,46 @@ func _refresh() -> void:
 	_equip_button = null
 	_money.text = str(GameState.gold)
 	_balls.text = str(GameState.available_balls())
-	_count.text = "精灵  %d / %d" % [GameState.bag_count(), GameState.BAG_LIMIT]
+	_tree_page = null
+	var skills_open := _cur == Page.SKILLS
+	_body.position.y = 49 if skills_open else 81
+	_body.size.y = 257 if skills_open else 225
 	for page in _tabs:
+		_tabs[page].visible = not skills_open
 		Style.style_button(_tabs[page], _cur == page)
-	Style.style_button(_skills, _cur == Page.SKILLS)
+	_update_header()
 	match _cur:
 		Page.PETS:
 			_pet_page()
 		Page.DEX:
 			_dex_page()
 		Page.SKILLS:
-			_skill_page()
+			_tree_page = SkillPage.new()
+			_body.add_child(_tree_page)
+			_tree_page.changed.connect(_skills_updated)
+			_tree_page.hint.connect(_hint.set_text)
+			_tree_page.setup(get_parent().get_node_or_null("Player"))
 		_:
 			_items_page()
+	_character_page()
+
+
+func _update_header() -> void:
+	var points := GameState.player_skills.points
+	var open := _cur == Page.SKILLS
+	_section.text = "技能树" if open else "物品栏"
+	_count.text = "可用 %d 点" % points if open else "精灵  %d / %d" % [GameState.bag_count(), GameState.BAG_LIMIT]
+	_count.add_theme_color_override("font_color", Style.GOLD if open else Style.MUTED)
+	_skills.text = "      回行囊" if open else "     技能"
+	if not open and points > 0:
+		_skills.text = "      技能 %d点" % points
+	_skill_icon.texture = Style.texture("bag" if open else "skills")
+	Style.style_button(_skills, points > 0 and not open)
+
+
+func _skills_updated() -> void:
+	_update_header()
+	UI.clear(_profile)
 	_character_page()
 
 
@@ -178,8 +221,10 @@ func _character_page() -> void:
 	var bow := GameState.equipped_weapon == "wood_bow"
 	var title := Lan.nickname if Lan.active else "鲸落港旅人"
 	Style.icon(_profile, Rect2(10, 6, 21, 21), "compass")
-	Style.label(_profile, Rect2(37, 3, 143, 27), title, 14, Style.GOLD)
-	Style.label(_profile, Rect2(160, 3, 120, 27), "木弓  ·  箭雨" if bow else "近战  ·  回旋斩", 12, Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
+	var progress := GameState.player_skills
+	Style.label(_profile, Rect2(36, 3, 56, 27), "Lv.%d" % progress.level, 15, Style.GOLD)
+	Style.label(_profile, Rect2(89, 3, 104, 27), title, 12, Style.TEXT)
+	Style.label(_profile, Rect2(188, 3, 92, 27), "木弓  ·  箭雨" if bow else "近战  ·  回旋斩", 12, Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 	Style.frame(_profile, Rect2(7, 32, 278, 117), Style.DARK)
 	UI.icon(_profile, Rect2(8, 33, 276, 115), Style.HARBOR)
 	UI.icon(_profile, Rect2(107, 40, 72, 98), Art.hero_frame(0, 1))
@@ -204,10 +249,10 @@ func _character_page() -> void:
 		else:
 			Style.icon(slot, Rect2(3, 3, 27, 27), worn)
 	if hero:
-		var attack: float = (18.0 if bow else hero.atk) * hero.attack_scale
+		var attack: float = (18.0 if bow else hero.atk) * hero.damage_scale()
 		var stats := [
 			["生命", "%d / %d" % [ceili(hero.hp), ceili(hero.max_hp)]],
-			["攻击", String.num(attack, 1)],
+			["攻击", str(roundi(attack)) if is_equal_approx(attack, roundf(attack)) else String.num(attack, 1)],
 			["防御", str(GameState.player_defense())], ["移速", str(int(hero.speed))],
 			["潮汐", "%d / 100" % int(hero.tide)], ["潮鳞套装", "%d / 3" % GameState.reef_count()]
 		]
@@ -215,7 +260,15 @@ func _character_page() -> void:
 			var field := Style.frame(_profile, Rect2(8 + (i % 2) * 140, 155 + floori(i / 2.0) * 26, 136, 23), Style.DARK)
 			Style.label(field, Rect2(7, 1, 50, 21), stats[i][0], 11, Style.GOLD)
 			Style.label(field, Rect2(54, 1, 74, 21), stats[i][1], 12, Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
-	Style.label(_profile, Rect2(11, 237, 270, 26), "伙伴  ·  " + ("暂无出战精灵" if partner.is_empty() else UI.pet_text(partner)), 12, Style.SEA)
+	var need := Growth.needed(progress.level)
+	var fraction := float(progress.xp) / need if need > 0 else 1.0
+	Style.label(_profile, Rect2(10, 235, 69, 27), "玩家经验", 11, Style.GOLD)
+	Style.frame(_profile, Rect2(67, 238, 216, 20), Style.INK, Style.EDGE)
+	var span := floorf(210 * fraction)
+	UI.rect(_profile, Rect2(70, 241, span, 14), Color("b76d23"))
+	UI.rect(_profile, Rect2(70, 241, span, 6), Color("edaa3c"))
+	var amount := "%d / %d" % [progress.xp, need] if need > 0 else "已满级"
+	Style.label(_profile, Rect2(70, 236, 210, 23), amount, 11, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _pick_equip(key: String) -> void:
@@ -420,21 +473,3 @@ func _dex_page() -> void:
 		if j < 2:
 			Style.label(form_line, Rect2(x + 83, 0, 12, 53), "→", 11, Style.MUTED)
 	_hint.text = "已结识 %d / %d 族    ·    水 → 火 → 草 → 岩 → 水    克制 ×1.5，逆向 ×0.67" % [GameState.dex_count(), families.size()]
-
-
-func _skill_page() -> void:
-	var bow := GameState.equipped_weapon == "wood_bow"
-	var skills := [
-		["power", "箭雨" if bow else "回旋斩", InputConfig.primary_text("skill"),
-			"向前方扇形区域射出五支箭。" if bow else "对周围敌人造成 120% 攻击伤害。"],
-		["guard", "闪避", InputConfig.primary_text("dash"), "冲刺躲避攻击，完美闪避可积攒潮汐。"],
-		["tide", "涨潮", "自动", "潮汐蓄满时提高移动速度和攻击伤害。"]
-	]
-	for i in skills.size():
-		var info: Array = skills[i]
-		var row := Style.frame(_body, Rect2(0, 77 * i, 286, 70), Style.DARK)
-		Style.icon(row, Rect2(10, 14, 42, 42), info[0])
-		Style.label(row, Rect2(63, 8, 125, 24), info[1], 14, Style.GOLD)
-		Style.label(row, Rect2(176, 8, 99, 24), info[2], 11, Style.SEA, HORIZONTAL_ALIGNMENT_RIGHT)
-		Style.label(row, Rect2(63, 33, 217, 28), info[3], 11)
-	_hint.text = "在装备栏穿戴或卸下木弓，切换箭雨和回旋斩。"

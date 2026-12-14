@@ -9,7 +9,7 @@ var _gs: Node
 func _initialize() -> void:
 	await process_frame
 	_gs = root.get_node("GameState")
-	_gs.sandbox = true
+	_gs.guest_inventory = true
 	var controls := root.get_node("InputConfig")
 	controls.sandbox = true
 	controls.reset_defaults()
@@ -60,6 +60,7 @@ func _initialize() -> void:
 			_press(KEY_1)
 			_check(not paused and arena.selected.back() == offers[0], "强化生效后继续")
 	_check(arena.stage == arena.Stage.WON and arena.perfect == 4, "五波全胜，首波受伤")
+	_check(_gs.player_skills.level == 4 and _gs.player_skills.xp == 0 and _gs.player_skills.points == 3, "大潮五波全胜获得 144 玩家经验和 3 点技能点")
 	var score: int = arena.score
 	var balls: int = _gs.balls
 	for i in 2:
@@ -78,7 +79,7 @@ func _initialize() -> void:
 	_check(is_equal_approx(arena.wave_log[0].damage, 100.0), "超额伤害不计入损失")
 	arena.ui._report()
 	_press(KEY_ESCAPE)
-	_check(_gs.balls == balls and _gs.trial_records.spring.wins == 1, "失败不发奖励")
+	_check(_gs.balls == balls and _gs.trial_records.spring.wins == 1 and _gs.player_skills.points == 3, "失败和战报不重复发放奖励")
 	_press(KEY_M)
 	await scene_changed
 	_check(not paused and current_scene.name == "City", "回港恢复控制")

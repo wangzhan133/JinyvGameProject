@@ -120,8 +120,8 @@ func _trial() -> void:
 		UI.label(b, Rect2(13, 9, 152, 27), "%d   %s" % [i + 1, mode.name], 16, color)
 		UI.label(b, Rect2(13, 39, 152, 20), "建议伙伴 Lv.%d" % mode.level, 11)
 		UI.rect(b, Rect2(13, 66, 150, 1), UI.EDGE)
-		UI.label(b, Rect2(13, 73, 152, 37), "经验 +%d\n能量币 +%d  ·  球 +%d" % [
-			mode.exp, mode.coins, mode.balls], 11, UI.TEXT)
+		UI.label(b, Rect2(13, 73, 152, 37), "经验  玩家 +%d  伙伴 +%d\n能量币 +%d  ·  球 +%d" % [
+			mode.player_xp, mode.exp, mode.coins, mode.balls], 10, UI.TEXT)
 		var record := "等待首次通关"
 		if not prev.is_empty():
 			record = "最高 %d 分 · 通关 %d 次\n最快 %s" % [prev.score, prev.wins, Rules.clock_text(prev.time)]

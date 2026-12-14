@@ -5,11 +5,11 @@ const PLAY_AREA := Rect2(36, 62, 568, 260)
 const CENTER := Vector2(320, 192)
 const MODES := [
 	{"id": "calm", "name": "平潮", "level": 5, "hp": 0.85, "power": 0.74, "speed": 0.95,
-		"boss_hp": 1550, "heal": 15, "exp": 260, "coins": 22, "balls": 1},
+		"boss_hp": 1550, "heal": 15, "player_xp": 60, "exp": 260, "coins": 22, "balls": 1},
 	{"id": "rising", "name": "涨潮", "level": 12, "hp": 1.4, "power": 1.05, "speed": 1.1,
-		"boss_hp": 2950, "heal": 12, "exp": 480, "coins": 38, "balls": 2},
+		"boss_hp": 2950, "heal": 12, "player_xp": 96, "exp": 480, "coins": 38, "balls": 2},
 	{"id": "spring", "name": "大潮", "level": 24, "hp": 2.0, "power": 1.35, "speed": 1.25,
-		"boss_hp": 4950, "heal": 10, "exp": 760, "coins": 65, "balls": 3}
+		"boss_hp": 4950, "heal": 10, "player_xp": 144, "exp": 760, "coins": 65, "balls": 3}
 ]
 const WAVE_NAMES := ["破风先阵", "水火交锋", "礁林守卫", "双生精英", "潮汐鲸影"]
 const WAVES := [

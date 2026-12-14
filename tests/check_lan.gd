@@ -126,6 +126,7 @@ func _host() -> void:
 	await _wait("异图标记与聊天", func(): return forest.marked_monster != null and lan.chat.history.size() == 3)
 	_check(gs.marked_monster == null and lan.chat.history.back().text == "树林见", "标记分区，聊天全房间可见")
 	forest.marked_monster.take_hit(10000)
+	_check(gs.player_skills.xp == 0 and separate.inventory.player_skills.xp == 12, "异图玩家经验不串号")
 	_check(gs.gold == 0 and separate.inventory.gold == 2 and plain.monsters_left == 6, "异图不分享击败奖励和进度")
 	await _wait("异图战斗指令", func(): return separate.pet_cmd == 1)
 	separate._invuln = 0
@@ -151,6 +152,7 @@ func _host() -> void:
 	await _wait("捕捉移除同一目标", func(): return current_scene.monsters_left == 5)
 	_check(gs.balls == 5 and gs.caught.size() == 1 and gs.gold == 2, "房主获得协作奖励，未消耗球")
 	_check(gs.material_count("sandcrab") == 0, "队友捕捉不发击败材料")
+	_check(gs.player_skills.xp == 0 and remote.inventory.player_skills.xp == 12, "双方捕捉不发玩家经验")
 	_check(remote.inventory.balls == 4 and remote.inventory.dewfruit == 0, "消耗品归属")
 	for m in get_nodes_in_group("monsters"):
 		m.take_hit(10000)
@@ -164,11 +166,16 @@ func _host() -> void:
 	_check(current_scene.river.surface_at(elite.position) == current_scene.Surface.BEACH, "房主的精英沙蟹出现在沙滩")
 	await _wait("客机看见精英后切换指令", func(): return remote.pet_cmd == 2)
 	elite.take_hit(10000)
+	_check(gs.player_skills.level == 3 and gs.player_skills.xp == 16 and gs.player_skills.points == 2,
+		"房主同图五只野怪和一只精英获得 100 经验")
+	_check(remote.inventory.player_skills.level == 3 and remote.inventory.player_skills.xp == 28,
+		"队友的独立战斗进度计入总经验")
 	_check(gs.material_count("sandcrab") == 1 and remote.inventory.material_count("sandcrab") == 1,
 		"房主结算精英沙蟹，双方各得一份甲片")
 	_key(KEY_M)
 	await _wait("双方各自回港", func(): return _ready_in("city"))
-	await _wait("队友切换新伙伴与卸装", func(): return lan.world.pets[id].style == "ambush" and lan.world.heroes[id].max_hp == 100)
+	await _wait("队友切换新伙伴与卸装", func(): return lan.world.pets[id].style == "ambush" and lan.world.heroes[id].max_hp == 103)
+	_check(gs.player_skills.spent() == 0 and is_equal_approx(lan.world.heroes[id].damage_scale(), 1.02), "客机回港加点同步到房主，双方属性独立")
 	gs.caught.append(PetData.make_instance("jelly", 0, 5, "renzhen"))
 	gs.select_pet(1)
 	await _wait("队友先前往树林", func(): return lan.rooms.has("forest") and lan.rooms.forest.heroes.has(id))
@@ -181,9 +188,10 @@ func _host() -> void:
 	await _wait("房主加入队友的树林", func(): return _ready_in("forest"))
 	_check(current_scene == trail and is_instance_valid(kept) and kept.hp == 17, "加入已有地图保留精灵和伤害")
 	var patient: Node = lan.world.heroes[id]
-	patient.hp = 50
+	_check(patient.max_hp == 103 and is_equal_approx(patient.damage_scale(), 1.02), "再次出港按技能和装备重新计算")
+	patient.hp = 50.0
 	lan.world.pets[1]._tide_heal()
-	_check(patient.hp == 65 and lan.world.heroes[1].hp == 100, "灯水母优先治疗受伤的队友")
+	_check(is_equal_approx(patient.hp, 65.45) and lan.world.heroes[1].hp == 100, "灯水母优先治疗受伤的队友")
 	await _wait("客机确认进入树林", func(): return patient.pet_cmd == 1)
 	_check(get_nodes_in_group("monsters").all(func(m): return m.family_id not in gs.REEF_RECIPE),
 		"树林中没有野生灯水母或沙蟹")
@@ -203,7 +211,7 @@ func _host() -> void:
 	await _wait("队友继续探索", func(): return patient.pet_cmd == 2)
 	current_scene._do_action("forest", {})
 	await _wait("房主再次加入树林", func(): return _ready_in("forest"))
-	_check(current_scene == trail and patient.hp == 65, "重复切图保持队友及生命")
+	_check(current_scene == trail and is_equal_approx(patient.hp, 65.45), "重复切图保持队友及生命")
 	_check(kept.hp == 17 and gs.marked_monster == kept, "重复切图保持标记和伤害")
 	pending.free()
 	_check(patient.inventory.available_balls() == 4, "队友的球投空后仅返还一次")
@@ -216,6 +224,8 @@ func _host() -> void:
 		"房主回港打造只消耗自己持有的材料")
 	await _wait("同一房间再次加入", func(): return _ready_in("city"))
 	_check(lan.chat.history.size() == 3, "保留本房间记录")
+	var progress = lan.world.heroes[lan.roster.find_key("再出发")].inventory.player_skills
+	_check(progress.ranks.guard == 1 and progress.ranks.power == 1 and progress.points == 0, "重新联机保留玩家技能")
 	await create_timer(0.4).timeout
 	lan.leave()
 	_check(not lan.active and current_scene.get_node("Player").is_physics_processing(), "解散后恢复单人模式")
@@ -295,12 +305,15 @@ func _guest() -> void:
 	_key(KEY_M)
 	await _wait("回港调整装备与出战精灵", func(): return _ready_in("city"))
 	_check(gs.material_count("sandcrab") == 1, "精英掉落在切图前写入客机行囊")
+	_check(gs.player_skills.level == 3 and gs.player_skills.xp == 28 and gs.player_skills.points == 2, "客机独立击败加同图协作共获得 112 经验")
+	_check(gs.learn_skill("power", 1) and gs.learn_skill("guard", 1) and gs.player_skills.points == 0, "客机回港花费两个技能点")
 	gs.select_pet(1)
 	gs.toggle_gear("reef_helm")
 	current_scene.get_node("Player").refresh_gear()
 	await create_timer(0.18).timeout
 	current_scene._do_action("forest", {})
-	await _wait("和房主在树林会合", func(): return _ready_in("forest") and current_scene.monsters_left == 6 and lan.world.heroes[lan.local_id].hp == 65)
+	await _wait("和房主在树林会合", func(): return _ready_in("forest") and current_scene.monsters_left == 6 and is_equal_approx(lan.world.heroes[lan.local_id].hp, 65.45))
+	_check(lan.world.heroes[lan.local_id].max_hp == 103 and gs.player_skills.spent() == 2, "客机再出港保留技能")
 	_check(lan.world.pets[1].style == "support" and current_scene.get_node("Pet").style == "ambush", "双方新精灵与治疗同步")
 	_key(KEY_R)
 	await _wait("客机收到树林中的指令回执", func(): return lan.world.heroes[lan.local_id].pet_cmd == 1)

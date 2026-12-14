@@ -221,6 +221,7 @@ func equip(id: int, profile: Dictionary) -> void:
 	inventory.equipped_weapon = "wood_bow" if profile.bow else ""
 	inventory.restore_gear(profile.gear)
 	inventory.hunts_unlocked = profile.hunts
+	inventory.player_skills.restore(profile.skills)
 	heroes[id].refresh_gear()
 	inventory.equipped_charm = profile.charm
 	inventory.balls = profile.balls

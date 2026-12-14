@@ -26,7 +26,8 @@ func _initialize() -> void:
 		var path := "res://data/%s.json" % source
 		_check(JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary, "读取数据表 " + source)
 	for resource in ["assets/tide/reef.png", "assets/tide/riverbank.png", "tools/riverbank.gdshader",
-			"assets/tide/whale_spirit.png", "assets/sound/whale.wav"]:
+			"assets/tide/whale_spirit.png", "assets/sound/whale.wav",
+			"assets/tide/satchel.png", "assets/tide/harbor_dawn.png"]:
 		_check(load("res://" + resource) != null, "加载 " + resource)
 	for area in ["city", "plain", "forest", "home", "arena"]:
 		if change_scene_to_file("res://scenes/%s.tscn" % area) != OK:
@@ -69,9 +70,21 @@ func _check_harbor() -> void:
 	guide._wear("calm")
 	_check(_gs.equipped_charm == "calm" and _gs.gold == 40, "饰品打造与穿戴")
 	_press(KEY_M)
+	_gs.player_skills.gain(36)
+	_press(KEY_TAB)
+	var bag := current_scene.get_node("Bag")
+	_check(_gs.active_panel == bag and bag._cells.has("reef_mail") and not bag._cells.has("reef_helm")
+		and not bag._cells.has("jelly"), "物品栏仅显示已获得的物品")
+	bag._skills.pressed.emit()
+	var tree = bag._tree_page
+	tree._nodes.guard[0].pressed.emit()
+	tree._learn_button.pressed.emit()
+	_check(_gs.player_skills.points == 0 and current_scene.get_node("Player").max_hp == 103, "技能树学习磐礁")
+	_press(KEY_ESCAPE)
 
 
 func _check_field(area: String) -> void:
+	_check(current_scene.get_node("Player").max_hp == 103, "切图保留玩家技能 " + area)
 	var families := {}
 	for monster in get_nodes_in_group("monsters"):
 		families[monster.family_id] = true

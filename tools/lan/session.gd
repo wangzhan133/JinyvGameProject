@@ -6,8 +6,8 @@ signal message(text: String)
 
 const PORT := 24870
 const BEACON_PORT := 24871
-# 位置和切图序号按队员维护。旧协议只有一张共享地图，不能混用。
-const PROTOCOL := "WhaleRealm/5"
+# 同步分图序号与角色技能。旧版缺少技能配置，不能混用。
+const PROTOCOL := "WhaleRealm/6"
 const CAPACITY := 4
 const MAPS := ["city", "plain", "forest"]
 const TIMEOUT_MS := 8000
@@ -471,19 +471,21 @@ func _send_profile() -> void:
 	var profile := [str(pet.get("family_id", "")), PetData.form_index(pet),
 		int(pet.get("level", 1)), int(pet.get("exp", 0)), str(pet.get("nature_id", "")),
 		GameState.equipped_weapon == "wood_bow", GameState.worn_gear.duplicate(),
-		GameState.equipped_charm, GameState.balls, GameState.dewfruit, GameState.hunts_unlocked]
+		GameState.equipped_charm, GameState.balls, GameState.dewfruit, GameState.hunts_unlocked,
+		GameState.player_skills.snapshot()]
 	if _last_profile == profile:
 		return
 	_last_profile = profile
 	_loadout.rpc_id(1, _generation, profile[0], profile[1], profile[2], profile[3], profile[4],
-		profile[5], profile[6], profile[7], profile[8], profile[9], profile[10])
+		profile[5], profile[6], profile[7], profile[8], profile[9], profile[10], profile[11])
 
 
 @rpc("any_peer", "reliable")
 func _loadout(generation: int, family: String, stage: int, level: int, experience: int,
-		nature: String, bow: bool, gear: Dictionary, charm: String, balls: int, fruit: int, hunts: bool) -> void:
+		nature: String, bow: bool, gear: Dictionary, charm: String, balls: int, fruit: int, hunts: bool,
+		skills: Dictionary) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if not hosting or _generations.get(id) != generation:
+	if not hosting or _generations.get(id) != generation or not GameState.PlayerSkills.valid(skills):
 		return
 	var area: String = locations[id]
 	if area != "city" and not _loading.has(id):
@@ -492,7 +494,7 @@ func _loadout(generation: int, family: String, stage: int, level: int, experienc
 	var pet := PetData.make_instance(family, stage, clampi(level, 1, 999), nature.left(32))
 	if not pet.is_empty():
 		pet.exp = clampi(experience, 0, 20 * int(pet.level) - 1)
-	var profile := {"pet": pet, "bow": bow, "gear": gear, "hunts": hunts,
+	var profile := {"pet": pet, "bow": bow, "gear": gear, "hunts": hunts, "skills": skills,
 		"charm": charm if charm in GameState.CHARMS else "",
 		"balls": clampi(balls, 0, 999999), "fruit": clampi(fruit, 0, 999999)}
 	if not rooms.has(area):
@@ -690,6 +692,8 @@ func team_reward(map: Node, elite: bool, cleared := false, defeated_family := ""
 func _reward(inventory: Node, elite: bool, cleared: bool, defeated_family: String) -> void:
 	if cleared:
 		inventory.complete_field()
+	elif defeated_family.is_empty():
+		inventory.reward_capture_assist(elite)
 	else:
 		inventory.reward_defeat(elite, defeated_family)
 

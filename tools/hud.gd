@@ -48,6 +48,8 @@ func _ready() -> void:
 	_cache_keys()
 	InputConfig.changed.connect(_cache_keys)
 	GameState.rewarded.connect(_on_reward)
+	if _field and not _in_trial:
+		GameState.player_experience.connect(_on_player_experience)
 	_build()
 
 
@@ -144,7 +146,7 @@ func _process(delta: float) -> void:
 	var hp_ratio := clampf(_hero.hp / _hero.max_hp, 0.0, 1.0)
 	_health.size.x = BAR_WIDTH * hp_ratio
 	_health.color = Color("71e09c") if hp_ratio > 0.3 else UI.CORAL
-	_hp_text.text = "生命  %d / %d" % [ceili(_hero.hp), ceili(_hero.max_hp)]
+	_hp_text.text = "Lv.%d  生命 %d / %d" % [GameState.player_skills.level, ceili(_hero.hp), ceili(_hero.max_hp)]
 	if _hero.shield > 0.0:
 		_hp_text.text += "   护盾 %d" % ceili(_hero.shield)
 	_tide.size.x = BAR_WIDTH * _hero.tide / 100.0
@@ -266,6 +268,16 @@ func _nearest_direction() -> String:
 
 func _ready_in(seconds: float) -> String:
 	return "就绪" if seconds <= 0.0 else "%.1fs" % seconds
+
+
+func _on_player_experience(amount: int, levels: int) -> void:
+	var pos: Vector2 = _hero.global_position + Vector2(0, -54)
+	if levels > 0:
+		Combat.popup_text(_field, pos + Vector2(-22, 0), "升级 Lv.%d  技能点 +%d" % [
+			GameState.player_skills.level, levels], UI.GOLD, 12)
+		Combat.cue("boon")
+	else:
+		Combat.popup_text(_field, pos, "玩家经验 +%d" % amount, UI.GOLD, 10)
 
 
 func _on_reward(message: String) -> void:

@@ -64,7 +64,7 @@ static func effect(id: String) -> String:
 		"fruit":
 			return "恢复 %d 点生命" % GameState.FRUIT_HEAL
 		"wood_bow":
-			return "远程普攻 18 点，战技为箭雨"
+			return "基础攻击 18 点，战技为箭雨"
 		"jelly", "sandcrab":
 			return "潮鳞甲的专属打造材料"
 		_:

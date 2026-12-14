@@ -77,6 +77,8 @@ func _host() -> void:
 	_check(other.hp == before and woods.scene.monsters_left == 6, "重叠坐标的树林目标免受平原近战")
 	_check(coast.scene.monsters_left == 5 and east.inventory.gold == 2 and west.inventory.gold == 2,
 		"同一后台地图共享掉落")
+	_check(east.inventory.player_skills.xp == 12 and west.inventory.player_skills.xp == 12
+		and north.inventory.player_skills.xp == 0 and gs.player_skills.xp == 0, "击败经验仅发给平原两位队员")
 	_check(gs.gold == 0 and north.inventory.gold == 0, "港口和树林均未获得平原奖励")
 	await _wait("同图双方都已收到奖励", func(): return lan.chat.history.size() == 5)
 	east.take_damage(10000)
@@ -106,9 +108,9 @@ func _guest() -> void:
 		lan.send_chat("已收到")
 	await _wait("仅平原队伍回港", func(): return lan.locations.values().count("city") == 3 and lan.world and lan.world.heroes.size() == (1 if role == "north" else 3))
 	if role == "north":
-		_check(lan.zone == "forest" and current_scene.monsters_left == 6 and gs.gold == 0, "树林单独继续")
+		_check(lan.zone == "forest" and current_scene.monsters_left == 6 and gs.gold == 0 and gs.player_skills.xp == 0, "树林单独继续")
 	else:
-		_check(lan.at_port() and gs.gold == 2 and gs.marked_monster == null, "平原已回港，保留奖励并清空标记")
+		_check(lan.at_port() and gs.gold == 2 and gs.player_skills.xp == 12 and gs.marked_monster == null, "平原已回港，保留奖励并清空标记")
 	await create_timer(0.6).timeout
 	lan.send_chat("核对完成")
 	await _wait("异图解散后恢复单人港口", func(): return not lan.active and lan.at_port())

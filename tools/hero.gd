@@ -67,6 +67,7 @@ const PET_CMDS := ["跟随", "进攻", "驻守"]
 func _ready() -> void:
 	if inventory == null:
 		inventory = GameState
+	inventory.skills_changed.connect(refresh_gear)
 	refresh_gear()
 	hp = max_hp
 	add_to_group("player")
@@ -74,9 +75,9 @@ func _ready() -> void:
 
 
 func refresh_gear() -> void:
-	# 只替换装备贡献，保留竞技场强化。按比例换算生命，反复穿脱不会回血。
+	# 只替换装备和技能贡献，保留竞技场强化。按比例换算生命，反复穿脱不会回血。
 	var ratio := hp / max_hp
-	var health: int = inventory.gear_bonus("health")
+	var health: int = inventory.gear_bonus("health") + inventory.player_skills.bonus("guard")
 	var movement: int = inventory.gear_bonus("speed")
 	max_hp += health - _gear_health
 	speed += movement - _gear_speed
@@ -205,14 +206,14 @@ func add_tide(n: float) -> void:
 	if flood_t > 0.0:
 		return
 	var bonus := 1.2 if inventory.equipped_charm == "calm" else 1.0
-	tide = clampf(tide + n * tide_scale * bonus, 0.0, 100.0)
+	tide = clampf(tide + n * tide_scale * bonus * inventory.player_skills.multiplier("tide"), 0.0, 100.0)
 	if tide >= 100.0:
 		_start_flood()
 
 
 func _start_flood() -> void:
 	Combat.cue("tide", self)
-	flood_t = 8.0
+	flood_t = 10.0 if inventory.player_skills.mastered("tide") else 8.0
 	add_shield(flood_shield, flood_t)
 	_skill_cd = minf(_skill_cd, 1.0)
 	tide = 100.0
@@ -225,6 +226,8 @@ func _start_flood() -> void:
 
 
 func on_monster_killed() -> void:
+	if inventory.player_skills.mastered("guard"):
+		heal(4.0)
 	add_tide(10.0)
 	_combat_t = 6.0
 
@@ -418,11 +421,21 @@ func _aim_dir() -> Vector2:
 	return Vector2.DOWN
 
 
+func damage_scale() -> float:
+	return attack_scale * inventory.player_skills.multiplier("power") * (1.25 if flood_t > 0.0 else 1.0)
+
+
+func skill_cooldown() -> float:
+	if flood_t > 0.0:
+		return 1.0
+	return maxf(1.0, skill_interval - (1.0 if inventory.player_skills.mastered("power") else 0.0))
+
+
 func _attack_at(dir: Vector2) -> void:
 	if dir == Vector2.ZERO:
 		dir = facing_vec
 	var gs := inventory
-	var mult := attack_scale * (1.25 if flood_t > 0.0 else 1.0)
+	var mult := damage_scale()
 	_combat_t = 6.0
 	if gs and gs.equipped_weapon == "wood_bow":
 		_spawn_arrow(dir, 18.0 * mult)
@@ -459,8 +472,8 @@ func _spawn_arrow(dir: Vector2, dmg: float) -> void:
 
 func _use_skill() -> void:
 	var gs := inventory
-	var mult := attack_scale * (1.25 if flood_t > 0.0 else 1.0)
-	_skill_cd = 1.0 if flood_t > 0.0 else skill_interval
+	var mult := damage_scale()
+	_skill_cd = skill_cooldown()
 	_combat_t = 6.0
 	Combat.shake(_camera(), 2.5, 0.12)
 	if gs and gs.equipped_weapon == "wood_bow":

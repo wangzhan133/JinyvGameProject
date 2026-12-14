@@ -3,6 +3,8 @@ extends Node
 
 signal rewarded(message: String)
 signal save_failed(message: String)
+signal player_experience(amount: int, levels: int)
+signal skills_changed
 
 const BAG_LIMIT := 6
 const BALL_PRICE := 2
@@ -10,7 +12,8 @@ const ARMOR_PRICE := 24
 const WOOD_DEFENSE := 5
 const FREE_SUPPLY := 3
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 6
+const SAVE_VERSION := 7
+const PlayerSkills := preload("res://tools/player_skills.gd")
 const REEF_SET := ["reef_helm", "reef_mail", "reef_boots"]
 # 以精灵族为键，普通野怪和同族追猎精英掉落相同的材料。
 const REEF_RECIPE := {
@@ -37,6 +40,7 @@ const SEED_PRICE := 8
 const FRUIT_PRICE := 18
 const FRUIT_HEAL := 35
 
+var player_skills := PlayerSkills.new()
 var hunts_unlocked := false
 var trial_tier := 0  # 仅用于本次跨场景传递，战斗强化由场景持有。
 var trial_records: Dictionary = {}
@@ -172,9 +176,42 @@ func add_gold(amount: int) -> void:
 	reward(0, amount)
 
 
+func learn_skill(path: String, tier: int) -> bool:
+	var before := player_skills.snapshot()
+	if not player_skills.learn(path, tier):
+		return false
+	return _save_skills(before)
+
+
+func reset_skills() -> bool:
+	if not player_skills.spent():
+		return false
+	var before := player_skills.snapshot()
+	player_skills.reset()
+	return _save_skills(before)
+
+
+func _save_skills(before: Dictionary) -> bool:
+	if not save():
+		player_skills.restore(before)
+		return false
+	skills_changed.emit()
+	return true
+
+
+# 击败经验与伙伴经验分别结算，但只在本次奖励末尾保存一次。
+func _player_xp(amount: int) -> int:
+	if sandbox or player_skills.level >= PlayerSkills.MAX_LEVEL:
+		return 0
+	var levels := player_skills.gain(amount)
+	player_experience.emit(amount, levels)
+	return levels
+
+
 func reward_defeat(elite: bool, defeated_family := "") -> void:
 	if sandbox:
 		return
+	_player_xp(PlayerSkills.ELITE_XP if elite else PlayerSkills.WILD_XP)
 	var title := "追猎完成" if elite else ""
 	if REEF_RECIPE.has(defeated_family):
 		var was_locked := not gear_unlocked("reef_mail")
@@ -185,6 +222,10 @@ func reward_defeat(elite: bool, defeated_family := "") -> void:
 		if was_locked and gear_unlocked("reef_mail"):
 			title += "  ·  可打造潮鳞甲"
 	reward(120 if elite else 36, 10 if elite else 2, title)
+
+
+func reward_capture_assist(elite: bool) -> void:
+	reward(120 if elite else 36, 10 if elite else 2, "协助捕捉")
 
 
 func complete_field() -> void:
@@ -202,7 +243,7 @@ func reward(experience: int, coins: int, title: String = "") -> void:
 	if coins > 0:
 		parts.append("能量币 +%d" % coins)
 	if experience > 0 and not pet_inst.is_empty():
-		parts.append("经验 +%d" % experience)
+		parts.append("伙伴经验 +%d" % experience)
 	if not progress.is_empty():
 		parts.append(progress)
 	save()
@@ -512,15 +553,19 @@ func record_victory(mode: Dictionary, score: int, seconds: float) -> Dictionary:
 	}
 	var level_before := int(pet_inst.get("level", 0))
 	balls += int(mode.balls)
+	var earned: int = mode.player_xp if player_skills.level < PlayerSkills.MAX_LEVEL and not sandbox else 0
+	var levels := _player_xp(earned)
 	var harvest := complete_outing(mode.exp, mode.coins, "竞技场胜利")
 	return {"first": first, "record": record, "faster": speed_record, "harvest": harvest,
+		"player_xp": earned, "player_levels": levels,
 		"level_before": level_before, "level_after": int(pet_inst.get("level", 0))}
 
 
 func _snapshot() -> Dictionary:
 	var state := _extra_fields.duplicate()
 	state.merge({
-		"version": SAVE_VERSION, "gold": gold, "balls": balls, "pokedex": pokedex,
+		"version": SAVE_VERSION, "player_skills": player_skills.snapshot(),
+		"gold": gold, "balls": balls, "pokedex": pokedex,
 		"trial_records": trial_records, "dewfruit": dewfruit,
 		"charms": charms, "equipped_charm": equipped_charm, "hunts_unlocked": hunts_unlocked,
 		"caught": caught, "storage": storage, "pet_index": pet_index,
@@ -604,6 +649,8 @@ func load_save() -> bool:
 func _valid_save(data: Variant) -> bool:
 	if not data is Dictionary or not (data.has("caught") or data.has("pet_inst")):
 		return false
+	if data.has("player_skills") and not PlayerSkills.valid(data.player_skills):
+		return false
 	for key in ["caught", "storage", "home_buildings"]:
 		if not data.get(key, []) is Array:
 			return false
@@ -647,6 +694,7 @@ func _valid_save(data: Variant) -> bool:
 
 
 func _restore(data: Dictionary) -> void:
+	player_skills.restore(data.get("player_skills"))
 	gold = int(data.get("gold", 0))
 	balls = int(data.get("balls", 5))
 	_reserved_balls = 0
@@ -676,7 +724,7 @@ func _restore(data: Dictionary) -> void:
 		reef_materials[family] = int(data.get("reef_materials", {}).get(family, 0))
 	home_buildings = data.get("home_buildings", [])
 	_extra_fields = data.duplicate()
-	for key in ["version", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
+	for key in ["version", "player_skills", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
 			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "owned_gear", "worn_gear",
 			"home_buildings", "trial_records", "dewfruit", "reef_materials",
 			"charms", "equipped_charm", "hunts_unlocked"]:

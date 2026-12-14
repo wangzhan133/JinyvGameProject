@@ -121,9 +121,13 @@ func show_result(won: bool) -> void:
 	if won:
 		summary = "能量币 +%d    捕捉球 +%d" % [arena.mode.coins, arena.mode.balls]
 		if not GameState.pet_inst.is_empty():
-			summary += "    经验 +%d    %s Lv.%d" % [
+			summary += "    伙伴经验 +%d    %s Lv.%d" % [
 				arena.mode.exp, GameState.pet_inst.form_name, arena.outcome.level_after]
 		var news: Array[String] = []
+		if arena.outcome.player_levels > 0:
+			news.append("玩家 Lv.%d  技能点 +%d" % [GameState.player_skills.level, arena.outcome.player_levels])
+		elif arena.outcome.player_xp > 0:
+			news.append("玩家经验 +%d" % arena.outcome.player_xp)
 		if arena.outcome.first:
 			news.append("铁砧铺解锁「%s」配方" % GameState.CHARMS[arena.mode.id].name)
 		if arena.outcome.harvest > 0:
@@ -131,7 +135,7 @@ func show_result(won: bool) -> void:
 		if not news.is_empty():
 			summary += "\n" + "    ".join(news)
 	UI.rect(_items, Rect2(22, 123, 510, 1), UI.EDGE)
-	UI.label(_items, Rect2(18, 130, 518, 43), summary, 12, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(_items, Rect2(18, 130, 518, 43), summary, 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	UI.button(_items, Rect2(20, 186, 136, 34), "逐波战报", _report)
 	UI.button(_items, Rect2(165, 186, 175, 34), "再战一场  " + InputConfig.primary_text("interact"), _retry)
 	UI.button(_items, Rect2(349, 186, 185, 34), "返回鲸落港  " + InputConfig.primary_text("map_return"), _leave, true)
