@@ -120,7 +120,7 @@ func take_damage(dmg: float) -> void:
 			Combat.popup_text(get_parent(), global_position + Vector2(0, -30),
 				"格挡", Color(0.75, 0.9, 1.0), 11)
 	if real > 0.0:
-		Combat.cue("hurt")
+		Combat.cue("hurt", self)
 		damage_taken += minf(real, hp)
 		hp = maxf(hp - real, 0.0)
 		Combat.damage_number(get_parent(), global_position + Vector2(0, -18), real, "player")
@@ -129,10 +129,10 @@ func take_damage(dmg: float) -> void:
 	if hp > 0.0:
 		add_tide(5.0)
 	else:
-		if Lan.in_field():
+		if Lan.in_field(get_parent()):
 			revive_time = 8.0
 			_dash_t = 0.0
-			Lan.check_party()
+			Lan.check_party(get_parent())
 		elif in_trial:
 			_returning = true
 			defeated.emit()
@@ -186,7 +186,7 @@ func add_shield(amount: float, duration: float) -> void:
 
 
 func on_perfect_dodge() -> void:
-	Combat.cue("dodge")
+	Combat.cue("dodge", self)
 	if not _dodge_healed and inventory.reef_count() == GameState.REEF_SET.size():
 		_dodge_healed = true
 		heal(5.0)
@@ -211,14 +211,14 @@ func add_tide(n: float) -> void:
 
 
 func _start_flood() -> void:
-	Combat.cue("tide")
+	Combat.cue("tide", self)
 	flood_t = 8.0
 	add_shield(flood_shield, flood_t)
 	_skill_cd = minf(_skill_cd, 1.0)
 	tide = 100.0
 	flooded.emit()
 	Combat.shake(_camera(), 4.0, 0.3)
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if is_instance_valid(m) and not m.is_queued_for_deletion() and m.has_method("take_hit") \
 				and m.global_position.distance_to(global_position) < 80.0:
 			m.take_hit(8.0, global_position, true)
@@ -374,7 +374,7 @@ func try_dash(dir: Vector2) -> void:
 	_dash_t = dash_time
 	_dash_cd = dash_cd_max
 	_invuln = maxf(_invuln, 0.18)
-	Combat.cue("dash")
+	Combat.cue("dash", self)
 	_spawn_afterimage()
 
 
@@ -430,7 +430,7 @@ func _attack_at(dir: Vector2) -> void:
 	var hit := global_position + dir * 22.0
 	_spawn_slash(hit, dir)
 	var dmg := atk * mult
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if is_instance_valid(m) and m.global_position.distance_to(hit) < 14.0 + float(m.hit_radius):
 			_melee_hit(m, dmg)
 
@@ -487,7 +487,7 @@ func _use_skill() -> void:
 	tw.parallel().tween_property(fx, "modulate:a", 0.0, 0.18)
 	tw.tween_callback(fx.queue_free)
 	var dmg := atk * 1.2 * mult
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if is_instance_valid(m) and m.global_position.distance_to(global_position) < 34.0 + float(m.hit_radius):
 			_melee_hit(m, dmg)
 
@@ -517,12 +517,12 @@ func _cycle_pet_cmd() -> void:
 # ---------------------------------------------------------------- 标记 / 捕捉
 
 func _toggle_mark(mp: Vector2) -> void:
-	var gs := get_node_or_null("/root/GameState")
+	var gs := Lan.marks(get_parent())
 	if gs == null:
 		return
 	var best: Node2D = null
 	var bd := 30.0
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if not is_instance_valid(m) or m.is_queued_for_deletion():
 			continue
 		var d: float = m.global_position.distance_to(mp) - maxf(0.0, float(m.hit_radius) - 14.0)

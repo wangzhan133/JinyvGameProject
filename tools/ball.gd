@@ -57,6 +57,8 @@ static func draw_ball(parent: Node2D) -> void:
 
 
 func _exit_tree() -> void:
+	if get_parent() and get_parent().has_meta("moving_viewport"):
+		return
 	if _reserved and is_instance_valid(_inventory):
 		_inventory.finish_throw(false)
 		_reserved = false
@@ -83,7 +85,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var closest: Node2D
 	var distance := INF
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if not is_instance_valid(m) or m.is_queued_for_deletion() or m.hp <= 0.0 or m.in_trial:
 			continue
 		var point := Geometry2D.get_closest_point_to_segment(m.global_position, start, global_position)
@@ -113,14 +115,14 @@ func _hit_monster(m: Node2D) -> void:
 	else:
 		_inventory.save()
 	if Lan.active:
-		Lan.throw_result(thrower.peer_id, m.family_id, m.is_hunt, nature_id, rate)
+		Lan.throw_result(get_parent(), thrower.peer_id, m.family_id, m.is_hunt, nature_id, rate)
 		if thrower.peer_id != 1 and success:
 			result = "队友捕捉成功"
 	if success:
 		m.retire()
 		if thrower and thrower.has_method("add_tide"):
 			thrower.add_tide(20.0)
-	Combat.cue("caught" if success else "miss")
+	Combat.cue("caught" if success else "miss", self)
 	_spawn_flash(m.position, result, success, rate)
 	queue_free()
 

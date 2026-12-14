@@ -52,6 +52,8 @@ func _process(delta: float) -> void:
 	var had_ripples := not _wading.is_empty()
 	_wading.clear()
 	for actor in get_tree().get_nodes_in_group("player"):
+		if actor.get_parent() != get_parent():
+			continue
 		var feet: Vector2 = actor.position + Vector2(0, 10)
 		if actor.visible and surface_at(feet) == Surface.RIVER:
 			_wading.append(feet)

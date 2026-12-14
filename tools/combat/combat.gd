@@ -35,7 +35,9 @@ func _ready() -> void:
 
 
 ## 每种提示使用独立的播放通道，避免连击打断鲸歌或结算音。
-func cue(id: String) -> void:
+func cue(id: String, source: Node = null) -> void:
+	if source and source.get_viewport() != get_viewport():
+		return
 	if InputConfig.sound_level <= 0 or DisplayServer.get_name() == "headless" or not CUES.has(id):
 		return
 	var now := Time.get_ticks_msec()
@@ -80,8 +82,8 @@ func damage_number(parent: Node, pos: Vector2, amount: float, kind: String = "en
 	if parent == null or not is_instance_valid(parent):
 		return
 	if kind in ["enemy", "crit"]:
-		cue("hit")
-	var active := get_tree().get_nodes_in_group("damage_numbers")
+		cue("hit", parent)
+	var active := Lan.members(parent, "damage_numbers")
 	if active.size() >= MAX_NUMBERS:
 		active[0].remove_from_group("damage_numbers")
 		active[0].queue_free()

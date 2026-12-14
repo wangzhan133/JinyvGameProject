@@ -125,11 +125,12 @@ func _draw_room() -> void:
 		var row := UI.card(_room, Rect2(20, 82 + 36 * i, 212, 31))
 		var role := "房主" if id == 1 else "队员"
 		UI.label(row, Rect2(9, 0, 44, 31), role, 11, UI.GOLD if id == 1 else UI.MUTED)
-		UI.label(row, Rect2(54, 0, 151, 31), str(Lan.roster[id]) + ("  (我)" if id == Lan.local_id else ""), 12)
+		UI.label(row, Rect2(44, 0, 121, 31), str(Lan.roster[id]) + (" (我)" if id == Lan.local_id else ""), 11)
+		UI.label(row, Rect2(165, 0, 39, 31), location[Lan.locations[id]], 11, UI.SEA, HORIZONTAL_ALIGNMENT_RIGHT)
 		i += 1
-	var note := "房主选择平原或树林，全队一起出发。\n击败掉落和清图奖励全队共享，精灵归投球者。"
+	var note := "可独自出港，进入同一地图即可会合。\n同图共享掉落和清图奖励，精灵归投球者。"
 	if Lan.in_field():
-		note = "探索中，菜单不会暂停战斗。\n由房主带队回港，回港后可整理行囊。"
+		note = "探索中，菜单不会暂停战斗。\n按 %s 单独回港，队友可继续探索。" % InputConfig.primary_text("map_return")
 	UI.label(_room, Rect2(248, 80, 244, 47), note, 11, UI.TEXT)
 	if Lan.hosting:
 		var addresses := Lan.addresses

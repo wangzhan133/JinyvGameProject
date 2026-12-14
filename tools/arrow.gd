@@ -25,7 +25,7 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	position += dir * speed * delta
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if is_instance_valid(m) and not m.is_queued_for_deletion() and position.distance_to(m.position) < float(m.hit_radius):
 			m.take_hit(damage, global_position)
 			if is_instance_valid(archer):

@@ -10,6 +10,7 @@ var rng := RandomNumberGenerator.new()
 var astar: AStarGrid2D
 var field_name := ""
 var monsters_left := 0
+var marked_monster: Node # 房主在其他区域时保存本图的协作标记。
 var _spawn_rng := RandomNumberGenerator.new()
 var _habitat: Array = []
 var hunt_name := ""
@@ -26,8 +27,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			Lan.travel("city")
 		else:
 			get_tree().change_scene_to_file("res://scenes/city.tscn")
-	elif _hunt_type >= 0 and InputConfig.pressed_event(event, "interact"):
-		_start_hunt()
+	elif not hunt_name.is_empty() and not hunt_started and InputConfig.pressed_event(event, "interact"):
+		if Lan.is_guest():
+			Lan.send_action("hunt", Vector2.ZERO)
+		else:
+			_start_hunt()
 
 
 func _ground(world_seed: int) -> PackedByteArray:
@@ -47,8 +51,7 @@ func _ground(world_seed: int) -> PackedByteArray:
 	return grid
 
 
-func _populate(grid: PackedByteArray, groups: Array) -> void:
-	# 玩家 / 宠物 / 相机
+func setup_player() -> void:
 	var player: Node2D = $Player
 	player.position = Vector2(map_w / 2 * 16, map_h / 2 * 16)
 	var pet: Node2D = get_node_or_null("Pet")
@@ -61,6 +64,10 @@ func _populate(grid: PackedByteArray, groups: Array) -> void:
 		cam.limit_right = map_w * 16
 		cam.limit_bottom = map_h * 16
 
+
+func _populate(grid: PackedByteArray, groups: Array) -> void:
+	setup_player()
+	var player: Node2D = $Player
 	# 寻路网格
 	astar = _new_grid()
 	for y in map_h:
@@ -152,10 +159,10 @@ func _on_resolved() -> void:
 	monsters_left -= 1
 	if monsters_left == 0:
 		if Lan.active:
-			Lan.team_reward(false, true)
+			Lan.team_reward(self, false, true)
 		else:
 			GameState.complete_field()
-		if GameState.hunts_unlocked:
+		if Lan.can_hunt(self):
 			_offer_hunt()
 
 
@@ -168,13 +175,13 @@ func _offer_hunt() -> void:
 	hunt_name = "%s · %s" % [_hunt_effect, form.name]
 
 
-func _hunt_spawn() -> Vector2:
+func _hunt_spawn(center: Vector2) -> Vector2:
 	# 从玩家身边一圈可达的格子中选择出生点，避免靠墙时把目标刷到地图外。
 	var origin := Vector2i(map_w / 2, map_h / 2)
 	var start_angle := _spawn_rng.randf_range(0.0, TAU)
 	for radius in [165.0, 130.0, 210.0]:
 		for step in 24:
-			var pos: Vector2 = $Player.position + Vector2.from_angle(start_angle + step * TAU / 24.0) * radius
+			var pos: Vector2 = center + Vector2.from_angle(start_angle + step * TAU / 24.0) * radius
 			var cell := Vector2i((pos / 16.0).floor())
 			if not astar.region.grow(-2).has_point(cell) or cell.y < 4 or astar.is_point_solid(cell):
 				continue
@@ -189,17 +196,19 @@ func _hunt_spawn() -> Vector2:
 			if not _suits_habitat(cell, _hunt_type) or astar.is_point_solid(cell):
 				continue
 			var pos := Vector2(cell * 16) + Vector2(8, 8)
-			var distance := absf(pos.distance_to($Player.position) - 165.0)
+			var distance := absf(pos.distance_to(center) - 165.0)
 			if distance < best_distance and not astar.get_id_path(origin, cell).is_empty():
 				best = pos
 				best_distance = distance
 	return best
 
 
-func _start_hunt() -> void:
-	if hunt_started or _hunt_type not in _habitat or monsters_left != 0 or $Player.hp <= 0:
+func _start_hunt(hero: Node = null) -> void:
+	if not hero:
+		hero = get_node_or_null("Player")
+	if not hero or hero.hp <= 0 or hunt_started or _hunt_type not in _habitat or monsters_left != 0:
 		return
-	var point := _hunt_spawn()
+	var point := _hunt_spawn(hero.position)
 	if point == Vector2.INF:
 		return
 	hunt_started = true

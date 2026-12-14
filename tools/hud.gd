@@ -226,8 +226,6 @@ func _update_field(delta: float) -> void:
 		_nav_time = 0.15
 		_remaining.text = "%s  ·  剩余 %d 只" % [_field.field_name, _field.monsters_left]
 		_travel.text = "%s   %s 回港" % [_nearest_direction(), _keys.map_return]
-		if Lan.is_guest():
-			_travel.text = _nearest_direction() + "   房主带队"
 		_hunt_banner.visible = not _field.hunt_name.is_empty()
 		if _field.hunt_started:
 			_remaining.text = "追猎中  ·  Lv.12" if _field.monsters_left else "追猎完成"
@@ -235,8 +233,6 @@ func _update_field(delta: float) -> void:
 		elif _hunt_banner.visible:
 			_hunt_banner.text = "%s   追猎 %s\n可捕捉二阶精灵   ·   %s 回港" % [
 				_keys.interact, _field.hunt_name, _keys.map_return]
-			if Lan.is_guest():
-				_hunt_banner.text = "等待房主开启追猎\n" + _field.hunt_name
 		elif _field.monsters_left == 0:
 			_remaining.text = "伙伴 12 级解锁追猎"
 	var capture := "%s 标记留血" % _keys.mark
@@ -258,7 +254,7 @@ func _update_field(delta: float) -> void:
 
 func _nearest_direction() -> String:
 	var nearest := Vector2.INF
-	for enemy in get_tree().get_nodes_in_group("monsters"):
+	for enemy in Lan.members(self, "monsters"):
 		var offset: Vector2 = enemy.global_position - _hero.global_position
 		if offset.length_squared() < nearest.length_squared():
 			nearest = offset

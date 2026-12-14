@@ -27,7 +27,7 @@ func _physics_process(delta: float) -> void:
 			return
 	var radius := float(_skill["radius"])
 	var triggered := false
-	for enemy in get_tree().get_nodes_in_group("monsters"):
+	for enemy in Lan.members(self, "monsters"):
 		if not enemy.is_queued_for_deletion() and global_position.distance_to(enemy.global_position) <= radius:
 			caster.call("_pet_hit", enemy, damage, _skill["status"], 1.0, _skill["status_duration"])
 			triggered = true

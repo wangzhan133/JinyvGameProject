@@ -8,6 +8,8 @@ const FIELD_SPAWNS := [Vector2(64, -32), Vector2(-64, -32), Vector2(0, 68)]
 const DIRECTIONS := ["东", "东南", "南", "西南", "西", "西北", "北", "东北"]
 
 var scene: Node2D
+var zone := "city"
+var _background: SubViewport
 var heroes := {}
 var pets := {}
 var _tags := {}
@@ -19,11 +21,21 @@ var _local_layer: int
 var _local_mask: int
 
 
-func setup(map: Node2D) -> void:
+func setup(map: Node2D, area: String, remote_only := false) -> void:
+	zone = area
 	scene = map
+	if remote_only:
+		_background = _new_viewport()
+		_background.add_child(scene)
+		_remove_local_nodes()
 	_directions = CanvasLayer.new()
 	_directions.layer = 2
 	scene.add_child(_directions)
+	if not remote_only:
+		_attach_player()
+
+
+func _attach_player() -> void:
 	var hero := scene.get_node("Player") as CharacterBody2D
 	var pet := scene.get_node("Pet") as CharacterBody2D
 	heroes[Lan.local_id] = hero
@@ -39,6 +51,77 @@ func setup(map: Node2D) -> void:
 		_replicas = Replicas.new()
 		scene.add_child(_replicas)
 	_add_tag(Lan.local_id)
+
+
+# 每个后台地图都有独立的物理空间。移交视口时保留原有怪物、攻击、队员及探索进度。
+func _new_viewport() -> SubViewport:
+	var viewport := SubViewport.new()
+	viewport.world_2d = World2D.new()
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	viewport.gui_disable_input = true
+	Lan.add_child(viewport)
+	return viewport
+
+
+func _remove_local_nodes() -> void:
+	scene.set_process_unhandled_input(false)
+	if zone == "city":
+		scene.set_physics_process(false)
+	else:
+		scene.get_node("HUD").free()
+		scene.get_node("Bag").free()
+	scene.get_node("Pet").free()
+	scene.get_node("Player").free()
+
+
+func park() -> void:
+	_clear_attacks(1)
+	heroes.erase(1)
+	pets.erase(1)
+	_tags.erase(1)
+	if zone != "city":
+		scene.marked_monster = GameState.marked_monster
+	_remove_local_nodes()
+	_background = _new_viewport()
+	_move_scene(_background)
+
+
+func _move_scene(parent: Node) -> void:
+	scene.set_meta("moving_viewport", true)
+	scene.reparent(parent, false)
+	scene.remove_meta("moving_viewport")
+
+
+func resume_local() -> void:
+	var root := Lan.get_tree().root
+	_move_scene(root)
+	_background.queue_free()
+	_background = null
+	scene.set_process_unhandled_input(true)
+	if zone == "city":
+		scene._build_actors()
+		scene.set_physics_process(true)
+		if not GameState.return_message.is_empty():
+			scene._show_toast(GameState.return_message, 5.5)
+			GameState.return_message = ""
+	else:
+		GameState.marked_monster = scene.marked_monster
+		scene.marked_monster = null
+		# 归队时只重建房主的角色、伙伴和界面，不能让上一次出港的冷却及状态带过来。
+		var fresh: Node = load(scene.scene_file_path).instantiate()
+		for key in ["Player", "Pet", "HUD", "Bag"]:
+			scene.add_child(fresh.get_node(key).duplicate())
+		fresh.free()
+		scene.setup_player()
+	_attach_player()
+
+
+func close_map() -> void:
+	scene.process_mode = Node.PROCESS_MODE_DISABLED
+	if _background:
+		_background.queue_free()
+	else:
+		scene.queue_free()
 
 
 func _add_tag(id: int) -> void:
@@ -64,7 +147,7 @@ func _update_tag(id: int) -> void:
 	var title: String = ("房主 · " if id == 1 else "") + str(Lan.roster[id])
 	if hero.revive_time > 0.0:
 		title += "  复起 %ds" % ceili(hero.revive_time)
-	elif Lan.in_field() and id != Lan.local_id:
+	elif zone != "city" and id != Lan.local_id:
 		title += "  %d HP" % ceili(hero.hp)
 	_tags[id].text = title
 	hero.anim.modulate.a = 0.4 if hero.revive_time > 0.0 else 1.0
@@ -91,7 +174,7 @@ func _add_member(id: int) -> void:
 	hero.name = "Crew%d" % id
 	hero.peer_id = id
 	hero.net_input_time = Time.get_ticks_msec()
-	hero.peaceful = not Lan.in_field()
+	hero.peaceful = zone == "city"
 	hero.collision_layer = 0
 	hero.collision_mask = 1 if Lan.hosting else 0
 	var anim := AnimatedSprite2D.new()
@@ -103,8 +186,8 @@ func _add_member(id: int) -> void:
 	hero.add_child(inventory)
 	if Lan.hosting:
 		var slot := Lan.roster.keys().find(id) - 1
-		if Lan.in_field():
-			hero.position = scene.get_node("Player").position + FIELD_SPAWNS[slot]
+		if zone != "city":
+			hero.position = Vector2(scene.map_w / 2, scene.map_h / 2) * 16 + FIELD_SPAWNS[slot]
 		else:
 			hero.position = scene._spawn + CITY_SPAWNS[slot]
 		var collider := CollisionShape2D.new()
@@ -137,6 +220,7 @@ func equip(id: int, profile: Dictionary) -> void:
 	var inventory: Node = heroes[id].inventory
 	inventory.equipped_weapon = "wood_bow" if profile.bow else ""
 	inventory.restore_gear(profile.gear)
+	inventory.hunts_unlocked = profile.hunts
 	heroes[id].refresh_gear()
 	inventory.equipped_charm = profile.charm
 	inventory.balls = profile.balls
@@ -146,18 +230,29 @@ func equip(id: int, profile: Dictionary) -> void:
 		pets[id]._deploy(profile.pet)
 
 
-func remove_member(id: int) -> void:
-	if not heroes.has(id):
-		return
-	for effect in scene.get_tree().get_nodes_in_group("wave_effects"):
-		if effect.get("archer") == heroes[id]:
+func _clear_attacks(id: int) -> void:
+	for effect in Lan.members(scene, "wave_effects"):
+		if effect.get("archer") == heroes[id] or effect.get("owner_pet") == pets[id]:
 			effect.set_physics_process(false)
 			effect.queue_free()
-	for ball in scene.get_tree().get_nodes_in_group("capture_balls"):
+	for ball in Lan.members(scene, "capture_balls"):
 		if ball.thrower == heroes[id]:
 			ball.set_physics_process(false)
 			ball.queue_free()
+	for trap in Lan.members(scene, "spore_traps"):
+		if trap.caster == pets[id]:
+			trap.set_physics_process(false)
+			trap.queue_free()
+
+
+func remove_member(id: int) -> void:
+	if not heroes.has(id):
+		return
+	_clear_attacks(id)
 	for actor in [heroes[id], pets[id]]:
+		actor.hide()
+		if actor.is_in_group("player"):
+			actor.remove_from_group("player")
 		_destinations.erase(actor)
 		actor.process_mode = Node.PROCESS_MODE_DISABLED
 		if actor.is_in_group("lan_allies"):
@@ -204,12 +299,15 @@ func snapshot() -> Array:
 			"stage": p._stage, "level": p._last_level, "health": p.hp, "max": p.max_hp,
 			"down": p._downed_t, "cooldown": p._skill_cd, "buried": p.concealed()
 		}
-	return [crew, Replicas.capture(scene) if Lan.in_field() else {}]
+	return [crew, Replicas.capture(scene) if zone != "city" else {}]
 
 
 func apply_snapshot(state: Array) -> void:
+	for id in heroes.keys():
+		if id != Lan.local_id and not state[0].has(id):
+			remove_member(id)
 	for id in state[0]:
-		if not Lan.roster.has(id):
+		if not Lan.roster.has(id) or Lan.locations.get(id) != zone:
 			continue
 		var fresh := not heroes.has(id)
 		if fresh:
@@ -220,7 +318,7 @@ func apply_snapshot(state: Array) -> void:
 		if not fresh and h.hp > data.hp:
 			Combat.damage_number(scene, h.position + Vector2(0, -24), h.hp - data.hp, "player")
 			Combat.flash(h.anim, Color(2.2, 0.8, 0.8))
-		elif not fresh and Lan.in_field() and h.hp < data.hp:
+		elif not fresh and zone != "city" and h.hp < data.hp:
 			Combat.damage_number(scene, h.position + Vector2(0, -24), data.hp - h.hp, "heal")
 		if not fresh and h.shield < data.shield:
 			p._spawn_ring_fx(data.pos, 27, Color("99e7ff"))
@@ -235,7 +333,7 @@ func apply_snapshot(state: Array) -> void:
 		h.anim.play(("walk_" if data.walk else "idle_") + h.DIR_NAMES[data.dir])
 		h._face_direction()
 		# 港内本机换装即时生效，避免上一帧的房主快照覆盖新生命上限。
-		if id != Lan.local_id or Lan.in_field():
+		if id != Lan.local_id or (zone != "city"):
 			h.hp = data.hp
 			h.max_hp = data.capacity
 		h.revive_time = data.revive

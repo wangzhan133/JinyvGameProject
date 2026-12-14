@@ -15,20 +15,19 @@ var _destinations := {}
 static func capture(field: Node) -> Dictionary:
 	var enemies := {}
 	var effects := {}
-	var tree := field.get_tree()
-	for m in tree.get_nodes_in_group("monsters"):
+	for m in Lan.members(field, "monsters"):
 		if m.is_queued_for_deletion():
 			continue
 		enemies[m.get_instance_id()] = {
 			"type": m.type_index, "pos": m.position, "hp": m.hp, "max": m.max_hp,
 			"affix": m.affix, "barrier": m.barrier, "status": m.statuses,
-			"alert": m._spotted, "marked": GameState.marked_monster == m,
+			"alert": m._spotted, "marked": Lan.marks(field).marked_monster == m,
 			"anim": m._anim2.animation if m._is_treant else &"",
 			"frame": m._anim2.frame if m._is_treant else 0
 		}
 		if is_instance_valid(m._tele):
 			_record_warning(effects, m._tele)
-	for fx in tree.get_nodes_in_group("wave_effects"):
+	for fx in Lan.members(field, "wave_effects"):
 		if fx.is_queued_for_deletion():
 			continue
 		if fx is Arrow:
@@ -37,9 +36,9 @@ static func capture(field: Node) -> Dictionary:
 			effects[fx.get_instance_id()] = ["bolt", fx.position, fx.skill_id]
 		elif fx is Telegraph:
 			_record_warning(effects, fx)
-	for trap in tree.get_nodes_in_group("spore_traps"):
+	for trap in Lan.members(field, "spore_traps"):
 		effects[trap.get_instance_id()] = ["trap", trap.position, trap._age, trap._mature]
-	for ball in tree.get_nodes_in_group("capture_balls"):
+	for ball in Lan.members(field, "capture_balls"):
 		effects[ball.get_instance_id()] = ["ball", ball.position]
 	return {"enemies": enemies, "effects": effects, "hunt": field.hunt_name, "started": field.hunt_started}
 

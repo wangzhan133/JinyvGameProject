@@ -249,7 +249,7 @@ func _apply_damage(amount: float, assist: bool) -> bool:
 		if amount <= 0.0:
 			return true
 	# 先结算护盾，再对真正扣除的生命值应用留血保护。
-	if assist and not in_trial and GameState.marked_monster == self:
+	if assist and not in_trial and Lan.marks(get_parent()).marked_monster == self:
 		amount = minf(amount, hp - 1.0)
 		if amount <= 0.0:
 			return false
@@ -265,9 +265,9 @@ func _apply_damage(amount: float, assist: bool) -> bool:
 func _die() -> void:
 	if is_queued_for_deletion():
 		return
-	if Lan.in_field():
-		Lan.team_reward(is_hunt, false, family_id)
-		for ally in get_tree().get_nodes_in_group("lan_allies"):
+	if Lan.in_field(get_parent()):
+		Lan.team_reward(get_parent(), is_hunt, false, family_id)
+		for ally in Lan.members(self, "lan_allies"):
 			if ally.has_method("on_monster_killed") and ally.hp > 0.0:
 				ally.on_monster_killed()
 	elif not in_trial:
@@ -282,17 +282,19 @@ func retire() -> void:
 	if is_queued_for_deletion():
 		return
 	_cancel_attack()
-	if GameState.marked_monster == self:
-		GameState.marked_monster = null
+	if Lan.marks(get_parent()).marked_monster == self:
+		Lan.marks(get_parent()).marked_monster = null
 	remove_from_group("monsters")
 	queue_free()
 	resolved.emit()
 
 
 func _exit_tree() -> void:
+	if get_parent() and get_parent().has_meta("moving_viewport"):
+		return
 	_clear_tele()
-	if is_instance_valid(GameState) and GameState.marked_monster == self:
-		GameState.marked_monster = null
+	if is_instance_valid(Lan) and is_instance_valid(GameState) and Lan.marks(get_parent()).marked_monster == self:
+		Lan.marks(get_parent()).marked_monster = null
 
 
 func has_status(id: String) -> bool:
@@ -433,7 +435,7 @@ func _physics_process(delta: float) -> void:
 func _heal_ally() -> void:
 	var ally: Node2D
 	var lowest := 0.8
-	for other in get_tree().get_nodes_in_group("monsters"):
+	for other in Lan.members(self, "monsters"):
 		if other.is_queued_for_deletion() or other.hp <= 0 or position.distance_to(other.position) > 150.0:
 			continue
 		var ratio: float = other.hp / other.max_hp
@@ -486,8 +488,8 @@ func _get_target() -> Node2D:
 
 func _targets() -> Array:
 	var actors := [get_parent().get_node_or_null("Player"), get_parent().get_node_or_null("Pet")]
-	if Lan.in_field():
-		actors.append_array(get_tree().get_nodes_in_group("lan_allies"))
+	if Lan.in_field(get_parent()):
+		actors.append_array(Lan.members(self, "lan_allies"))
 	return actors
 
 
@@ -609,7 +611,7 @@ func _spawn_impact(pos: Vector2, color: Color) -> void:
 func _update_labels() -> void:
 	if in_trial:
 		_nameplate.position.y = 32.0 - _bar_height() if position.y + _bar_height() < 75.0 else 0.0
-	var marked: bool = GameState.marked_monster == self
+	var marked: bool = Lan.marks(get_parent()).marked_monster == self
 	_mark.visible = marked
 	_catch_hint.visible = not in_trial and (marked or hp <= max_hp / 3.0)
 	if _catch_hint.visible:
@@ -621,21 +623,15 @@ func _spot_check() -> void:
 	if in_trial or is_hunt:
 		_spotted = true
 		return
-	var par := get_parent()
-	var pl := par.get_node_or_null("Player") as Node2D if par else null
-	if pl:
-		var dist := position.distance_to(pl.position)
-		if Lan.in_field():
-			if pl.hp <= 0.0:
-				dist = INF
-			for ally in get_tree().get_nodes_in_group("lan_allies"):
-				if ally.is_in_group("player") and ally.hp > 0.0:
-					dist = minf(dist, position.distance_to(ally.position))
-		var notice_range := 94.0 if family_id == "sandcrab" else 140.0
-		if not _spotted and dist < notice_range:
-			_spotted = true
-		elif _spotted and dist > 220.0 and taunt_t <= 0.0 and _alert_time <= 0.0:
-			_spotted = false
+	var dist := INF
+	for hero in Lan.members(self, "player"):
+		if hero.hp > 0.0:
+			dist = minf(dist, position.distance_to(hero.position))
+	var notice_range := 94.0 if family_id == "sandcrab" else 140.0
+	if not _spotted and dist < notice_range:
+		_spotted = true
+	elif _spotted and dist > 220.0 and taunt_t <= 0.0 and _alert_time <= 0.0:
+		_spotted = false
 	if taunt_t > 0.0:
 		_spotted = true
 	if _alert:

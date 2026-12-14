@@ -84,7 +84,7 @@ func _deploy(record: Dictionary) -> void:
 		_bench.append({"record": instance, "hp": hp, "downed": _downed,
 			"revive": _field_time + _downed_t, "skill": _field_time + _skill_cd,
 			"attack": _field_time + _atk_cd, "guard": _field_time + _guard_cd})
-		for enemy in get_tree().get_nodes_in_group("monsters"):
+		for enemy in Lan.members(self, "monsters"):
 			if enemy.taunt_target == self:
 				enemy.taunt_target = null
 				enemy.taunt_t = 0.0
@@ -257,7 +257,7 @@ func _physics_process(delta: float) -> void:
 # ---------------------------------------------------------------- 各风格
 
 func _allied_heroes() -> Array:
-	return get_tree().get_nodes_in_group("player") if Lan.hosting else [target]
+	return Lan.members(self, "player") if Lan.hosting else [target]
 
 
 func _support() -> void:
@@ -387,7 +387,7 @@ func _ambush(delta: float) -> void:
 func _sand_burst(radius: float, blind := 0.0) -> void:
 	var skill := SkillData.get_skill("sand_ambush")
 	_spawn_ring_fx(position, radius, Color("ffc361"))
-	for enemy in get_tree().get_nodes_in_group("monsters"):
+	for enemy in Lan.members(self, "monsters"):
 		if enemy.is_queued_for_deletion() or enemy.position.distance_to(position) > radius:
 			continue
 		_pet_hit(enemy, _atk_val() * skill.power, "root", 1.0, skill.root)
@@ -700,7 +700,7 @@ func _cast_tide_surge(tgt: Node2D) -> void:
 	_skill_cd = float(sk.get("cd", 6.0))
 	var dir := (tgt.position - position).normalized()
 	var dmg := _atk_val() * float(sk.get("power", 1.2))
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if not is_instance_valid(m):
 			continue
 		var to: Vector2 = m.position - position
@@ -708,7 +708,7 @@ func _cast_tide_surge(tgt: Node2D) -> void:
 			var diff := absf(wrapf(dir.angle() - to.angle(), -PI, PI))
 			if diff <= 0.65:
 				_pet_hit(m, dmg, "wet", 1.0, 6.0)
-				if m.has_method("knockback") and GameState.marked_monster != m:
+				if m.has_method("knockback") and Lan.marks(get_parent()).marked_monster != m:
 					m.knockback(dir, 40.0)
 	_spawn_arc_fx(dir, reach, Color(0.35, 0.75, 1.0))
 	Combat.popup_text(get_parent(), global_position + Vector2(0, -28),
@@ -729,7 +729,7 @@ func _flame_dash(tgt: Node2D) -> void:
 	_spawn_dash_trail(position, hit_pos)
 	position = hit_pos
 	var dmg := _atk_val() * float(sk.get("power", 1.3))
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if is_instance_valid(m) and m.position.distance_to(position) <= 44.0:
 			_pet_hit(m, dmg, "burn", 1.0, 4.0)
 	if tgt.has_method("get") and float(tgt.get("hp")) <= 0.0:
@@ -742,7 +742,7 @@ func _cast_taunt() -> void:
 	if sk.is_empty():
 		return
 	var n := 0
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if is_instance_valid(m) and m.position.distance_to(position) <= float(sk.get("range", 120.0)):
 			if m.has_method("set_taunt"):
 				m.set_taunt(self, float(sk.get("duration", 4.0)))
@@ -787,7 +787,7 @@ func _cast_earth_spikes(tgt: Node2D) -> void:
 	if _deploy_id != caster or _downed:
 		return
 	var dmg := _atk_val() * float(sk.get("power", 1.4))
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if is_instance_valid(m) and m.position.distance_to(pos) <= 60.0:
 			_pet_hit(m, dmg, "root", 1.0, 1.5)
 	_spawn_ring_fx(pos, 60.0, Color(0.55, 0.85, 0.45))
@@ -847,7 +847,7 @@ func _anim_walk(moving: bool) -> void:
 
 
 func _pick_target() -> Node2D:
-	var gs := get_node_or_null("/root/GameState")
+	var gs := Lan.marks(get_parent())
 	if gs and is_instance_valid(gs.marked_monster):
 		var m: Node2D = gs.marked_monster
 		var md := m.global_position.distance_to(position)
@@ -1006,7 +1006,7 @@ func _camera() -> Camera2D:
 func _nearest_monster(max_dist: float = 1e9) -> Node2D:
 	var best: Node2D = null
 	var bd := max_dist
-	for m in get_tree().get_nodes_in_group("monsters"):
+	for m in Lan.members(self, "monsters"):
 		if not is_instance_valid(m) or m.is_queued_for_deletion():
 			continue
 		if _cmd == 0 and not m.get("_spotted") and m.hp >= m.max_hp:
