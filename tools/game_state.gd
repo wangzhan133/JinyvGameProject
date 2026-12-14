@@ -21,6 +21,7 @@ const SEED_PRICE := 8
 const FRUIT_PRICE := 18
 const FRUIT_HEAL := 35
 
+var hunts_unlocked := false
 var trial_tier := 0  # 仅用于本次跨场景传递，战斗强化由场景持有。
 var trial_records: Dictionary = {}
 var charms: Array = []
@@ -109,6 +110,8 @@ func _gain_exp(amount: int) -> String:
 	if old_level == int(pet_inst["level"]):
 		return ""
 	PetData.refresh_growth(pet_inst)
+	if int(pet_inst.level) >= 12:
+		hunts_unlocked = true
 	var action := "进化为 " if old_form != pet_inst["form_id"] else ""
 	return "%s%s Lv.%d" % [action, pet_inst["form_name"], pet_inst["level"]]
 
@@ -155,7 +158,7 @@ func bag_count() -> int:
 	return caught.size()
 
 
-func catch_pet(family_id: String, inst: Dictionary) -> bool:
+func catch_pet(family_id: String, inst: Dictionary, elite := false) -> bool:
 	if inst.is_empty():
 		return false
 	var sent_to_storage := caught.size() >= BAG_LIMIT
@@ -169,7 +172,10 @@ func catch_pet(family_id: String, inst: Dictionary) -> bool:
 	if new_family:
 		var total := PetData.families().size()
 		discovery = "图鉴集齐！" if dex_count() == total else "图鉴 %d / %d" % [dex_count(), total]
-	reward(45, 5, discovery)
+	if elite:
+		reward(135, 13, discovery if new_family else "精英捕获")
+	else:
+		reward(45, 5, discovery)
 	return sent_to_storage
 
 
@@ -389,7 +395,7 @@ func _snapshot() -> Dictionary:
 	state.merge({
 		"version": SAVE_VERSION, "gold": gold, "balls": balls, "pokedex": pokedex,
 		"trial_records": trial_records, "dewfruit": dewfruit,
-		"charms": charms, "equipped_charm": equipped_charm,
+		"charms": charms, "equipped_charm": equipped_charm, "hunts_unlocked": hunts_unlocked,
 		"caught": caught, "storage": storage, "pet_index": pet_index,
 		"equipped_weapon": equipped_weapon, "equipped_armor": equipped_armor,
 		"armor_owned": armor_owned, "home_buildings": home_buildings
@@ -526,7 +532,7 @@ func _restore(data: Dictionary) -> void:
 	_extra_fields = data.duplicate()
 	for key in ["version", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
 			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "home_buildings", "trial_records", "dewfruit",
-			"charms", "equipped_charm"]:
+			"charms", "equipped_charm", "hunts_unlocked"]:
 		_extra_fields.erase(key)
 
 	var active := int(data.get("pet_index", -1))
@@ -543,8 +549,11 @@ func _restore(data: Dictionary) -> void:
 	if caught.size() > BAG_LIMIT:
 		storage.append_array(caught.slice(BAG_LIMIT))
 		caught.resize(BAG_LIMIT)
+	hunts_unlocked = data.get("hunts_unlocked", false) == true
 	for inst in caught + storage:
 		PetData.refresh_growth(inst)
+		if int(inst.get("level", 1)) >= 12:
+			hunts_unlocked = true
 		if inst.has("family_id"):
 			pokedex[inst["family_id"]] = true
 	_select(active)

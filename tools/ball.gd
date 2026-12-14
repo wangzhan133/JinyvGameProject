@@ -79,7 +79,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		var point := Geometry2D.get_closest_point_to_segment(m.global_position, start, global_position)
 		var d := start.distance_squared_to(point)
-		if point.distance_to(m.global_position) <= 14.0 and d < distance:
+		if point.distance_to(m.global_position) <= float(m.hit_radius) and d < distance:
 			distance = d
 			closest = m
 	if closest:
@@ -96,8 +96,8 @@ func _hit_monster(m: Node2D) -> void:
 	var result := "捕捉失败"
 	if success:
 		var nature: Dictionary = PetData.natures().pick_random()
-		var inst := PetData.make_instance(m.family_id, 0, 5, str(nature["id"]))
-		var stored := GameState.catch_pet(m.family_id, inst)
+		var inst := PetData.make_instance(m.family_id, 1 if m.is_hunt else 0, 12 if m.is_hunt else 5, str(nature["id"]))
+		var stored := GameState.catch_pet(m.family_id, inst, m.is_hunt)
 		result = "捕捉成功 · " + ("已送仓库" if stored else "已入背包")
 		m.retire()
 		var player := get_parent().get_node_or_null("Player")

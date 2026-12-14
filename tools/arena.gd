@@ -115,7 +115,7 @@ func _start_wave() -> void:
 		if wave == 4:
 			opponent.affix = effects[i]
 		_add_opponent(opponent)
-		opponent.prepare_trial(mode)
+		opponent.prepare_elite(mode)
 
 
 func _add_opponent(enemy: Node2D) -> void:

@@ -11,11 +11,18 @@ var astar: AStarGrid2D
 var field_name := ""
 var monsters_left := 0
 var _spawn_rng := RandomNumberGenerator.new()
+var _habitat: Array = []
+var hunt_name := ""
+var hunt_started := false
+var _hunt_type := -1
+var _hunt_effect := ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if InputConfig.pressed_event(event, "map_return"):
 		get_tree().change_scene_to_file("res://scenes/city.tscn")
+	elif _hunt_type >= 0 and InputConfig.pressed_event(event, "interact"):
+		_start_hunt()
 
 
 func _ground(world_seed: int) -> PackedByteArray:
@@ -65,6 +72,7 @@ func _populate(grid: PackedByteArray, habitat: Array) -> void:
 	else:
 		_spawn_rng.seed = encounter_seed
 	var anchor_cells: Array[Vector2i] = []
+	_habitat = habitat.duplicate()
 	var remaining := habitat.duplicate()
 	while not remaining.is_empty():
 		var kind: int = remaining.pop_at(_spawn_rng.randi_range(0, remaining.size() - 1))
@@ -114,6 +122,51 @@ func _on_resolved() -> void:
 	monsters_left -= 1
 	if monsters_left == 0:
 		GameState.complete_outing(60, 4, "探索完成")
+		if GameState.hunts_unlocked:
+			_offer_hunt()
+
+
+func _offer_hunt() -> void:
+	var types := preload("res://tools/monster.gd").TYPES
+	var effects := preload("res://tools/combat/trial_rules.gd").AFFIXES
+	_hunt_type = _habitat[_spawn_rng.randi_range(0, _habitat.size() - 1)]
+	_hunt_effect = effects[_spawn_rng.randi_range(0, effects.size() - 1)]
+	var form := PetData.get_form(types[_hunt_type].family, 1)
+	hunt_name = "%s · %s" % [_hunt_effect, form.name]
+
+
+func _hunt_spawn() -> Vector2:
+	# 从玩家身边一圈可达的格子中选择出生点，避免靠墙时把目标刷到地图外。
+	var origin := Vector2i(map_w / 2, map_h / 2)
+	var start_angle := _spawn_rng.randf_range(0.0, TAU)
+	for radius in [165.0, 130.0, 210.0]:
+		for step in 24:
+			var pos: Vector2 = $Player.position + Vector2.from_angle(start_angle + step * TAU / 24.0) * radius
+			var cell := Vector2i((pos / 16.0).floor())
+			if not astar.region.grow(-2).has_point(cell) or astar.is_point_solid(cell):
+				continue
+			if not astar.get_id_path(origin, cell).is_empty():
+				return Vector2(cell * 16) + Vector2(8, 8)
+	return Vector2(origin * 16)
+
+
+func _start_hunt() -> void:
+	if hunt_started or _hunt_type < 0 or monsters_left != 0 or $Player.hp <= 0:
+		return
+	hunt_started = true
+	var opponent := _make_monster(_hunt_spawn(), _hunt_type)
+	_hunt_type = -1
+	opponent.is_hunt = true
+	opponent.affix = _hunt_effect
+	opponent.connect("resolved", _hunt_complete, CONNECT_ONE_SHOT)
+	monsters_left = 1
+	add_child(opponent)
+	opponent.prepare_elite({"hp": 3.6, "power": 1.5, "speed": 1.25})
+
+
+func _hunt_complete() -> void:
+	monsters_left = 0
+	hunt_name = ""
 
 
 func _make_monster(pos: Vector2, ti: int = 0) -> CharacterBody2D:

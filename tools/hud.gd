@@ -22,6 +22,7 @@ var _tide_text: Label
 var _pet_text: Label
 var _cmd: Label
 var _travel: Label
+var _hunt_banner: Label
 var _remaining: Label
 var _controls: Label
 var _reward: Label
@@ -51,7 +52,7 @@ func _ready() -> void:
 
 
 func _cache_keys() -> void:
-	for action in ["attack", "dash", "skill", "mark", "catch", "map_return", "pet_cmd", "bag", "heal"]:
+	for action in ["attack", "dash", "skill", "mark", "catch", "map_return", "pet_cmd", "bag", "heal", "interact"]:
 		_keys[action] = InputConfig.primary_text(action)
 
 
@@ -85,6 +86,10 @@ func _build() -> void:
 		_controls = UI.label(bottom, Rect2(5, 0, 614, 24), "", 10, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		if _in_trial:
 			_trial_layout(vitals, navigation)
+		else:
+			_hunt_banner = UI.label(self, Rect2(205, 7, 274, 44), "", 11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+			_hunt_banner.add_theme_stylebox_override("normal", UI.box(Color("102335f5"), Color("c7a778")))
+			_hunt_banner.hide()
 	_reward = UI.label(self, Rect2(72, 283, 496, 40), "", 11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_reward.add_theme_color_override("font_outline_color", Color("081724"))
 	_reward.add_theme_constant_override("outline_size", 4)
@@ -207,6 +212,15 @@ func _update_field(delta: float) -> void:
 		_nav_time = 0.15
 		_remaining.text = "%s  ·  剩余 %d 只" % [_field.field_name, _field.monsters_left]
 		_travel.text = "%s   %s 回港" % [_nearest_direction(), _keys.map_return]
+		_hunt_banner.visible = not _field.hunt_name.is_empty()
+		if _field.hunt_started:
+			_remaining.text = "追猎中  ·  Lv.12" if _field.monsters_left else "追猎完成"
+			_hunt_banner.text = "%s\n%s 标记留血   ·   %s 投球" % [_field.hunt_name, _keys.mark, _keys.catch]
+		elif _hunt_banner.visible:
+			_hunt_banner.text = "%s   追猎 %s\n可捕捉二阶精灵   ·   %s 回港" % [
+				_keys.interact, _field.hunt_name, _keys.map_return]
+		elif _field.monsters_left == 0:
+			_remaining.text = "伙伴 12 级解锁追猎"
 	var capture := "%s 标记留血" % _keys.mark
 	if is_instance_valid(GameState.marked_monster):
 		var m := GameState.marked_monster

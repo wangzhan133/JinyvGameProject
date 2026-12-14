@@ -435,7 +435,7 @@ func _do_action(action: String, _spot: Dictionary) -> void:
 		"herb", "arena", "smith":
 			_guide.open(action)
 		"notice":
-			_show_toast("每片野外有 6 只精灵，全部击败或捕捉即可领取探索奖励。\n%s 标记目标让伙伴留血，%s 朝鼠标方向投球。" % [
+			_show_toast("每片野外有 6 只精灵。伙伴达到 12 级后，清图可继续追猎二阶精英。\n%s 标记目标让伙伴留血，%s 朝鼠标方向投球。" % [
 				InputConfig.primary_text("mark"), InputConfig.primary_text("catch")], 6.0)
 		"altar":
 			var active := GameState.pet_inst

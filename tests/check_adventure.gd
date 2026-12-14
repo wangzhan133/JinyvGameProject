@@ -23,6 +23,7 @@ func _initialize() -> void:
 	await _companions()
 	await _home()
 	await _charms()
+	await _hunt()
 	Engine.time_scale = 1.0
 	print("[check_adventure] %d / %d PASS" % [_checks - _failed, _checks])
 	quit(0 if _failed == 0 else 1)
@@ -382,3 +383,46 @@ func _charms() -> void:
 	_check(is_equal_approx(hero.tide, 22.0), "换装后原效果停止")
 	scene.queue_free()
 	await process_frame
+
+
+func _hunt() -> void:
+	var first := PetData.make_instance("watercat", 0, 11, "guzhi")
+	gs._restore({"caught": [first], "pet_index": 0, "version": 3})
+	_check(not gs.hunts_unlocked, "新手阶段无精英追猎")
+	gs._gain_exp(220)
+	_check(gs.hunts_unlocked, "首次进化解锁追猎")
+	gs._restore({"caught": [], "storage": [first], "version": 3})
+	_check(gs.hunts_unlocked, "仓库中的老伙伴可解锁追猎")
+	for map_id in ["plain", "forest"]:
+		var scene := await _open_scene(map_id)
+		var types := []
+		for wild in get_nodes_in_group("monsters"):
+			types.append(wild.type_index)
+			wild.retire()
+		_check(not scene.hunt_name.is_empty() and scene.monsters_left == 0, "清图后可选追猎 " + map_id)
+		scene.get_node("Player").position = Vector2(36, 36)
+		_press(KEY_F)
+		_press(KEY_F)
+		var active := get_nodes_in_group("monsters")
+		_check(active.size() == 1 and scene.hunt_started, "连续交互只生成一只精英")
+		var elite := active.front() as Node2D
+		_check(elite.type_index in types and elite.is_hunt and not elite.in_trial, "本地可捕捉精英")
+		_check(not scene.astar.is_point_solid(Vector2i(elite.position / 16)), "边界刷新点可通行")
+		gs.home_buildings = [{"id": "farm", "gx": 4, "gy": 5, "crop": "growing"}]
+		if map_id == "plain":
+			while gs.caught.size() < gs.BAG_LIMIT:
+				gs.catch_pet("grass", PetData.make_instance("grass", 0, 5, "dadan"))
+			var count: int = gs.storage.size()
+			gs.marked_monster = elite
+			elite.take_hit(99999, Vector2.INF, true)
+			_check(elite.hp == 1, "精英可留血")
+			scene.get_node("Player")._throw_ball(Vector2.RIGHT)
+			scene.get_child(-1)._hit_monster(elite)
+			_check(gs.storage.size() == count + 1 and gs.storage.back().level == 12 and PetData.form_index(gs.storage.back()) == 1, "满包捕捉二阶入仓")
+		else:
+			elite.take_hit(99999)
+		_press(KEY_F)
+		_check(scene.monsters_left == 0 and get_nodes_in_group("monsters").is_empty(), "追猎结束不能再次触发")
+		_check(gs.home_buildings.front().crop == "growing", "追猎不会再次催熟农田")
+		scene.queue_free()
+		await process_frame

@@ -17,6 +17,7 @@ var element := ""
 var type_index := 0
 var hit_radius := 14.0
 var in_trial := false
+var is_hunt := false
 var affix := ""
 var barrier := 0.0
 var _barrier_fill: ColorRect
@@ -77,6 +78,11 @@ func _ready() -> void:
 	atk = float(t["atk"])
 	_ai = str(t.get("ai", "charge"))
 	_atk_range = float(t.get("range", 26.0))
+	if is_hunt:
+		monster_name = str(PetData.get_form(family_id, 1).name)
+		if _ai == "treant":
+			_ai = "slam"
+			_atk_range = 62.0
 	_is_treant = _ai == "treant"
 	if _is_treant:
 		speed *= 0.5
@@ -150,7 +156,7 @@ func _bar_height() -> float:
 
 func _make_bar() -> void:
 	var holder := Node2D.new()
-	holder.position = Vector2(-13, -50) if _is_treant else Vector2(-13, -21)
+	holder.position = Vector2(-13, _bar_height())
 	holder.z_index = 8
 	var bg := ColorRect.new()
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -172,7 +178,7 @@ func _make_bar() -> void:
 	_nameplate.add_child(holder)
 
 
-func prepare_trial(mode: Dictionary) -> void:
+func prepare_elite(mode: Dictionary) -> void:
 	max_hp = roundf(max_hp * float(mode.hp) * (1.80 if not affix.is_empty() else 1.0))
 	hp = max_hp
 	atk *= float(mode.power)
@@ -213,9 +219,6 @@ func take_hit(dmg: float, from_pos: Vector2 = Vector2.INF, assist: bool = false)
 
 
 func _apply_damage(amount: float, assist: bool) -> bool:
-	# 标记后同伴、灼烧和自动涨潮至少留 1 HP，玩家仍然可以主动补刀。
-	if assist and not in_trial and GameState.marked_monster == self:
-		amount = minf(amount, hp - 1.0)
 	if amount <= 0.0 or is_queued_for_deletion():
 		return false
 	if barrier > 0.0:
@@ -226,6 +229,11 @@ func _apply_damage(amount: float, assist: bool) -> bool:
 		Combat.popup_text(get_parent(), global_position + Vector2(0, -16), "护盾 -%d" % ceili(blocked), Color("8beaff"), 10)
 		if amount <= 0.0:
 			return true
+	# 先结算护盾，再对真正扣除的生命值应用留血保护。
+	if assist and not in_trial and GameState.marked_monster == self:
+		amount = minf(amount, hp - 1.0)
+		if amount <= 0.0:
+			return false
 	hp = maxf(hp - amount, 0.0)
 	if _fill:
 		_fill.size.x = 26.0 * hp / max_hp
@@ -238,7 +246,9 @@ func _apply_damage(amount: float, assist: bool) -> bool:
 func _die() -> void:
 	if is_queued_for_deletion():
 		return
-	if not in_trial:
+	if is_hunt:
+		GameState.reward(120, 10, "追猎完成")
+	elif not in_trial:
 		GameState.reward(36, 2)
 	retire()
 	var player := get_parent().get_node_or_null("Player")
@@ -542,7 +552,7 @@ func _update_labels() -> void:
 
 
 func _spot_check() -> void:
-	if in_trial:
+	if in_trial or is_hunt:
 		_spotted = true
 		return
 	var par := get_parent()
