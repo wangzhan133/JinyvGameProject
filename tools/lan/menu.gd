@@ -127,7 +127,7 @@ func _draw_room() -> void:
 		UI.label(row, Rect2(9, 0, 44, 31), role, 11, UI.GOLD if id == 1 else UI.MUTED)
 		UI.label(row, Rect2(54, 0, 151, 31), str(Lan.roster[id]) + ("  (我)" if id == Lan.local_id else ""), 12)
 		i += 1
-	var note := "房主选择平原或树林，全队一起出发。\n击败与清图奖励共享，精灵归投球者。"
+	var note := "房主选择平原或树林，全队一起出发。\n击败掉落和清图奖励全队共享，精灵归投球者。"
 	if Lan.in_field():
 		note = "探索中，菜单不会暂停战斗。\n由房主带队回港，回港后可整理行囊。"
 	UI.label(_room, Rect2(248, 80, 244, 47), note, 11, UI.TEXT)

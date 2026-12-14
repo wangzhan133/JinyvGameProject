@@ -6,7 +6,7 @@ signal message(text: String)
 
 const PORT := 24870
 const BEACON_PORT := 24871
-const PROTOCOL := "WhaleRealm/2"
+const PROTOCOL := "WhaleRealm/3"
 const CAPACITY := 4
 const MAPS := ["city", "plain", "forest"]
 const TIMEOUT_MS := 8000
@@ -545,28 +545,28 @@ func check_party() -> void:
 	travel("city", "队伍体力耗尽，已回港休整。探索所得已保留。")
 
 
-func team_reward(elite: bool, cleared := false, except_id := 0) -> void:
+func team_reward(elite: bool, cleared := false, defeated_family := "", except_id := 0) -> void:
 	if not hosting or not world:
 		return
 	for id in world.heroes:
 		if id == except_id:
 			continue
-		_reward(world.heroes[id].inventory, elite, cleared)
+		_reward(world.heroes[id].inventory, elite, cleared, defeated_family)
 		if id != 1:
-			_earned.rpc_id(id, elite, cleared)
+			_earned.rpc_id(id, elite, cleared, defeated_family)
 
 
-func _reward(inventory: Node, elite: bool, cleared: bool) -> void:
+func _reward(inventory: Node, elite: bool, cleared: bool, defeated_family: String) -> void:
 	if cleared:
 		inventory.complete_field()
 	else:
-		inventory.reward_defeat(elite)
+		inventory.reward_defeat(elite, defeated_family)
 
 
 @rpc("authority", "reliable")
-func _earned(elite: bool, cleared: bool) -> void:
+func _earned(elite: bool, cleared: bool, defeated_family: String) -> void:
 	if is_guest() and in_field():
-		_reward(GameState, elite, cleared)
+		_reward(GameState, elite, cleared, defeated_family)
 
 
 func fruit_used(id: int) -> void:
@@ -583,7 +583,8 @@ func throw_result(id: int, family: String, elite: bool, nature: String, rate: fl
 	if id != 1:
 		_captured.rpc_id(id, family, elite, nature, rate)
 	if not nature.is_empty():
-		team_reward(elite, false, id)
+		# 队友仅获协作经验与能量币，捕获不产生击败掉落。
+		team_reward(elite, false, "", id)
 
 
 @rpc("authority", "reliable")

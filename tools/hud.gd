@@ -94,6 +94,7 @@ func _build() -> void:
 	if Lan.active:
 		_reward.position = Vector2(196, 53)
 		_reward.size.x = 434
+		_reward.add_theme_font_size_override("font_size", 10)
 	_reward.add_theme_color_override("font_outline_color", Color("081724"))
 	_reward.add_theme_constant_override("outline_size", 4)
 	_reward.hide()
@@ -265,6 +266,8 @@ func _ready_in(seconds: float) -> String:
 
 
 func _on_reward(message: String) -> void:
+	if Lan.active:
+		message = message.replace("  ·  ", " · ")
 	if _reward_time > 0.5:
 		_reward.text = _reward.text.get_slice("\n", _reward.text.count("\n")) + "\n" + message
 	else:

@@ -51,9 +51,10 @@ func _ready() -> void:
 		var row := UI.card(_equipment, Rect2(16, 79 + i * 60, 452, 55))
 		UI.icon(row, Rect2(10, 6, 43, 43), Art.equipment_icon(id))
 		UI.label(row, Rect2(64, 5, 224, 22), gear.name + "    " + gear.effect, 12)
-		var info: String = {"reef_helm": "头盔", "reef_mail": "胸甲 · 结识灯水母和沙蟹后解锁", "reef_boots": "护腿"}[id]
+		var info: String = {"reef_helm": "头盔", "reef_mail": "胸甲 · 收集野外材料后在铁砧铺打造", "reef_boots": "护腿"}[id]
 		UI.label(row, Rect2(64, 26, 218, 22), info, 10, UI.MUTED)
-		_gear_buttons[id] = UI.button(row, Rect2(290, 12, 150, 31), "", _buy_gear.bind(id), true, 11)
+		var action := _visit_smith if id == "reef_mail" else _buy_gear.bind(id)
+		_gear_buttons[id] = UI.button(row, Rect2(290, 12, 150, 31), "", action, true, 11)
 	_msg = UI.label(_panel, Rect2(16, 266, 366, 28), "", 11, UI.SEA)
 	_close_button = UI.button(_panel, Rect2(390, 266, 78, 28), "", _escape, false, 11)
 
@@ -118,6 +119,11 @@ func _switch_page() -> void:
 	_refresh()
 
 
+func _visit_smith() -> void:
+	_escape()
+	get_parent().call("_do_action", "smith", {})
+
+
 func _buy_gear(id: String) -> void:
 	if GameState.buy_gear(id):
 		_msg.text = "获得%s，按 %s 在行囊「人物」页穿戴。" % [GameState.GEAR[id].name, InputConfig.primary_text("bag")]
@@ -130,15 +136,16 @@ func _refresh() -> void:
 	_page_button.text = "返回补给与木甲" if _equipment.visible else "查看潮鳞套装    ·    头盔 / 胸甲 / 护腿"
 	for id in _gear_buttons:
 		var button: Button = _gear_buttons[id]
-		var cost: int = GameState.GEAR[id].price
 		var owned: bool = id in GameState.owned_gear
-		var unlocked := GameState.gear_unlocked(id)
-		button.disabled = owned or not unlocked or GameState.gold < cost
 		if owned:
 			button.text = "已拥有"
-		elif not unlocked:
-			button.text = "未解锁  ·  %d 能量币" % cost
+			button.disabled = true
+		elif id == "reef_mail":
+			button.text = "前往铁砧铺打造" if GameState.gear_unlocked(id) else "查看打造配方"
+			button.disabled = false
 		else:
+			var cost: int = GameState.GEAR[id].price
+			button.disabled = GameState.gold < cost
 			button.text = "%s  ·  %d 能量币" % ["余额不足" if button.disabled else "购买", cost]
 	var price := _qty * GameState.BALL_PRICE
 	_qty_label.text = "×%d" % _qty

@@ -260,12 +260,12 @@ func _die() -> void:
 	if is_queued_for_deletion():
 		return
 	if Lan.in_field():
-		Lan.team_reward(is_hunt)
+		Lan.team_reward(is_hunt, false, family_id)
 		for ally in get_tree().get_nodes_in_group("lan_allies"):
 			if ally.has_method("on_monster_killed") and ally.hp > 0.0:
 				ally.on_monster_killed()
 	elif not in_trial:
-		GameState.reward_defeat(is_hunt)
+		GameState.reward_defeat(is_hunt, family_id)
 	retire()
 	var player := get_parent().get_node_or_null("Player")
 	if player and player.has_method("on_monster_killed") and (not Lan.active or player.hp > 0.0):

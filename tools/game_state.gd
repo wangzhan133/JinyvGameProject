@@ -10,14 +10,19 @@ const ARMOR_PRICE := 24
 const WOOD_DEFENSE := 5
 const FREE_SUPPLY := 3
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 const REEF_SET := ["reef_helm", "reef_mail", "reef_boots"]
+# 以精灵族为键，普通野怪和同族追猎精英掉落相同的材料。
+const REEF_RECIPE := {
+	"jelly": {"name": "水母凝珠", "area": "树林", "need": 1},
+	"sandcrab": {"name": "沙蟹甲片", "area": "平原", "need": 1}
+}
 const GEAR := {
 	"wood_armor": {"slot": "chest", "name": "简易的木制防具", "price": ARMOR_PRICE,
 		"defense": WOOD_DEFENSE, "effect": "防御 +5"},
 	"reef_helm": {"slot": "helmet", "name": "潮鳞冠", "price": 32,
 		"health": 20, "effect": "生命上限 +20"},
-	"reef_mail": {"slot": "chest", "name": "潮鳞甲", "price": 56,
+	"reef_mail": {"slot": "chest", "name": "潮鳞甲",
 		"defense": 10, "effect": "防御 +10"},
 	"reef_boots": {"slot": "legs", "name": "潮鳞靴", "price": 28,
 		"speed": 12, "effect": "移动速度 +12"}
@@ -49,6 +54,7 @@ var marked_monster: Node
 var equipped_weapon := "wood_bow"
 var owned_gear: Array[String] = []
 var worn_gear := {}
+var reef_materials := {}
 # 旧存档与现有木甲操作仍通过这两个字段访问同一套装备。
 var equipped_armor: String:
 	get:
@@ -166,11 +172,19 @@ func add_gold(amount: int) -> void:
 	reward(0, amount)
 
 
-func reward_defeat(elite: bool) -> void:
-	if elite:
-		reward(120, 10, "追猎完成")
-	else:
-		reward(36, 2)
+func reward_defeat(elite: bool, defeated_family := "") -> void:
+	if sandbox:
+		return
+	var title := "追猎完成" if elite else ""
+	if REEF_RECIPE.has(defeated_family):
+		var was_locked := not gear_unlocked("reef_mail")
+		reef_materials[defeated_family] = material_count(defeated_family) + 1
+		if elite:
+			title += "  ·  "
+		title += "%s +1" % REEF_RECIPE[defeated_family].name
+		if was_locked and gear_unlocked("reef_mail"):
+			title += "  ·  可打造潮鳞甲"
+	reward(120 if elite else 36, 10 if elite else 2, title)
 
 
 func complete_field() -> void:
@@ -225,8 +239,6 @@ func catch_pet(family_id: String, inst: Dictionary, elite := false) -> bool:
 	if new_family:
 		var total := PetData.families().size()
 		discovery = "图鉴集齐！" if dex_count() == total else "图鉴 %d / %d" % [dex_count(), total]
-		if family_id in ["jelly", "sandcrab"] and gear_unlocked("reef_mail"):
-			discovery += "  ·  潮汐商店已解锁潮鳞甲"
 	if elite:
 		reward(135, 13, discovery if new_family else "精英捕获")
 	else:
@@ -300,14 +312,34 @@ func buy_armor() -> bool:
 	return buy_gear("wood_armor")
 
 
+func material_count(family: String) -> int:
+	return reef_materials.get(family, 0)
+
+
 func gear_unlocked(id: String) -> bool:
-	if id == "reef_mail":
-		return pokedex.has("jelly") and pokedex.has("sandcrab")
+	if id == "reef_mail" and id not in owned_gear:
+		for family in REEF_RECIPE:
+			if material_count(family) < REEF_RECIPE[family].need:
+				return false
 	return GEAR.has(id)
 
 
+func forge_reef_mail() -> bool:
+	if "reef_mail" in owned_gear or not gear_unlocked("reef_mail"):
+		return false
+	var before := reef_materials.duplicate()
+	for family in REEF_RECIPE:
+		reef_materials[family] -= REEF_RECIPE[family].need
+	owned_gear.append("reef_mail")
+	if save():
+		return true
+	owned_gear.erase("reef_mail")
+	reef_materials = before
+	return false
+
+
 func buy_gear(id: String) -> bool:
-	if not gear_unlocked(id) or id in owned_gear:
+	if not GEAR.get(id, {}).has("price") or id in owned_gear:
 		return false
 	var cost: int = GEAR[id].price
 	if gold < cost:
@@ -493,7 +525,7 @@ func _snapshot() -> Dictionary:
 		"charms": charms, "equipped_charm": equipped_charm, "hunts_unlocked": hunts_unlocked,
 		"caught": caught, "storage": storage, "pet_index": pet_index,
 		"equipped_weapon": equipped_weapon, "equipped_armor": equipped_armor,
-		"owned_gear": owned_gear, "worn_gear": worn_gear,
+		"owned_gear": owned_gear, "worn_gear": worn_gear, "reef_materials": reef_materials,
 		"armor_owned": armor_owned, "home_buildings": home_buildings
 	}, true)
 	return state
@@ -584,6 +616,13 @@ func _valid_save(data: Variant) -> bool:
 		return false
 	if not data.get("owned_gear", []) is Array or not data.get("worn_gear", {}) is Dictionary:
 		return false
+	var materials = data.get("reef_materials", {})
+	if not materials is Dictionary:
+		return false
+	for family in REEF_RECIPE:
+		var count = materials.get(family, 0)
+		if typeof(count) not in [TYPE_INT, TYPE_FLOAT] or count < 0 or count != int(count):
+			return false
 	if not data.get("trial_records", {}) is Dictionary:
 		return false
 	for result in data.get("trial_records", {}).values():
@@ -632,11 +671,14 @@ func _restore(data: Dictionary) -> void:
 	if (bool(data.get("armor_owned", false)) or old_armor == "wood_armor") and not armor_owned:
 		owned_gear.append("wood_armor")
 	restore_gear(data.get("worn_gear", {"chest": old_armor}))
+	reef_materials = {}
+	for family in REEF_RECIPE:
+		reef_materials[family] = int(data.get("reef_materials", {}).get(family, 0))
 	home_buildings = data.get("home_buildings", [])
 	_extra_fields = data.duplicate()
 	for key in ["version", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
 			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "owned_gear", "worn_gear",
-			"home_buildings", "trial_records", "dewfruit",
+			"home_buildings", "trial_records", "dewfruit", "reef_materials",
 			"charms", "equipped_charm", "hunts_unlocked"]:
 		_extra_fields.erase(key)
 

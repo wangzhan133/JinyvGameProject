@@ -431,28 +431,92 @@ func _hunt() -> void:
 		await process_frame
 
 
+func _reef_drops() -> void:
+	# 和联机测试相同，正常结算击败奖励，但只使用内存存档。
+	gs.guest_inventory = true
+	gs.sandbox = false
+	for area in ["plain", "forest"]:
+		var family := "sandcrab" if area == "plain" else "jelly"
+		var scene := await _open_scene(area)
+		var target: Node
+		var before: Dictionary = gs.reef_materials.duplicate()
+		for wild in get_nodes_in_group("monsters"):
+			if wild.family_id == family:
+				target = wild
+			else:
+				wild.take_hit(99999)
+		_check(gs.reef_materials == before, "其他精灵不掉专属材料 " + area)
+		var kind: int = target.type_index
+		var trial: Node = scene._make_monster(target.position, kind)
+		trial.in_trial = true
+		scene.add_child(trial)
+		trial.take_hit(99999)
+		_check(gs.reef_materials == before, "竞技场敌人不掉材料 " + family)
+		target.take_hit(1)
+		_check(gs.material_count(family) == 0, "受伤未击败不掉落 " + family)
+		target.take_hit(99999)
+		target.take_hit(99999)
+		_check(gs.material_count(family) == 1 and scene.monsters_left == 0, "击败与清图只发一份材料 " + family)
+		scene._hunt_type = kind
+		scene._start_hunt()
+		var elite: Node = get_nodes_in_group("monsters").front()
+		elite.take_hit(99999)
+		_check(gs.material_count(family) == 2 and elite.is_hunt, "同族追猎精英也掉一份 " + family)
+		scene.queue_free()
+		await process_frame
+		var saved: Dictionary = JSON.parse_string(JSON.stringify(gs._snapshot()))
+		_check(gs._valid_save(saved), "材料存档格式可读 " + family)
+		gs._restore(saved)
+		_check(gs.material_count(family) == 2, "材料跨地图读档保留 " + family)
+		if area == "plain":
+			_check(not gs.forge_reef_mail() and gs.material_count(family) == 2, "缺少水母凝珠时不扣甲片")
+	gs.sandbox = true
+	gs.guest_inventory = false
+
+
 func _reef_gear() -> void:
-	gs._restore({"version": 4, "caught": [], "equipped_armor": "wood_armor", "gold": 116})
+	gs._restore({"version": 5, "caught": [], "owned_gear": ["reef_mail"], "worn_gear": {"chest": "reef_mail"}})
+	_check(gs.player_defense() == 10 and gs.gear_unlocked("reef_mail") and not gs.forge_reef_mail(), "保留旧版已购潮鳞甲")
+	_check(not gs._valid_save({"caught": [], "reef_materials": []})
+		and not gs._valid_save({"caught": [], "reef_materials": {"jelly": -1}})
+		and not gs._valid_save({"caught": [], "reef_materials": {"sandcrab": 0.5}}), "拒绝损坏的材料存档")
+	var blocked: Node = gs.get_script().new()
+	blocked._save_blocked = true
+	blocked._restore({"caught": [], "reef_materials": {"jelly": 1, "sandcrab": 1}})
+	_check(not blocked.forge_reef_mail() and blocked.owned_gear.is_empty()
+		and blocked.material_count("jelly") == 1 and blocked.material_count("sandcrab") == 1, "保存失败退回全部材料并撤销打造")
+	blocked.free()
+	gs._restore({"version": 4, "caught": [], "equipped_armor": "wood_armor", "gold": 8, "hunts_unlocked": true})
 	_check(gs.armor_owned and gs.player_defense() == 5, "旧木甲存档保留所有权与穿戴状态")
-	_check(not gs.buy_gear("reef_mail") and gs.gold == 116, "未解锁潮鳞甲不能购买")
+	_check(not gs.gear_unlocked("reef_mail") and not gs.forge_reef_mail(), "旧档无材料不能打造")
 	_check(not gs.toggle_gear("reef_helm") and not gs.buy_gear("invalid"), "拒绝未拥有和无效装备")
-	gs.catch_pet("jelly", PetData.make_instance("jelly", 0, 5, "renzhen"))
-	_check(not gs.gear_unlocked("reef_mail"), "只捕捉一种时胸甲仍锁定")
-	gs.catch_pet("sandcrab", PetData.make_instance("sandcrab", 0, 5, "renzhen"))
+	await _reef_drops()
+	_check(gs.pokedex.is_empty() and gs.gear_unlocked("reef_mail"), "未捕捉也能凭材料解锁配方")
+	_check(gs.gold == 60 and not gs.buy_gear("reef_mail") and gs.gold == 60, "材料和余额充足也不能直接购买")
 	var scene := await _open_scene("city")
 	var hero := scene.get_node("Player")
 	var shop := scene.get_node("ShopUI")
+	var guide := scene.get_node("PortGuide")
 	var bag := scene.get_node("Bag")
 	shop.toggle()
 	shop._page_button.pressed.emit()
 	_check(shop._equipment.visible and not shop._supplies.visible, "商店切至套装页")
-	for id in gs.REEF_SET:
+	for id in ["reef_helm", "reef_boots"]:
 		var button: Button = shop._gear_buttons[id]
 		_check(not button.disabled, "已解锁 " + id)
 		button.pressed.emit()
 		_check(button.disabled and not gs.buy_gear(id), "每件限购一次 " + id)
-	_check(gs.gold == 0 and gs.owned_gear.size() == 4, "套装共扣 116 能量币")
-	shop._escape()
+	_check(gs.gold == 0 and gs.owned_gear.size() == 3, "冠与靴共扣 60 能量币")
+	shop._gear_buttons.reef_mail.pressed.emit()
+	_check(guide._page == "smith" and gs.active_panel == guide and not shop._panel.visible, "商店转到铁砧铺查看配方")
+	guide._forge_mail()
+	_check(gs.owned_gear.size() == 4 and gs.equipped_armor == "wood_armor" and gs.gold == 0, "无币也能打造，保留原穿戴")
+	_check(not gs.forge_reef_mail() and gs.material_count("jelly") == 1 and gs.material_count("sandcrab") == 1,
+		"各消耗一份，重复打造不再扣料")
+	guide._wear_mail()
+	_check(gs.equipped_armor == "reef_mail" and gs.player_defense() == 10, "铁砧铺可直接装备")
+	guide._escape()
+	gs.toggle_gear("wood_armor")
 	hero.hp = 50
 	_press(KEY_TAB)
 	bag._on_tab(1)
@@ -485,6 +549,7 @@ func _reef_gear() -> void:
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(gs._snapshot()))
 	gs._restore(saved)
 	_check(gs.reef_count() == 3 and gs.armor_owned and gs.owned_gear.size() == 4, "装备与套装存档往返")
+	_check(gs.material_count("jelly") == 1 and gs.material_count("sandcrab") == 1, "剩余材料与已打造装备一起保存")
 	scene.queue_free()
 	await process_frame
 	scene = await _open_scene("arena")
@@ -497,7 +562,9 @@ func _reef_gear() -> void:
 
 
 func _new_catches() -> void:
-	gs._restore({"caught": [], "balls": 4, "hunts_unlocked": true})
+	gs._restore({"caught": [], "balls": 4, "gold": 100, "hunts_unlocked": true})
+	gs.guest_inventory = true
+	gs.sandbox = false
 	for area in ["plain", "forest"]:
 		var family := "sandcrab" if area == "plain" else "jelly"
 		var scene := await _open_scene(area)
@@ -524,4 +591,9 @@ func _new_catches() -> void:
 			_check(gs.pet_inst.form_id == family + "_3", "升级进化三阶 " + family)
 		scene.queue_free()
 		await process_frame
-	_check(gs.caught.size() == 4 and gs.balls == 0 and gs.gear_unlocked("reef_mail"), "完成两族捕获并解锁潮鳞甲")
+	_check(gs.caught.size() == 4 and gs.balls == 0 and gs.material_count("jelly") == 0 and gs.material_count("sandcrab") == 0,
+		"捕获普通和精英精灵均不掉材料")
+	_check(not gs.gear_unlocked("reef_mail") and not gs.buy_gear("reef_mail") and not gs.forge_reef_mail(),
+		"图鉴收齐两族也不能购买或打造胸甲")
+	gs.sandbox = true
+	gs.guest_inventory = false

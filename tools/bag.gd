@@ -269,9 +269,11 @@ func _character_page() -> void:
 			var action := "卸下" if GameState.worn_gear.get(_equip_slot) == id else "装备"
 			var text := action + name_text if owned else name_text + " · 未获得"
 			UI.button(_body, Rect2(265 + i * (width + 7), 179, width, 33), text, _do_equip.bind(id), true, 11).disabled = not owned
-	_hint.text = "潮鳞套装 %d/3   ·   集齐穿戴后完美闪避恢复 5 点生命   ·   潮汐商店有售" % GameState.reef_count()
+	_hint.text = "潮鳞套装 %d/3   ·   穿齐后完美闪避恢复 5 点生命   ·   冠和靴在商店购买，甲在铁砧铺打造" % GameState.reef_count()
 	if _equip_slot == "weapon":
-		_hint.text = "卸下木弓后切换为近战。   " + _hint.text
+		_hint.text = "卸下木弓切换近战。   " + _hint.text
+	elif _equip_slot == "chest" and "reef_mail" not in GameState.owned_gear:
+		_hint.text = "击败树林的灯水母和平原的沙蟹，收集材料到铁砧铺打造潮鳞甲。可在「物品」页查看材料。"
 
 
 func _charm_list(locked: bool) -> void:
@@ -335,13 +337,23 @@ func _items_page() -> void:
 			state = "穿戴中"
 		lines.append([slot, gear.name, gear.effect + "    ·    " + state, id])
 	for i in lines.size():
-		var row := UI.card(_body, Rect2(0, i * 31, 572, 28))
-		UI.label(row, Rect2(14, 0, 62, 28), lines[i][0], 11, UI.SEA)
+		var row := UI.card(_body, Rect2(0, i * 26, 572, 24))
+		UI.label(row, Rect2(14, 0, 62, 24), lines[i][0], 11, UI.SEA)
 		if lines[i].size() > 3 and lines[i][3] in GameState.REEF_SET:
-			UI.icon(row, Rect2(61, 1, 25, 25), Art.equipment_icon(lines[i][3]))
-		UI.label(row, Rect2(93, 0, 152, 28), lines[i][1], 12)
-		UI.label(row, Rect2(250, 0, 312, 28), lines[i][2], 11, UI.MUTED)
-	_hint.text = "潮露果可在药草堂购买，或在安澜居的农田种植。商店可免费补球至 %d 个。" % GameState.FREE_SUPPLY
+			UI.icon(row, Rect2(62, 1, 22, 22), Art.equipment_icon(lines[i][3]))
+		UI.label(row, Rect2(93, 0, 152, 24), lines[i][1], 12)
+		UI.label(row, Rect2(250, 0, 312, 24), lines[i][2], 11, UI.MUTED)
+	var x := 0
+	for family in GameState.REEF_RECIPE:
+		var material: Dictionary = GameState.REEF_RECIPE[family]
+		var row := UI.card(_body, Rect2(x, lines.size() * 26 + 2, 283, 32))
+		UI.label(row, Rect2(14, 0, 46, 32), "材料", 11, UI.SEA)
+		UI.icon(row, Rect2(61, 4, 24, 24), Art.portrait(family))
+		UI.label(row, Rect2(93, 0, 110, 32), "%s ×%d" % [material.name, GameState.material_count(family)], 12)
+		UI.label(row, Rect2(193, 0, 80, 32), "%s · %s" % [material.area, PetData.get_family(family).name],
+			10, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+		x += 289
+	_hint.text = "野外击败对应精灵可获得材料，集齐后到铁砧铺打造潮鳞甲。潮露果可在药草堂购买或在家种植。"
 
 
 func _dex_page() -> void:

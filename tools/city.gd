@@ -316,7 +316,7 @@ func _build_spots() -> void:
 			"arena":
 				_spots.append({"pos": door, "label": "参加涨潮竞技场", "action": "arena"})
 			"smith":
-				_spots.append({"pos": door, "label": "铁砧铺 · 打造饰品", "action": "smith"})
+				_spots.append({"pos": door, "label": "铁砧铺 · 潮鳞甲与饰品", "action": "smith"})
 			"herb":
 				_spots.append({"pos": door, "label": "药草堂 · 潮露果", "action": "herb"})
 			"watch":

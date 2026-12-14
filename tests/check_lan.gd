@@ -119,20 +119,26 @@ func _host() -> void:
 		p.set_physics_process(false)
 	remote.hp = 45
 	var enemy: Node = get_nodes_in_group("monsters").filter(func(m): return m.family_id == "sandcrab").front()
+	var crab_type: int = enemy.type_index
 	enemy.position = remote.position + Vector2(72, 0)
 	enemy.hp = 1
 	enemy._begin_attack(remote)
 	await _wait("队友指令、治疗与标记", func(): return remote.pet_cmd == 1 and remote.hp == 80 and gs.marked_monster == enemy)
 	await _wait("捕捉移除同一目标", func(): return current_scene.monsters_left == 5)
 	_check(gs.balls == 5 and gs.caught.size() == 1 and gs.gold == 2, "房主获得协作奖励，未消耗球")
+	_check(gs.material_count("sandcrab") == 0, "队友捕捉不发击败材料")
 	_check(remote.inventory.balls == 4 and remote.inventory.dewfruit == 0, "消耗品归属")
 	for m in get_nodes_in_group("monsters"):
 		m.take_hit(10000)
 	_check(gs.gold == 16, "全队清图奖励")
+	current_scene._hunt_type = crab_type
 	current_scene._start_hunt()
 	var elite: Node = get_nodes_in_group("monsters")[0]
 	elite.set_physics_process(false)
 	await _wait("客机看见精英后切换指令", func(): return remote.pet_cmd == 2)
+	elite.take_hit(10000)
+	_check(gs.material_count("sandcrab") == 1 and remote.inventory.material_count("sandcrab") == 1,
+		"房主结算精英沙蟹，双方各得一份甲片")
 	_key(KEY_M)
 	await _wait("全队回港", func(): return _ready_in("city"))
 	await _wait("队友切换新伙伴与卸装", func(): return lan.world.pets[id].style == "ambush" and lan.world.heroes[id].max_hp == 100)
@@ -144,10 +150,16 @@ func _host() -> void:
 	patient.hp = 50
 	lan.world.pets[1]._tide_heal()
 	_check(patient.hp == 65 and lan.world.heroes[1].hp == 100, "灯水母优先治疗受伤的队友")
+	await _wait("客机确认进入树林", func(): return patient.pet_cmd == 1)
+	var jelly: Node = get_nodes_in_group("monsters").filter(func(m): return m.family_id == "jelly").front()
+	jelly.take_hit(10000)
+	_check(gs.material_count("jelly") == 1 and gs.gear_unlocked("reef_mail"), "房主跨地图集齐两种材料")
 	await _wait("客机主动离开", func(): return lan.roster.size() == 1 and lan.world.heroes.size() == 1)
 	_check(get_nodes_in_group("lan_allies").is_empty(), "清理离线队友及伙伴")
 	current_scene.get_node("Player").take_damage(1000)
 	await _wait("全员力竭回港", func(): return lan.at_port() and lan.world != null)
+	_check(gs.forge_reef_mail() and gs.material_count("jelly") == 0 and gs.material_count("sandcrab") == 0,
+		"房主回港打造只消耗自己持有的材料")
 	await _wait("同一房间再次加入", func(): return _ready_in("city"))
 	_check(lan.chat.history.size() == 2, "保留本房间记录")
 	await create_timer(0.4).timeout
@@ -204,14 +216,18 @@ func _guest() -> void:
 	await _wait("捕获写入客机背包并清图", func(): return gs.caught.size() == 2 and gs.gold == 19)
 	_check(gs.balls == 4, "仅结算一个球")
 	_check(gs.caught[1].family_id == "sandcrab", "联机捕获沙蟹")
+	_check(gs.material_count("sandcrab") == 0, "捕捉与清图都不发甲片")
 	await _wait("精英同步", func(): return current_scene.hunt_started and current_scene.monsters_left == 1)
 	_key(KEY_R)
 	await _wait("回港调整装备与出战精灵", func(): return _ready_in("city"))
+	_check(gs.material_count("sandcrab") == 1, "精英掉落在切图前写入客机行囊")
 	gs.select_pet(1)
 	gs.toggle_gear("reef_helm")
 	current_scene.get_node("Player").refresh_gear()
 	await _wait("跟随房主进入树林", func(): return _ready_in("forest") and current_scene.monsters_left == 6 and lan.world.heroes[lan.local_id].hp == 65)
 	_check(lan.world.pets[1].style == "support" and current_scene.get_node("Pet").style == "ambush", "双方新精灵与治疗同步")
+	_key(KEY_R)
+	await _wait("客机获得水母凝珠", func(): return gs.material_count("jelly") == 1)
 	_key(KEY_ESCAPE)
 	_check(not paused and menu.is_open(), "联机菜单不暂停战斗")
 	menu._network_button.pressed.emit()
@@ -221,6 +237,7 @@ func _guest() -> void:
 	await create_timer(0.7).timeout
 	lan.join("再出发", "127.0.0.1", port)
 	await _wait("重新加入并恢复快照", func(): return _ready_in("city"))
+	_check(gs.material_count("jelly") == 1 and gs.material_count("sandcrab") == 1, "房主打造和重新进房不影响客机材料")
 	await _wait("房主解散通知与单人恢复", func(): return not lan.active and current_scene.get_node("Player").is_physics_processing())
 
 

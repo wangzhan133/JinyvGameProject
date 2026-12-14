@@ -11,7 +11,7 @@ const DESTINATIONS := [
 	["home", "安澜居", "建造与种植"],
 	["herb", "药草堂", "购买潮露果"],
 	["pc", "精灵仓库", "存入或取出伙伴"],
-	["shop", "潮汐商店", "捕捉球、木甲与潮鳞套装"]
+	["shop", "潮汐商店", "捕捉球、木甲、潮鳞冠与靴"]
 ]
 
 var _panel: Panel
@@ -43,9 +43,14 @@ func open(page: String, from_guide := false, notice := "") -> void:
 		"arena":
 			name_text = "涨潮竞技场"
 			_trial()
-		"smith":
-			name_text = "铁砧铺 · 饰品"
-			_smith(notice)
+		"smith", "charms":
+			name_text = "铁砧铺"
+			UI.button(_items, Rect2(92, 11, 82, 25), "潮鳞甲", open.bind("smith", from_guide), page == "smith", 11)
+			UI.button(_items, Rect2(180, 11, 72, 25), "饰品", open.bind("charms", from_guide), page == "charms", 11)
+			if page == "smith":
+				_mail_recipe(notice)
+			else:
+				_charms(notice)
 		"herb":
 			name_text = "药草堂"
 			_clinic(notice)
@@ -89,7 +94,7 @@ func _destinations() -> void:
 	if growing + ripe > 0:
 		tip += "     ·     农田   %d 块生长中，%d 块可收获" % [growing, ripe]
 	UI.label(_items, Rect2(16, 241, 398, 26), tip, 11, UI.MUTED)
-	UI.button(_items, Rect2(418, 241, 144, 28), "铁砧铺 · 打造饰品", open.bind("smith", true), false, 11)
+	UI.button(_items, Rect2(418, 241, 144, 28), "铁砧铺 · 潮鳞甲与饰品", open.bind("smith", true), false, 11)
 
 
 func _visit(action: String) -> void:
@@ -134,7 +139,56 @@ func _enter(index: int) -> void:
 		open("arena")
 
 
-func _smith(notice: String) -> void:
+func _mail_recipe(notice: String) -> void:
+	var gear: Dictionary = GameState.GEAR.reef_mail
+	var owned := "reef_mail" in GameState.owned_gear
+	var worn := GameState.equipped_armor == "reef_mail"
+	var preview := UI.card(_items, Rect2(16, 46, 184, 186))
+	UI.icon(preview, Rect2(32, 12, 120, 98), Art.equipment_icon("reef_mail"))
+	UI.label(preview, Rect2(8, 113, 168, 29), gear.name, 16, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(preview, Rect2(8, 145, 168, 23), "胸甲   ·   " + gear.effect, 12, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	var y := 46
+	for family in GameState.REEF_RECIPE:
+		var material: Dictionary = GameState.REEF_RECIPE[family]
+		var count := GameState.material_count(family)
+		var row := UI.card(_items, Rect2(211, y, 351, 61))
+		UI.icon(row, Rect2(10, 8, 46, 45), Art.portrait(family))
+		UI.label(row, Rect2(66, 6, 175, 24), "%s  ×%d" % [material.name, material.need], 13)
+		UI.label(row, Rect2(66, 31, 200, 21), "击败%s的%s" % [
+			material.area, PetData.get_family(family).name], 11, UI.MUTED)
+		var color := UI.MUTED if owned else (UI.SEA if count >= material.need else UI.CORAL)
+		UI.label(row, Rect2(236, 16, 100, 28), "持有 %d" % count, 12, color, HORIZONTAL_ALIGNMENT_RIGHT)
+		y += 69
+	var enabled := GameState.gear_unlocked("reef_mail") and not worn
+	var action := "打造潮鳞甲" if enabled else "材料不足"
+	if owned:
+		action = "已装备" if worn else "装备潮鳞甲"
+		if not worn and get_parent().get_node("Player").in_combat():
+			enabled = false
+			action = "脱战后可装备"
+	UI.button(_items, Rect2(211, 184, 351, 48), action, _wear_mail if owned else _forge_mail, enabled, 14).disabled = not enabled
+	if notice.is_empty():
+		notice = "穿齐潮鳞三件套后，完美闪避可恢复 5 点生命。" if owned else "野外击败必掉，捕捉不会掉落。打造只消耗上方两种材料。"
+	UI.label(_items, Rect2(16, 238, 546, 28), notice, 11, UI.SEA)
+
+
+func _forge_mail() -> void:
+	if GameState.forge_reef_mail():
+		open("smith", _from_guide, "已打造「潮鳞甲」，可在这里装备，也可在行囊的人物页换装。")
+	else:
+		open("smith", _from_guide, "打造未完成，材料已保留。")
+
+
+func _wear_mail() -> void:
+	var hero := get_parent().get_node("Player")
+	if hero.in_combat() or GameState.equipped_armor == "reef_mail":
+		return
+	if GameState.toggle_gear("reef_mail"):
+		hero.refresh_gear()
+		open("smith", _from_guide, "已装备「潮鳞甲」，防御 +10。")
+
+
+func _charms(notice: String) -> void:
 	for i in Rules.MODES.size():
 		var mode: Dictionary = Rules.MODES[i]
 		var id := str(mode.id)
@@ -169,12 +223,12 @@ func _smith(notice: String) -> void:
 
 func _forge(id: String) -> void:
 	if GameState.forge_charm(id):
-		open("smith", _from_guide, "已打造「%s」，点击佩戴即可生效。" % GameState.CHARMS[id].name)
+		open("charms", _from_guide, "已打造「%s」，点击佩戴即可生效。" % GameState.CHARMS[id].name)
 
 
 func _wear(id: String) -> void:
 	if GameState.equip_charm(id):
-		open("smith", _from_guide, "已佩戴「%s」" % GameState.CHARMS[id].name)
+		open("charms", _from_guide, "已佩戴「%s」" % GameState.CHARMS[id].name)
 
 
 func _clinic(notice := "") -> void:
