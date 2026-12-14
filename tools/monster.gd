@@ -30,6 +30,7 @@ var max_hp := 60.0
 var hp := 60.0
 var atk := 8.0
 var path: Array = []
+var habitat_grid: AStarGrid2D
 var _atk_cd := 0.0
 var rng := RandomNumberGenerator.new()
 var _patrol_t := 0.0
@@ -657,7 +658,7 @@ func _pick_patrol() -> void:
 	var main := get_parent()
 	if main == null or main.get("astar") == null:
 		return
-	var astar: AStarGrid2D = main.astar
+	var astar: AStarGrid2D = habitat_grid if habitat_grid else main.astar
 	var from := Vector2i(floori(position.x / 16.0), floori(position.y / 16.0))
 	var size: Vector2i = astar.region.size
 	for attempt in 12:
@@ -676,7 +677,7 @@ func _repath_to(from: Vector2i, to: Vector2i) -> void:
 	var main := get_parent()
 	if main == null or main.get("astar") == null:
 		return
-	var astar: AStarGrid2D = main.astar
+	var astar: AStarGrid2D = habitat_grid if habitat_grid else main.astar
 	var size: Vector2i = astar.region.size
 	from = Vector2i(clampi(from.x, 0, size.x - 1), clampi(from.y, 0, size.y - 1))
 	to = Vector2i(clampi(to.x, 0, size.x - 1), clampi(to.y, 0, size.y - 1))

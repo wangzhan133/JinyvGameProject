@@ -35,7 +35,7 @@ func generate() -> void:
 		add_child(_make_tree(Vector2(tx * 16 + 24, ty * 16 + 16)))
 		placed += 1
 
-	_populate(grid, [[2, 2], [4, 4], [1, 5]])
+	_populate(grid, [[2, 2], [4, 4], [1, 1]])
 
 
 func _make_tree(pos: Vector2) -> StaticBody2D:

@@ -120,7 +120,10 @@ func _host() -> void:
 	remote.hp = 45
 	var enemy: Node = get_nodes_in_group("monsters").filter(func(m): return m.family_id == "sandcrab").front()
 	var crab_type: int = enemy.type_index
-	enemy.position = remote.position + Vector2(72, 0)
+	_check_shore()
+	# 保持实际刷新点，从远离灯水母的一侧朝沙滩投球。
+	var jelly: Node = get_nodes_in_group("monsters").filter(func(m): return m.family_id == "jelly").front()
+	remote.position = enemy.position + Vector2(72 if enemy.position.x > jelly.position.x else -72, 0)
 	enemy.hp = 1
 	enemy._begin_attack(remote)
 	await _wait("队友指令、治疗与标记", func(): return remote.pet_cmd == 1 and remote.hp == 80 and gs.marked_monster == enemy)
@@ -131,10 +134,13 @@ func _host() -> void:
 	for m in get_nodes_in_group("monsters"):
 		m.take_hit(10000)
 	_check(gs.gold == 16, "全队清图奖励")
+	_check(gs.material_count("jelly") == 1 and remote.inventory.material_count("jelly") == 1,
+		"平原击败灯水母，双方各得一份凝珠")
 	current_scene._hunt_type = crab_type
 	current_scene._start_hunt()
 	var elite: Node = get_nodes_in_group("monsters")[0]
 	elite.set_physics_process(false)
+	_check(current_scene.river.surface_at(elite.position) == current_scene.Surface.BEACH, "房主的精英沙蟹出现在沙滩")
 	await _wait("客机看见精英后切换指令", func(): return remote.pet_cmd == 2)
 	elite.take_hit(10000)
 	_check(gs.material_count("sandcrab") == 1 and remote.inventory.material_count("sandcrab") == 1,
@@ -151,9 +157,9 @@ func _host() -> void:
 	lan.world.pets[1]._tide_heal()
 	_check(patient.hp == 65 and lan.world.heroes[1].hp == 100, "灯水母优先治疗受伤的队友")
 	await _wait("客机确认进入树林", func(): return patient.pet_cmd == 1)
-	var jelly: Node = get_nodes_in_group("monsters").filter(func(m): return m.family_id == "jelly").front()
-	jelly.take_hit(10000)
-	_check(gs.material_count("jelly") == 1 and gs.gear_unlocked("reef_mail"), "房主跨地图集齐两种材料")
+	_check(get_nodes_in_group("monsters").all(func(m): return m.family_id not in gs.REEF_RECIPE),
+		"树林中没有野生灯水母或沙蟹")
+	_check(gs.material_count("jelly") == 1 and gs.gear_unlocked("reef_mail"), "房主跨地图保留两种材料")
 	await _wait("客机主动离开", func(): return lan.roster.size() == 1 and lan.world.heroes.size() == 1)
 	_check(get_nodes_in_group("lan_allies").is_empty(), "清理离线队友及伙伴")
 	current_scene.get_node("Player").take_damage(1000)
@@ -194,6 +200,7 @@ func _guest() -> void:
 	_check(lan.chat.history.back().text == "收到，去平原", "房主回复")
 	current_scene.get_node("Player").external_move = Vector2.DOWN
 	await _wait("六只野怪与攻击预警", func(): return _ready_in("plain") and get_nodes_in_group("monsters").size() == 6 and not lan.world._replicas._effects.is_empty())
+	_check_shore()
 	var hero := current_scene.get_node("Player")
 	_check(lan.chat.history.size() == 2, "切图保留聊天记录")
 	_check(hero.hp == 45 and hero.max_hp == 120 and hero.speed == 92, "客机生命与装备同步")
@@ -218,6 +225,9 @@ func _guest() -> void:
 	_check(gs.caught[1].family_id == "sandcrab", "联机捕获沙蟹")
 	_check(gs.material_count("sandcrab") == 0, "捕捉与清图都不发甲片")
 	await _wait("精英同步", func(): return current_scene.hunt_started and current_scene.monsters_left == 1)
+	var elite: Node = get_nodes_in_group("monsters").front()
+	_check(current_scene.river.surface_at(elite.position) == current_scene.Surface.BEACH, "客机的精英沙蟹出现在沙滩")
+	_check(gs.material_count("jelly") == 1, "客机在平原获得水母凝珠")
 	_key(KEY_R)
 	await _wait("回港调整装备与出战精灵", func(): return _ready_in("city"))
 	_check(gs.material_count("sandcrab") == 1, "精英掉落在切图前写入客机行囊")
@@ -227,7 +237,9 @@ func _guest() -> void:
 	await _wait("跟随房主进入树林", func(): return _ready_in("forest") and current_scene.monsters_left == 6 and lan.world.heroes[lan.local_id].hp == 65)
 	_check(lan.world.pets[1].style == "support" and current_scene.get_node("Pet").style == "ambush", "双方新精灵与治疗同步")
 	_key(KEY_R)
-	await _wait("客机获得水母凝珠", func(): return gs.material_count("jelly") == 1)
+	await _wait("客机收到树林中的指令回执", func(): return lan.world.heroes[lan.local_id].pet_cmd == 1)
+	_check(get_nodes_in_group("monsters").all(func(m): return m.family_id not in gs.REEF_RECIPE),
+		"客机树林中没有野生灯水母或沙蟹")
 	_key(KEY_ESCAPE)
 	_check(not paused and menu.is_open(), "联机菜单不暂停战斗")
 	menu._network_button.pressed.emit()
@@ -244,6 +256,14 @@ func _guest() -> void:
 func _capture_target() -> Node2D:
 	var player := current_scene.get_node("Player") as Node2D
 	for enemy in get_nodes_in_group("monsters"):
-		if enemy.hp == 1 and enemy.position.distance_to(player.position + Vector2(72, 0)) < 2:
+		if enemy.hp == 1 and absf(enemy.position.distance_to(player.position) - 72.0) < 2:
 			return enemy
 	return null
+
+
+func _check_shore() -> void:
+	var found := {}
+	for monster in get_nodes_in_group("monsters"):
+		found[monster.family_id] = current_scene.river.surface_at(monster.position)
+	_check(found.get("jelly") == current_scene.Surface.RIVER, "灯水母在平原河流")
+	_check(found.get("sandcrab") == current_scene.Surface.BEACH, "沙蟹在平原沙滩")

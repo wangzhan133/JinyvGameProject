@@ -5,8 +5,7 @@ const UI := preload("res://tools/harbor_ui.gd")
 const Art := preload("res://tools/tide_art.gd")
 const TABS := ["精灵", "人物", "物品", "图鉴"]
 const HABITATS := {
-	"watercat": "平原、树林", "emberfox": "平原", "grass": "树林", "rock": "平原", "treant": "树林",
-	"jelly": "树林", "sandcrab": "平原"
+	"watercat": "平原、树林", "emberfox": "平原", "grass": "树林", "rock": "平原", "treant": "树林"
 }
 
 var _panel: Panel
@@ -273,7 +272,7 @@ func _character_page() -> void:
 	if _equip_slot == "weapon":
 		_hint.text = "卸下木弓切换近战。   " + _hint.text
 	elif _equip_slot == "chest" and "reef_mail" not in GameState.owned_gear:
-		_hint.text = "击败树林的灯水母和平原的沙蟹，收集材料到铁砧铺打造潮鳞甲。可在「物品」页查看材料。"
+		_hint.text = "前往平原，在河里击败灯水母、在沙滩击败沙蟹。集齐材料后到铁砧铺打造潮鳞甲。"
 
 
 func _charm_list(locked: bool) -> void:
@@ -350,7 +349,7 @@ func _items_page() -> void:
 		UI.label(row, Rect2(14, 0, 46, 32), "材料", 11, UI.SEA)
 		UI.icon(row, Rect2(61, 4, 24, 24), Art.portrait(family))
 		UI.label(row, Rect2(93, 0, 110, 32), "%s ×%d" % [material.name, GameState.material_count(family)], 12)
-		UI.label(row, Rect2(193, 0, 80, 32), "%s · %s" % [material.area, PetData.get_family(family).name],
+		UI.label(row, Rect2(183, 0, 90, 32), "%s · %s" % [material.area, PetData.get_family(family).name],
 			10, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
 		x += 289
 	_hint.text = "野外击败对应精灵可获得材料，集齐后到铁砧铺打造潮鳞甲。潮露果可在药草堂购买或在家种植。"
@@ -373,7 +372,8 @@ func _dex_page() -> void:
 		UI.label(row, Rect2(100, 0, 58, 26), "已结识" if found else "未捕捉", 10, UI.SEA if found else UI.MUTED)
 		UI.label(row, Rect2(155, 0, 24, 26), PetData.ELEMENT_NAMES.get(family.element, ""), 11, UI.GOLD)
 		UI.label(row, Rect2(185, 0, 270, 26), "  →  ".join(line), 11)
-		UI.label(row, Rect2(455, 0, 100, 26), HABITATS.get(family.id, ""), 11, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+		var area: String = GameState.REEF_RECIPE.get(family.id, {}).get("area", HABITATS.get(family.id, ""))
+		UI.label(row, Rect2(455, 0, 100, 26), area, 11, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
 	UI.label(_body, Rect2(0, 196, 572, 24), "已结识 %d / %d 族    ·    水 → 火 → 草 → 岩 → 水    克制 ×1.5，逆向 ×0.67" % [
 		count, families.size()
 	], 12, UI.SEA)
