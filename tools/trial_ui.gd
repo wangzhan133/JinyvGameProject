@@ -5,7 +5,7 @@ const UI := preload("res://tools/harbor_ui.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
 const Art := preload("res://tools/tide_art.gd")
 const WHALE = preload("res://assets/tide/whale_spirit.png")
-enum Page { CLOSED, CHOICES, EXIT, RESULT }
+enum Page { CLOSED, CHOICES, EXIT, RESULT, REPORT }
 
 var page := Page.CLOSED
 var _panel: Panel
@@ -67,7 +67,11 @@ func show_choices() -> void:
 		tip = "鲸影撞壁后反击，鲸歌时进入青圈。"
 		if arena.mode.level >= 12:
 			tip += " 第二阶段先集火潮核。"
-	UI.label(_items, Rect2(18, 193, 440, 29), tip, 11, UI.MUTED)
+	var health := "生命 %d / %d" % [ceili(arena.hero.hp), ceili(arena.hero.max_hp)]
+	if not arena.partner.instance.is_empty():
+		health += "    伙伴 %d / %d" % [ceili(arena.partner.hp), ceili(arena.partner.max_hp)]
+	UI.label(_items, Rect2(18, 185, 430, 19), health, 11, UI.SEA)
+	UI.label(_items, Rect2(18, 205, 440, 21), tip, 10, UI.MUTED)
 	UI.button(_items, Rect2(458, 194, 78, 29), "撤退", confirm_exit, false, 11)
 
 
@@ -127,8 +131,40 @@ func show_result(won: bool) -> void:
 			summary += "\n" + "    ".join(news)
 	UI.rect(_items, Rect2(22, 123, 510, 1), UI.EDGE)
 	UI.label(_items, Rect2(18, 130, 518, 43), summary, 12, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	UI.button(_items, Rect2(86, 186, 185, 34), "再战一场  " + InputConfig.primary_text("interact"), _retry)
-	UI.button(_items, Rect2(284, 186, 185, 34), "返回鲸落港  " + InputConfig.primary_text("map_return"), _leave, true)
+	UI.button(_items, Rect2(20, 186, 136, 34), "逐波战报", _report)
+	UI.button(_items, Rect2(165, 186, 175, 34), "再战一场  " + InputConfig.primary_text("interact"), _retry)
+	UI.button(_items, Rect2(349, 186, 185, 34), "返回鲸落港  " + InputConfig.primary_text("map_return"), _leave, true)
+
+
+func _report() -> void:
+	_show(Page.REPORT)
+	UI.label(_items, Rect2(18, 7, 350, 27), "%s · 逐波战报" % arena.mode.name, 16)
+	UI.button(_items, Rect2(426, 9, 110, 24), "返回结算  Esc", _escape, false, 11)
+	var columns := [18, 194, 302, 416]
+	var headers := ["波次", "战斗用时", "损失生命", "波后强化"]
+	for col in columns.size():
+		UI.label(_items, Rect2(columns[col], 40, 110, 19), headers[col], 10, UI.MUTED)
+	for i in arena.wave_log.size():
+		var record: Dictionary = arena.wave_log[i]
+		var y: int = 62 + i * 26
+		var won: bool = i < arena.cleared
+		var title := "%d   %s" % [i + 1, Rules.WAVE_NAMES[i]]
+		if not won:
+			title += "  ·  未通过"
+		var health := "无伤" if is_zero_approx(record.damage) else "%.1f" % record.damage
+		var boon := "—"
+		if i < arena.selected.size():
+			boon = Rules.BOONS[arena.selected[i]][0]
+		UI.rect(_items, Rect2(18, y - 1, 518, 1), UI.EDGE)
+		UI.label(_items, Rect2(columns[0], y, 174, 25), title, 11, UI.TEXT if won else UI.CORAL)
+		UI.label(_items, Rect2(columns[1], y, 98, 25), "%.1f 秒" % record.seconds, 11)
+		UI.label(_items, Rect2(columns[2], y, 98, 25), health, 11, UI.SEA if health == "无伤" else UI.CORAL)
+		UI.label(_items, Rect2(columns[3], y, 110, 25), boon, 11, UI.GOLD)
+	var base: int = arena.cleared * 100
+	var bonus: int = arena.perfect * 40
+	var points := "过关 %d    无伤 %d    速度 %d    合计 %d 分" % [
+		base, bonus, arena.score - base - bonus, arena.score]
+	UI.label(_items, Rect2(18, 199, 518, 28), points, 12, UI.SEA)
 
 
 func _retry() -> void:
@@ -155,6 +191,8 @@ func _escape() -> void:
 			_cancel_exit()
 		Page.RESULT:
 			_leave()
+		Page.REPORT:
+			show_result(arena.stage == arena.Stage.WON)
 
 
 func _input(event: InputEvent) -> void:
@@ -162,7 +200,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if InputConfig.pressed_event(event, "map_return"):
 		get_viewport().set_input_as_handled()
-		if page == Page.RESULT:
+		if page in [Page.RESULT, Page.REPORT]:
 			_leave()
 		elif page == Page.CHOICES:
 			confirm_exit()

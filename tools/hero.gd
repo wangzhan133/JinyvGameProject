@@ -90,7 +90,7 @@ func take_damage(dmg: float) -> void:
 				"格挡", Color(0.75, 0.9, 1.0), 11)
 	if real > 0.0:
 		Combat.cue("hurt")
-		damage_taken += real
+		damage_taken += minf(real, hp)
 		hp = maxf(hp - real, 0.0)
 		Combat.damage_number(get_parent(), global_position + Vector2(0, -18), real, "player")
 	Combat.flash(self, Color(2.6, 0.8, 0.8), 0.1)

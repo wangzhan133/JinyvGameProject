@@ -19,6 +19,8 @@ var whale: Node2D
 var outcome: Dictionary = {}
 var _start_in := 1.4
 var _damage_at_start := 0.0
+var _time_at_start := 0.0
+var wave_log: Array[Dictionary] = []
 
 @onready var hero := $Player
 @onready var partner := $Pet
@@ -95,6 +97,7 @@ func _start_wave() -> void:
 		return
 	stage = Stage.FIGHT
 	hero.peaceful = false
+	_time_at_start = elapsed
 	_damage_at_start = hero.damage_taken
 	ui.hide_banner()
 	if wave == Rules.WAVE_NAMES.size():
@@ -131,9 +134,17 @@ func _on_resolved() -> void:
 			whale = null
 
 
+func _log_wave() -> void:
+	wave_log.append({
+		"seconds": elapsed - _time_at_start,
+		"damage": hero.damage_taken - _damage_at_start
+	})
+
+
 func _finish_wave() -> void:
 	if stage != Stage.FIGHT or monsters_left != 0 or hero.hp <= 0:
 		return
+	_log_wave()
 	cleared = wave
 	if is_equal_approx(_damage_at_start, hero.damage_taken):
 		perfect += 1
@@ -180,6 +191,7 @@ func select_boon(index: int) -> bool:
 func _defeat() -> void:
 	if stage != Stage.FIGHT:
 		return
+	_log_wave()
 	stage = Stage.LOST
 	hero.peaceful = true
 	score = 100 * cleared + 40 * perfect
