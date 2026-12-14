@@ -1,0 +1,448 @@
+extends CharacterBody2D
+## M1：8 向移动 + 普攻 + 闪避 + E 战技 + 潮汐 + 宠物指令
+
+@export var peaceful := false
+@export var speed: float = 80.0
+@export var max_hp: float = 100.0
+@export var atk: float = 25.0
+@export var dash_speed: float = 320.0
+@export var dash_time: float = 0.16
+@export var dash_cd_max: float = 0.7
+
+var hp: float = 100.0
+var facing_vec := Vector2.DOWN
+var _last_dir: int = 0
+var _attack_cd: float = 0.0
+var _catch_cd: float = 0.0
+var _invuln: float = 0.0
+var _dash_t: float = 0.0
+var _dash_cd: float = 0.0
+var _dash_dir := Vector2.ZERO
+var _skill_cd: float = 0.0
+var _combat_t: float = 0.0
+var _returning := false
+
+var tide: float = 0.0
+var flood_t: float = 0.0
+var pet_cmd: int = 0
+var shield: float = 0.0
+var shield_t: float = 0.0
+
+## 给演示脚本用的外部输入；正常游玩一直是零 / INF。
+var external_move := Vector2.ZERO
+var external_aim := Vector2.INF
+
+@onready var anim: AnimatedSprite2D = $AnimatedSprite2D
+
+const DIR_NAMES := ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
+const PET_CMDS := ["跟随", "进攻", "驻守"]
+
+
+func _ready() -> void:
+	hp = max_hp
+	add_to_group("player")
+	_set_player_sprite()
+
+
+func _draw() -> void:
+	draw_set_transform(Vector2(0, 11), 0.0, Vector2(1.0, 0.35))
+	draw_circle(Vector2.ZERO, 11.0, Color("0f1b2a50"))
+
+
+func _set_player_sprite() -> void:
+	var tex := load("res://assets/pixels/hero_v4.png") as Texture2D
+	if tex == null:
+		return
+	var sf := SpriteFrames.new()
+	sf.remove_animation("default")
+	for d in DIR_NAMES:
+		var idle_name: String = "idle_" + d
+		var walk_name: String = "walk_" + d
+		sf.add_animation(idle_name)
+		sf.set_animation_speed(idle_name, 1.0)
+		sf.set_animation_loop(idle_name, true)
+		sf.add_frame(idle_name, tex)
+		sf.add_animation(walk_name)
+		sf.set_animation_speed(walk_name, 8.0)
+		sf.set_animation_loop(walk_name, true)
+		sf.add_frame(walk_name, tex)
+	anim.position = Vector2(0, -11)
+	anim.sprite_frames = sf
+	anim.animation = "idle_S"
+	anim.play("idle_S")
+
+
+# ---------------------------------------------------------------- 受击 / 潮汐
+
+func take_damage(dmg: float) -> void:
+	if _returning or _invuln > 0.0:
+		return
+	_invuln = 0.6
+	var gs := GameState
+	var real := gs.player_damage(dmg)
+	if shield > 0.0:
+		var absorbed := minf(shield, real)
+		shield -= absorbed
+		real -= absorbed
+		if absorbed > 0.0:
+			Combat.popup_text(get_parent(), global_position + Vector2(0, -30),
+				"格挡", Color(0.75, 0.9, 1.0), 11)
+	if real > 0.0:
+		hp = maxf(hp - real, 0.0)
+		Combat.damage_number(get_parent(), global_position + Vector2(0, -18), real, "player")
+	Combat.flash(self, Color(2.6, 0.8, 0.8), 0.1)
+	Combat.shake(_camera(), 3.0, 0.14)
+	add_tide(5.0)
+	_combat_t = 6.0
+	if hp <= 0.0:
+		if gs and not gs.sandbox and get_tree().current_scene == get_parent():
+			_returning = true
+			gs.return_message = "体力耗尽，已回鲸落港休整。探索所得已保留。"
+			get_tree().call_deferred("change_scene_to_file", "res://scenes/city.tscn")
+		else:
+			if gs.sandbox:
+				position = gs.respawn_pos
+			hp = max_hp
+			tide = 0.0
+			flood_t = 0.0
+
+
+func is_dodging() -> bool:
+	return _dash_t > 0.0
+
+
+func add_shield(amount: float, duration: float) -> void:
+	if amount <= 0.0:
+		return
+	shield = maxf(shield, amount)
+	shield_t = maxf(shield_t, duration)
+
+
+func on_perfect_dodge() -> void:
+	add_tide(15.0)
+	_combat_t = 6.0
+	Combat.popup_text(get_parent(), global_position + Vector2(0, -26),
+		"闪避!", Color(0.55, 0.95, 1.0), 12)
+	Combat.hitstop(0.1)
+	Combat.shake(_camera(), 2.0, 0.1)
+
+
+func add_tide(n: float) -> void:
+	if n <= 0.0:
+		return
+	_combat_t = 6.0
+	if flood_t > 0.0:
+		return
+	tide = clampf(tide + n, 0.0, 100.0)
+	if tide >= 100.0:
+		_start_flood()
+
+
+func _start_flood() -> void:
+	flood_t = 8.0
+	_skill_cd = minf(_skill_cd, 1.0)
+	tide = 100.0
+	Combat.shake(_camera(), 4.0, 0.3)
+	for m in get_tree().get_nodes_in_group("monsters"):
+		if is_instance_valid(m) and not m.is_queued_for_deletion() and m.has_method("take_hit") \
+				and m.global_position.distance_to(global_position) < 80.0:
+			m.take_hit(8.0, global_position, true)
+
+
+func on_monster_killed() -> void:
+	add_tide(10.0)
+	_combat_t = 6.0
+
+
+func in_combat() -> bool:
+	return _combat_t > 0.0
+
+
+# ---------------------------------------------------------------- 主循环
+
+func _physics_process(delta: float) -> void:
+	_invuln = maxf(_invuln - delta, 0.0)
+	_attack_cd = maxf(_attack_cd - delta, 0.0)
+	_catch_cd = maxf(_catch_cd - delta, 0.0)
+	_dash_cd = maxf(_dash_cd - delta, 0.0)
+	_skill_cd = maxf(_skill_cd - delta, 0.0)
+	_combat_t = maxf(_combat_t - delta, 0.0)
+	if shield_t > 0.0:
+		shield_t = maxf(shield_t - delta, 0.0)
+		if shield_t <= 0.0:
+			shield = 0.0
+	if flood_t > 0.0:
+		flood_t = maxf(flood_t - delta, 0.0)
+		if flood_t <= 0.0:
+			tide = 0.0
+	elif tide > 0.0 and _combat_t <= 0.0:
+		tide = maxf(tide - 2.0 * delta, 0.0)
+
+	# 闪避中：锁方向，不再响应移动/攻击
+	if _dash_t > 0.0:
+		_dash_t = maxf(_dash_t - delta, 0.0)
+		velocity = _dash_dir * dash_speed
+		move_and_slide()
+		return
+
+	var input := Vector2.ZERO
+	if external_move != Vector2.ZERO:
+		input = external_move.normalized()
+	else:
+		if InputConfig.is_pressed("move_left"):
+			input.x -= 1
+		if InputConfig.is_pressed("move_right"):
+			input.x += 1
+		if InputConfig.is_pressed("move_up"):
+			input.y -= 1
+		if InputConfig.is_pressed("move_down"):
+			input.y += 1
+
+	var spd := speed * (1.2 if flood_t > 0.0 else 1.0)
+	if input != Vector2.ZERO:
+		input = input.normalized()
+		facing_vec = input
+		var dir := _dir8(input)
+		anim.play("walk_" + DIR_NAMES[dir])
+	else:
+		anim.play("idle_" + DIR_NAMES[_last_dir])
+
+	velocity = input * spd
+	move_and_slide()
+
+	if InputConfig.is_pressed("dash") and _dash_cd <= 0.0:
+		try_dash(input)
+
+	if peaceful or _dash_t > 0.0 or _returning:
+		return
+	if InputConfig.is_pressed("attack") and _attack_cd <= 0.0:
+		var bow: bool = GameState.equipped_weapon == "wood_bow"
+		_attack_cd = 0.5 if bow else 0.4
+		_attack()
+
+	if InputConfig.is_pressed("skill") and _skill_cd <= 0.0:
+		_use_skill()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if peaceful or _dash_t > 0.0 or _returning or GameState.bag_open:
+		return
+	if InputConfig.pressed_event(event, "pet_cmd") and not GameState.pet_inst.is_empty():
+		_cycle_pet_cmd()
+	elif InputConfig.pressed_event(event, "mark"):
+		var point := get_global_mouse_position()
+		if event is InputEventMouseButton:
+			point = get_canvas_transform().affine_inverse() * event.position
+		_toggle_mark(point)
+	elif InputConfig.pressed_event(event, "catch") and _catch_cd <= 0.0:
+		_catch()
+
+
+## 闪避：0.16 秒位移 + 0.18 秒无敌，0.7 秒冷却。
+func try_dash(dir: Vector2) -> void:
+	if _dash_cd > 0.0 or _dash_t > 0.0:
+		return
+	var d := dir
+	if d == Vector2.ZERO:
+		d = facing_vec
+	if d == Vector2.ZERO:
+		d = Vector2.DOWN
+	_dash_dir = d.normalized()
+	_dash_t = dash_time
+	_dash_cd = dash_cd_max
+	_invuln = maxf(_invuln, 0.18)
+	_spawn_afterimage()
+
+
+func _spawn_afterimage() -> void:
+	if anim.sprite_frames == null:
+		return
+	var tex := anim.sprite_frames.get_frame_texture(anim.animation, anim.frame)
+	if tex == null:
+		return
+	var s := Sprite2D.new()
+	s.texture = tex
+	s.z_index = -1
+	s.modulate = Color(0.45, 0.85, 1.0, 0.55)
+	get_parent().add_child(s)
+	s.global_position = anim.global_position
+	var tw := s.create_tween()
+	tw.tween_property(s, "modulate:a", 0.0, 0.28)
+	tw.tween_callback(s.queue_free)
+
+
+# ---------------------------------------------------------------- 攻击 / 技能
+
+func _attack() -> void:
+	_attack_at(_aim_dir())
+
+
+## 攻击/技能的释放方向：鼠标位置；演示脚本可用 external_aim 覆盖。
+func _aim_dir() -> Vector2:
+	if external_aim != Vector2.INF:
+		var ea := external_aim.normalized()
+		if ea != Vector2.ZERO:
+			return ea
+	var mp := get_global_mouse_position()
+	var d := mp - global_position
+	if d.length() >= 4.0:
+		return d.normalized()
+	if facing_vec != Vector2.ZERO:
+		return facing_vec.normalized()
+	return Vector2.DOWN
+
+
+func _attack_at(dir: Vector2) -> void:
+	if dir == Vector2.ZERO:
+		dir = facing_vec
+	var gs := get_node_or_null("/root/GameState")
+	var mult := 1.25 if flood_t > 0.0 else 1.0
+	_combat_t = 6.0
+	if gs and gs.equipped_weapon == "wood_bow":
+		_spawn_arrow(dir, 18.0 * mult)
+		return
+	var hit := global_position + dir * 22.0
+	_spawn_slash(hit, dir)
+	var dmg := atk * mult
+	for m in get_tree().get_nodes_in_group("monsters"):
+		if is_instance_valid(m) and m.global_position.distance_to(hit) < 28.0:
+			m.take_hit(dmg, global_position)
+			add_tide(4.0)
+
+
+func _spawn_arrow(dir: Vector2, dmg: float) -> void:
+	var arrow := Node2D.new()
+	arrow.set_script(load("res://tools/arrow.gd"))
+	arrow.set("dir", dir)
+	arrow.set("damage", dmg)
+	arrow.position = global_position + dir * 12.0
+	arrow.rotation = dir.angle()
+	var poly := Polygon2D.new()
+	poly.polygon = PackedVector2Array([Vector2(-5, -1), Vector2(5, -1), Vector2(5, 1), Vector2(-5, 1)])
+	poly.color = Color(0.68, 0.48, 0.28)
+	arrow.add_child(poly)
+	var tip := Polygon2D.new()
+	tip.polygon = PackedVector2Array([Vector2(5, -2), Vector2(8, 0), Vector2(5, 2)])
+	tip.color = Color(0.92, 0.92, 0.86)
+	arrow.add_child(tip)
+	get_parent().add_child(arrow)
+
+
+func _use_skill() -> void:
+	var gs := get_node_or_null("/root/GameState")
+	var mult := 1.25 if flood_t > 0.0 else 1.0
+	_skill_cd = 1.0 if flood_t > 0.0 else 5.5
+	_combat_t = 6.0
+	Combat.shake(_camera(), 2.5, 0.12)
+	if gs and gs.equipped_weapon == "wood_bow":
+		Combat.popup_text(get_parent(), global_position + Vector2(0, -30),
+			"箭雨", Color(0.95, 0.9, 0.6), 12)
+		var base := _aim_dir()
+		for i in 5:
+			var ang := -0.36 + 0.18 * float(i)
+			_spawn_arrow(base.rotated(ang), 12.0 * mult)
+		return
+	Combat.popup_text(get_parent(), global_position + Vector2(0, -30),
+		"回旋斩", Color(0.95, 0.9, 0.6), 12)
+	var fx := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in 24:
+		var a := TAU * float(i) / 24.0
+		pts.append(Vector2(cos(a), sin(a)) * 44.0)
+	fx.polygon = pts
+	fx.color = Color(1.0, 0.95, 0.7, 0.28)
+	get_parent().add_child(fx)
+	fx.global_position = global_position
+	var tw := fx.create_tween()
+	tw.tween_property(fx, "scale", Vector2(1.4, 1.4), 0.18)
+	tw.parallel().tween_property(fx, "modulate:a", 0.0, 0.18)
+	tw.tween_callback(fx.queue_free)
+	var dmg := atk * 1.2 * mult
+	for m in get_tree().get_nodes_in_group("monsters"):
+		if is_instance_valid(m) and m.global_position.distance_to(global_position) < 48.0:
+			m.take_hit(dmg, global_position)
+			add_tide(4.0)
+
+
+func _spawn_slash(pos: Vector2, dir: Vector2) -> void:
+	var fx := Polygon2D.new()
+	fx.polygon = PackedVector2Array([
+		Vector2(-10, -3), Vector2(10, -3), Vector2(12, 3), Vector2(-12, 3)
+	])
+	fx.color = Color(1.0, 0.95, 0.7, 0.9)
+	fx.position = pos
+	fx.rotation = dir.angle()
+	get_parent().add_child(fx)
+	var tw := fx.create_tween()
+	tw.tween_property(fx, "scale", Vector2(1.7, 1.7), 0.12)
+	tw.parallel().tween_property(fx, "modulate:a", 0.0, 0.12)
+	tw.tween_callback(fx.queue_free)
+
+
+func _cycle_pet_cmd() -> void:
+	pet_cmd = (pet_cmd + 1) % PET_CMDS.size()
+	var colors := [Color(0.75, 0.92, 1.0), Color(1.0, 0.72, 0.5), Color(0.7, 1.0, 0.7)]
+	Combat.popup_text(get_parent(), global_position + Vector2(0, -34),
+		"宠物：" + PET_CMDS[pet_cmd], colors[pet_cmd], 12)
+
+
+# ---------------------------------------------------------------- 标记 / 捕捉
+
+func _toggle_mark(mp: Vector2) -> void:
+	var gs := get_node_or_null("/root/GameState")
+	if gs == null:
+		return
+	var best: Node2D = null
+	var bd := 30.0
+	for m in get_tree().get_nodes_in_group("monsters"):
+		if not is_instance_valid(m) or m.is_queued_for_deletion():
+			continue
+		var d: float = m.global_position.distance_to(mp)
+		if d < bd:
+			bd = d
+			best = m
+	if best == null or gs.marked_monster == best:
+		gs.marked_monster = null
+	else:
+		gs.marked_monster = best
+
+
+func _catch() -> void:
+	if GameState.available_balls() <= 0:
+		Combat.popup_text(get_parent(), global_position + Vector2(-20, -28),
+			"球用完了 · 回港补给", Color(1.0, 0.84, 0.5), 11)
+		return
+	_catch_cd = 1.5
+	_throw_ball(_aim_dir())
+
+
+func _throw_ball(dir: Vector2) -> void:
+	var ball := Node2D.new()
+	ball.set_script(load("res://tools/ball.gd"))
+	ball.set("dir", dir)
+	ball.position = global_position + dir * 10.0
+	get_parent().add_child(ball)
+
+
+# ---------------------------------------------------------------- 工具
+
+func _camera() -> Camera2D:
+	return get_node_or_null("Camera2D") as Camera2D
+
+
+func _dir8(v: Vector2) -> int:
+	var best := 0
+	var best_dot := -2.0
+	var nv := v.normalized()
+	for i in DIR_NAMES.size():
+		var dot := _dir_vec(i).dot(nv)
+		if dot > best_dot:
+			best_dot = dot
+			best = i
+	_last_dir = best
+	return best
+
+
+func _dir_vec(i: int) -> Vector2:
+	var ang := deg_to_rad(90.0 - i * 45.0)
+	return Vector2(cos(ang), sin(ang))

@@ -1,0 +1,19 @@
+{
+  "natures": [
+    {"id": "yonggan", "name": "勇敢", "plus": "atk", "minus": "spd"},
+    {"id": "guzhi", "name": "固执", "plus": "atk", "minus": "def"},
+    {"id": "wanpi", "name": "顽皮", "plus": "atk", "minus": "hp"},
+    {"id": "dadan", "name": "大胆", "plus": "def", "minus": "atk"},
+    {"id": "youxian", "name": "悠闲", "plus": "def", "minus": "spd"},
+    {"id": "taoqi", "name": "淘气", "plus": "def", "minus": "hp"},
+    {"id": "danxiao", "name": "胆小", "plus": "spd", "minus": "atk"},
+    {"id": "jizao", "name": "急躁", "plus": "spd", "minus": "def"},
+    {"id": "huopo", "name": "活泼", "plus": "spd", "minus": "hp"},
+    {"id": "jieshi", "name": "结实", "plus": "hp", "minus": "atk"},
+    {"id": "hanhou", "name": "憨厚", "plus": "hp", "minus": "def"},
+    {"id": "chidun", "name": "迟钝", "plus": "hp", "minus": "spd"},
+    {"id": "renzhen", "name": "认真", "plus": null, "minus": null},
+    {"id": "tanshuai", "name": "坦率", "plus": null, "minus": null},
+    {"id": "pusu", "name": "朴素", "plus": null, "minus": null}
+  ]
+}

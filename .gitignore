@@ -1,0 +1,17 @@
+# ===== Godot 4 =====
+# 编辑器缓存/导入资源，自动重建，不需要提交
+.godot/
+# 导出产物：单个 exe 100~260MB，超过 GitHub 单文件 100MB 上限，改放 Releases
+build/
+# 本地临时预览图/截图
+tmp_preview/
+
+# ===== 系统/编辑器垃圾 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+.vs/
+.idea/
+.vscode/
+*.tmp
+*~

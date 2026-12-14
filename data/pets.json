@@ -1,0 +1,109 @@
+{
+  "families": [
+    {
+      "id": "watercat",
+      "name": "水滴猫",
+      "element": "water",
+      "combat": {
+        "style": "kite",
+        "role": "风筝炮台",
+        "preferred_dist": 100,
+        "skills": ["tide_surge", "water_bolt"],
+        "passive": "wet_crit",
+        "tide_ult": "water_veil"
+      },
+      "forms": [
+        {"id": "watercat_1", "name": "水滴猫", "evolve_level": 12,
+         "base": {"hp": 70, "atk": 14, "def": 12, "spd": 15}},
+        {"id": "watercat_2", "name": "潮汐猫", "evolve_level": 24,
+         "base": {"hp": 100, "atk": 22, "def": 18, "spd": 20}},
+        {"id": "watercat_3", "name": "深渊猫王", "evolve_level": 0,
+         "base": {"hp": 140, "atk": 32, "def": 26, "spd": 25}}
+      ]
+    },
+    {
+      "id": "emberfox",
+      "name": "小火狐",
+      "element": "fire",
+      "combat": {
+        "style": "dive",
+        "role": "突进刺客",
+        "preferred_dist": 30,
+        "skills": ["flame_dash", "claw"],
+        "passive": "hunt_weak",
+        "tide_ult": "flame_tail"
+      },
+      "forms": [
+        {"id": "emberfox_1", "name": "小火狐", "evolve_level": 12,
+         "base": {"hp": 65, "atk": 16, "def": 10, "spd": 18}},
+        {"id": "emberfox_2", "name": "焰尾狐", "evolve_level": 24,
+         "base": {"hp": 95, "atk": 26, "def": 15, "spd": 22}},
+        {"id": "emberfox_3", "name": "炎尾狐王", "evolve_level": 0,
+         "base": {"hp": 130, "atk": 38, "def": 22, "spd": 28}}
+      ]
+    },
+    {
+      "id": "grass",
+      "name": "草芽兔",
+      "element": "grass",
+      "combat": {
+        "style": "trapper",
+        "role": "孢子陷阱",
+        "preferred_dist": 75,
+        "skills": ["spore_trap", "seed_shot"],
+        "passive": "",
+        "tide_ult": ""
+      },
+      "forms": [
+        {"id": "grass_1", "name": "草芽兔", "evolve_level": 12,
+         "base": {"hp": 70, "atk": 13, "def": 12, "spd": 16}},
+        {"id": "grass_2", "name": "草叶兔", "evolve_level": 24,
+         "base": {"hp": 100, "atk": 20, "def": 18, "spd": 20}},
+        {"id": "grass_3", "name": "森林兔王", "evolve_level": 0,
+         "base": {"hp": 140, "atk": 30, "def": 26, "spd": 24}}
+      ]
+    },
+    {
+      "id": "rock",
+      "name": "岩壳虫",
+      "element": "rock",
+      "combat": {
+        "style": "tank",
+        "role": "嘲讽坦克",
+        "preferred_dist": 18,
+        "skills": ["taunt", "rock_wall"],
+        "passive": "stack_armor",
+        "tide_ult": "mountain"
+      },
+      "forms": [
+        {"id": "rock_1", "name": "岩壳虫", "evolve_level": 12,
+         "base": {"hp": 80, "atk": 12, "def": 16, "spd": 10}},
+        {"id": "rock_2", "name": "岩石甲虫", "evolve_level": 24,
+         "base": {"hp": 120, "atk": 18, "def": 24, "spd": 12}},
+        {"id": "rock_3", "name": "山岩巨虫", "evolve_level": 0,
+         "base": {"hp": 160, "atk": 26, "def": 34, "spd": 14}}
+      ]
+    },
+    {
+      "id": "treant",
+      "name": "树妖",
+      "element": "grass",
+      "combat": {
+        "style": "siege",
+        "role": "阵地控制",
+        "preferred_dist": 60,
+        "skills": ["earth_spikes"],
+        "passive": "root_siege",
+        "tide_ult": "forest"
+      },
+      "forms": [
+        {"id": "treant_1", "name": "树妖", "evolve_level": 12,
+         "base": {"hp": 85, "atk": 15, "def": 18, "spd": 9}},
+        {"id": "treant_2", "name": "树精", "evolve_level": 24,
+         "base": {"hp": 120, "atk": 22, "def": 26, "spd": 11}},
+        {"id": "treant_3", "name": "古树王", "evolve_level": 0,
+         "base": {"hp": 165, "atk": 32, "def": 36, "spd": 13}}
+      ]
+    }
+  ]
+}

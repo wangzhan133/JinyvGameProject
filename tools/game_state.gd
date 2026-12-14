@@ -1,0 +1,401 @@
+extends Node
+## 出战精灵始终指向背包中的同一份记录。旧档中的独立副本只在读取时合并。
+
+signal rewarded(message: String)
+signal save_failed(message: String)
+
+const BAG_LIMIT := 6
+const BALL_PRICE := 2
+const ARMOR_PRICE := 24
+const WOOD_DEFENSE := 5
+const FREE_SUPPLY := 3
+const SAVE_PATH := "user://save.json"
+const SAVE_VERSION := 2
+
+var gold := 0
+var balls := 5
+var pokedex: Dictionary = {}
+var caught: Array = []
+var storage: Array = []
+var pet_inst: Dictionary = {}
+var pet_index := -1
+var marked_monster: Node
+var equipped_weapon := "wood_bow"
+var equipped_armor := ""
+var armor_owned := false
+var home_buildings: Array = []
+var sandbox := false
+var respawn_pos := Vector2(320, 192)  # 演示场景的原地复活点
+var return_message := ""
+var active_panel: Node
+var bag_open: bool:
+	get:
+		return is_instance_valid(active_panel)
+var _reserved_balls := 0
+var _loaded_backup := false
+var _save_blocked := false
+var _extra_fields: Dictionary = {}
+
+
+func _ready() -> void:
+	if not load_save():
+		var starter := PetData.make_instance("watercat", 0, 5, "guzhi")
+		caught.append(starter)
+		pokedex["watercat"] = true
+		_select(0)
+
+
+func open_panel(panel: Node) -> bool:
+	if bag_open or get_tree().paused:
+		return false
+	active_panel = panel
+	panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().paused = true
+	return true
+
+
+func close_panel(panel: Node) -> void:
+	if active_panel != panel:
+		return
+	active_panel = null
+	panel.process_mode = Node.PROCESS_MODE_INHERIT
+	get_tree().paused = false
+
+
+func exp_need(record: Dictionary = {}) -> int:
+	var pet := pet_inst if record.is_empty() else record
+	return 20 * int(pet.get("level", 1))
+
+
+func player_defense() -> int:
+	return WOOD_DEFENSE if equipped_armor == "wood_armor" else 0
+
+
+func player_damage(amount: float) -> float:
+	return maxf(1.0, amount * 20.0 / (20.0 + player_defense()))
+
+
+func dex_count() -> int:
+	var count := 0
+	for family in PetData.families():
+		if pokedex.has(family.id):
+			count += 1
+	return count
+
+
+func _gain_exp(amount: int) -> String:
+	if pet_inst.is_empty() or amount <= 0:
+		return ""
+	var old_level := int(pet_inst["level"])
+	var old_form := str(pet_inst["form_id"])
+	pet_inst["exp"] = int(pet_inst.get("exp", 0)) + amount
+	while int(pet_inst["exp"]) >= exp_need():
+		pet_inst["exp"] -= exp_need()
+		pet_inst["level"] += 1
+	if old_level == int(pet_inst["level"]):
+		return ""
+	PetData.refresh_growth(pet_inst)
+	var action := "进化为 " if old_form != pet_inst["form_id"] else ""
+	return "%s%s Lv.%d" % [action, pet_inst["form_name"], pet_inst["level"]]
+
+
+func add_exp(amount: int) -> void:
+	reward(amount, 0)
+
+
+func add_gold(amount: int) -> void:
+	reward(0, amount)
+
+
+func reward(experience: int, coins: int, title: String = "") -> void:
+	if sandbox:
+		return
+	var progress := _gain_exp(experience)
+	gold += coins
+	var parts: Array[String] = []
+	if not title.is_empty():
+		parts.append(title)
+	if coins > 0:
+		parts.append("能量币 +%d" % coins)
+	if experience > 0 and not pet_inst.is_empty():
+		parts.append("经验 +%d" % experience)
+	if not progress.is_empty():
+		parts.append(progress)
+	save()
+	rewarded.emit("  ·  ".join(parts))
+
+
+func _select(i: int) -> void:
+	pet_index = i
+	pet_inst = caught[i] if i >= 0 else {}
+
+
+func select_pet(i: int) -> void:
+	if i < -1 or i >= caught.size() or i == pet_index:
+		return
+	_select(i)
+	save()
+
+
+func bag_count() -> int:
+	return caught.size()
+
+
+func catch_pet(family_id: String, inst: Dictionary) -> bool:
+	if inst.is_empty():
+		return false
+	var sent_to_storage := caught.size() >= BAG_LIMIT
+	if sent_to_storage:
+		storage.append(inst)
+	else:
+		caught.append(inst)
+	var new_family := not pokedex.has(family_id)
+	pokedex[family_id] = true
+	var discovery := ""
+	if new_family:
+		var total := PetData.families().size()
+		discovery = "图鉴集齐！" if dex_count() == total else "图鉴 %d / %d" % [dex_count(), total]
+	reward(45, 5, discovery)
+	return sent_to_storage
+
+
+func take_from_storage(i: int) -> bool:
+	if i < 0 or i >= storage.size() or caught.size() >= BAG_LIMIT:
+		return false
+	caught.append(storage.pop_at(i))
+	save()
+	return true
+
+
+func store_pet(i: int) -> bool:
+	if i < 0 or i >= caught.size() or i == pet_index:
+		return false
+	storage.append(caught[i])
+	release_pet(i)
+	return true
+
+
+func release_pet(i: int) -> void:
+	if i < 0 or i >= caught.size():
+		return
+	caught.remove_at(i)
+	if i == pet_index:
+		_select(-1)
+	elif i < pet_index:
+		pet_index -= 1
+	save()
+
+
+## 飞行中的球只预留，命中活目标才消耗。切图或投空时释放预留。
+func available_balls() -> int:
+	return balls - _reserved_balls
+
+
+func reserve_ball() -> bool:
+	if available_balls() <= 0:
+		return false
+	_reserved_balls += 1
+	return true
+
+
+func finish_throw(hit: bool) -> void:
+	if _reserved_balls <= 0:
+		return
+	_reserved_balls -= 1
+	if hit:
+		balls -= 1
+
+
+func buy_balls(count: int) -> bool:
+	if count < 1 or count > 99 or count * BALL_PRICE > gold:
+		return false
+	gold -= count * BALL_PRICE
+	balls += count
+	save()
+	return true
+
+
+func restock() -> void:
+	if balls < FREE_SUPPLY:
+		balls = FREE_SUPPLY
+		save()
+
+
+func buy_armor() -> bool:
+	if armor_owned or gold < ARMOR_PRICE:
+		return false
+	gold -= ARMOR_PRICE
+	armor_owned = true
+	save()
+	return true
+
+
+func _snapshot() -> Dictionary:
+	var state := _extra_fields.duplicate()
+	state.merge({
+		"version": SAVE_VERSION, "gold": gold, "balls": balls, "pokedex": pokedex,
+		"caught": caught, "storage": storage, "pet_index": pet_index,
+		"equipped_weapon": equipped_weapon, "equipped_armor": equipped_armor,
+		"armor_owned": armor_owned, "home_buildings": home_buildings
+	}, true)
+	return state
+
+
+func save() -> bool:
+	if sandbox:
+		return true
+	if _save_blocked:
+		save_failed.emit("存档无法读取，已保护原文件")
+		return false
+	var path := ProjectSettings.globalize_path(SAVE_PATH)
+	var tmp := path + ".tmp"
+	var file := FileAccess.open(tmp, FileAccess.WRITE)
+	if file == null:
+		return _save_error()
+	var written := file.store_string(JSON.stringify(_snapshot()))
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	if not written or error != OK:
+		return _save_error()
+	# 先写完整临时文件，再轮换备份。读取过备份时保留这份已知有效的数据。
+	if FileAccess.file_exists(path) and not _loaded_backup:
+		if DirAccess.rename_absolute(path, path + ".bak") != OK:
+			return _save_error()
+	if DirAccess.rename_absolute(tmp, path) != OK:
+		_loaded_backup = true
+		return _save_error()
+	_loaded_backup = false
+	return true
+
+
+func _save_error() -> bool:
+	save_failed.emit("保存失败，请检查磁盘空间与目录权限")
+	return false
+
+
+## 旧版本曾使用正常与乱码两种工程名。只读迁移，两个来源都保留。
+func legacy_paths(filename: String) -> Array[String]:
+	var result: Array[String] = []
+	if OS.get_name() != "Windows" or OS.get_user_data_dir() != OS.get_data_dir().path_join("WhaleRealm"):
+		return result
+	var base := OS.get_data_dir().path_join("Godot/app_userdata")
+	for name in ["鲸域", "椴稿煙"]:
+		var path := base.path_join(name).path_join(filename)
+		if FileAccess.file_exists(path):
+			result.append(path)
+	result.sort_custom(func(a, b): return FileAccess.get_modified_time(a) > FileAccess.get_modified_time(b))
+	return result
+
+
+func load_save() -> bool:
+	var sources: Array[String] = [SAVE_PATH, SAVE_PATH + ".bak", SAVE_PATH + ".tmp"]
+	if not FileAccess.file_exists(SAVE_PATH) and not FileAccess.file_exists(SAVE_PATH + ".bak"):
+		sources.append_array(legacy_paths("save.json"))
+	var found := false
+	for path in sources:
+		if not FileAccess.file_exists(path):
+			continue
+		found = true
+		var json := JSON.new()
+		if json.parse(FileAccess.get_file_as_string(path)) != OK or not _valid_save(json.data):
+			continue
+		_loaded_backup = path != SAVE_PATH and path.begins_with("user://")
+		if _loaded_backup:
+			return_message = "已从备用存档恢复进度"
+		_restore(json.data)
+		return true
+	if found:
+		_save_blocked = true
+		return_message = "存档读取失败，已保护原文件。本次进度将无法保存。"
+	return false
+
+
+func _valid_save(data: Variant) -> bool:
+	if not data is Dictionary or not (data.has("caught") or data.has("pet_inst")):
+		return false
+	for key in ["caught", "storage", "home_buildings"]:
+		if not data.get(key, []) is Array:
+			return false
+		for item in data.get(key, []):
+			if not item is Dictionary:
+				return false
+	if not data.get("pet_inst", {}) is Dictionary or not data.get("pokedex", {}) is Dictionary:
+		return false
+	for key in ["gold", "balls", "pet_index", "version"]:
+		if data.has(key) and typeof(data[key]) not in [TYPE_INT, TYPE_FLOAT, TYPE_STRING]:
+			return false
+	var team: Array = data.get("caught", []) + data.get("storage", [])
+	if not data.get("pet_inst", {}).is_empty():
+		team.append(data["pet_inst"])
+	for inst in team:
+		if str(inst.get("family_id", "")).is_empty():
+			return false
+		for key in ["level", "exp"]:
+			if inst.has(key) and typeof(inst[key]) not in [TYPE_INT, TYPE_FLOAT, TYPE_STRING]:
+				return false
+	return true
+
+
+func _restore(data: Dictionary) -> void:
+	gold = int(data.get("gold", 0))
+	balls = int(data.get("balls", 5))
+	_reserved_balls = 0
+	pokedex = data.get("pokedex", {})
+	caught = data.get("caught", [])
+	storage = data.get("storage", [])
+	equipped_weapon = str(data.get("equipped_weapon", "wood_bow"))
+	equipped_armor = str(data.get("equipped_armor", ""))
+	armor_owned = bool(data.get("armor_owned", false)) or equipped_armor == "wood_armor"
+	home_buildings = data.get("home_buildings", [])
+	_extra_fields = data.duplicate()
+	for key in ["version", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
+			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "home_buildings"]:
+		_extra_fields.erase(key)
+
+	var active := int(data.get("pet_index", -1))
+	if active < 0 or active >= caught.size():
+		active = -1
+	var old_pet: Dictionary = data.get("pet_inst", {})
+	if not old_pet.is_empty():
+		active = _merge_active(old_pet, active)
+	elif data.has("pet_inst") and int(data.get("version", 0)) < SAVE_VERSION:
+		active = -1
+	if active >= BAG_LIMIT:
+		caught.insert(BAG_LIMIT - 1, caught.pop_at(active))
+		active = BAG_LIMIT - 1
+	if caught.size() > BAG_LIMIT:
+		storage.append_array(caught.slice(BAG_LIMIT))
+		caught.resize(BAG_LIMIT)
+	for inst in caught + storage:
+		PetData.refresh_growth(inst)
+		if inst.has("family_id"):
+			pokedex[inst["family_id"]] = true
+	_select(active)
+
+
+func _same_pet(a: Dictionary, b: Dictionary) -> bool:
+	return a.get("family_id") == b.get("family_id") and a.get("nature_id") == b.get("nature_id")
+
+
+func _merge_active(old_pet: Dictionary, i: int) -> int:
+	# 数字键换宠的旧档可能带着上一个槽号。优先用族、性格和进度定位。
+	if i < 0 or not _same_pet(caught[i], old_pet):
+		i = -1
+		for j in caught.size():
+			if _same_pet(caught[j], old_pet):
+				if i == -1:
+					i = j
+				if int(caught[j].get("level", 1)) == int(old_pet.get("level", 1)) \
+						and int(caught[j].get("exp", 0)) == int(old_pet.get("exp", 0)):
+					i = j
+					break
+	if i < 0:
+		caught.append(old_pet)
+		return caught.size() - 1
+	var bag_level := int(caught[i].get("level", 1))
+	var active_level := int(old_pet.get("level", 1))
+	if active_level > bag_level or (active_level == bag_level \
+			and int(old_pet.get("exp", 0)) > int(caught[i].get("exp", 0))):
+		caught[i].merge(old_pet, true)
+	return i

@@ -1,0 +1,320 @@
+extends SceneTree
+## Godot --headless --path . --script res://tests/check_adventure.gd
+## 通过实际场景和输入事件覆盖旧档、编队、捕捉、野外和家园；所有改动只在内存里进行。
+
+var gs: Node
+var controls: Node
+var _checks := 0
+var _failed := 0
+
+
+func _initialize() -> void:
+	await process_frame
+	gs = root.get_node("GameState")
+	controls = root.get_node("InputConfig")
+	gs.sandbox = true
+	controls.sandbox = true
+	controls.reset_defaults()
+	_progress()
+	_economy()
+	await _city()
+	await _field()
+	await _warnings()
+	await _companions()
+	await _home()
+	Engine.time_scale = 1.0
+	print("[check_adventure] %d / %d PASS" % [_checks - _failed, _checks])
+	quit(0 if _failed == 0 else 1)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		printerr("[FAIL] ", what)
+		_failed += 1
+
+
+func _press(code: Key) -> void:
+	var input := InputEventKey.new()
+	input.keycode = code
+	input.physical_keycode = code
+	input.pressed = true
+	root.push_input(input, true)
+	var release := input.duplicate() as InputEventKey
+	release.pressed = false
+	root.push_input(release, true)
+
+
+func _open_scene(id: String) -> Node:
+	var scene: Node = load("res://scenes/" + id + ".tscn").instantiate()
+	if id in ["plain", "forest"]:
+		scene.encounter_seed = 108
+	root.add_child(scene)
+	current_scene = scene
+	await process_frame
+	await physics_frame
+	return scene
+
+
+func _progress() -> void:
+	_check(not gs._valid_save({"caught": [null]}), "损坏的精灵列表不会覆盖备份")
+	_check(not gs._valid_save({"caught": [], "balls": {}}), "异常货币字段被拒绝")
+	var team := []
+	for i in 7:
+		team.append(PetData.make_instance("grass", 0, 5, "dadan"))
+	var copy: Dictionary = team[6].duplicate(true)
+	copy.level = 11
+	copy.exp = 219
+	gs._restore({"caught": team, "pet_index": 6, "pet_inst": copy, "balls": 14,
+		"home_buildings": [{"id": "tree", "gx": 8, "gy": 4}]})
+	_check(gs.caught.size() == 6 and gs.storage.size() == 1, "超额成员安全入仓")
+	_check(gs.pet_index == 5 and is_same(gs.pet_inst, gs.caught[5]), "超额的出战精灵进入第六格")
+	_check(gs.pet_inst.level == 11 and gs.pet_inst.exp == 219, "保留活跃副本进度")
+	gs._gain_exp(1)
+	_check(gs.pet_inst.form_id == "grass_2" and gs.pet_inst.level == 12, "12 级进化")
+	gs.select_pet(0)
+	gs.select_pet(5)
+	_check(gs.pet_inst.form_id == "grass_2" and gs.pet_inst.exp == 0, "换宠后保留进化")
+	gs._gain_exp(4207)
+	_check(gs.pet_inst.form_id == "grass_3" and gs.pet_inst.level == 24 and gs.pet_inst.exp == 7, "连续升级至 24 级")
+	gs.release_pet(1)
+	_check(gs.pet_index == 4 and gs.pet_inst.level == 24, "放生同族时只移动槽号")
+	_check(gs.take_from_storage(0) and gs.storage.is_empty(), "仓库取出")
+	_check(not gs.store_pet(gs.pet_index), "出战成员不能误存")
+	_check(gs.store_pet(0) and gs.pet_index == 3, "存入后出战槽更新")
+	gs.select_pet(-1)
+	gs._restore(JSON.parse_string(JSON.stringify(gs._snapshot())))
+	_check(gs.pet_inst.is_empty() and gs.pet_index == -1, "读档时保持主动卸下")
+	_check(gs.home_buildings.size() == 1 and gs.balls == 14, "家园与物品随存档保留")
+	var first := PetData.make_instance("rock", 0, 5, "guzhi")
+	var active := first.duplicate(true)
+	active.exp = 73
+	gs._restore({"caught": [first], "pet_inst": active})
+	_check(gs.caught.size() == 1 and gs.pet_inst.exp == 73, "无槽号的旧档不复制出战精灵")
+	gs._restore({"caught": [], "pet_inst": active})
+	_check(gs.pet_index == 0 and gs.caught.size() == 1, "旧档独立的初始精灵占一格")
+	gs._restore({"caught": [first], "pet_index": 0, "pet_inst": PetData.make_instance("treant", 0, 24, "wanpi")})
+	_check(gs.caught.size() == 2 and gs.pet_inst.form_id == "treant_3", "旧档错位保留两只并补全进化")
+	for family in PetData.families():
+		var pet := PetData.make_instance(family.id, 0, 24, "renzhen")
+		PetData.refresh_growth(pet)
+		_check(pet.form_id == family.forms[2].id, "三阶 " + family.id)
+	for element in PetData.GOOD_AGAINST:
+		var other: String = PetData.GOOD_AGAINST[element]
+		_check(PetData.multiplier(element, other) == 1.5 and PetData.multiplier(other, element) == 0.67,
+			"元素关系 " + element)
+	_check(PetData.multiplier("grass", "grass") == 1.0 and PetData.multiplier("", "fire") == 1.0, "同元素与无元素")
+
+
+func _economy() -> void:
+	gs.gold = 0
+	gs.balls = 0
+	_check(not gs.buy_balls(2) and not gs.buy_armor() and gs.gold == 0, "余额不足拒绝购买")
+	gs.restock()
+	gs.restock()
+	_check(gs.balls == gs.FREE_SUPPLY, "补给只补到保底数量")
+	gs.gold = gs.ARMOR_PRICE + 2 * gs.BALL_PRICE
+	_check(not gs.buy_balls(-1) and not gs.buy_balls(100), "非法数量拒绝购买")
+	_check(gs.buy_balls(2) and gs.gold == gs.ARMOR_PRICE and gs.balls == gs.FREE_SUPPLY + 2, "批量购买准确扣款")
+	_check(gs.buy_armor() and gs.gold == 0 and gs.armor_owned, "防具首次购买")
+	_check(gs.player_damage(10.0) == 10.0, "未穿戴时不减伤")
+	gs.equipped_armor = "wood_armor"
+	_check(is_equal_approx(gs.player_damage(7.0), 5.6) and is_equal_approx(gs.player_damage(11.0), 8.8), "护甲统一减伤两成")
+	_check(gs.player_damage(0.5) == 1.0, "最小伤害为 1")
+	gs.equipped_armor = ""
+	gs.gold = 100
+	_check(not gs.buy_armor() and gs.gold == 100, "已拥有防具不会二次扣款")
+	gs.balls = 1
+	_check(gs.reserve_ball() and not gs.reserve_ball(), "在途球不能重复投出")
+	_check(gs._snapshot().balls == 1 and gs.available_balls() == 0, "在途存档不会提前扣球")
+	gs.finish_throw(false)
+	_check(gs.available_balls() == 1, "空投返还")
+
+
+func _city() -> void:
+	var scene := await _open_scene("city")
+	var hero := scene.get_node("Player")
+	var bag := scene.get_node("Bag")
+	var pet := scene.get_node("Pet")
+	_press(KEY_TAB)
+	await process_frame
+	_check(paused and gs.active_panel == bag and bag._panel.visible, "Tab 暂停并打开行囊")
+	_press(KEY_1)
+	_check(gs.pet_index == 0 and is_same(gs.pet_inst, gs.caught[0]), "数字切换使用同一记录")
+	bag._on_tab(1)
+	bag._pick_equip("chest")
+	bag._do_equip()
+	_check(gs.equipped_armor == "wood_armor", "已购防具可穿戴")
+	bag._do_equip()
+	_check(gs.equipped_armor == "" and gs.armor_owned, "拥有与装备分离")
+	_press(KEY_ESCAPE)
+	await physics_frame
+	await physics_frame
+	_check(not paused and not gs.bag_open, "Esc 优先关闭行囊")
+	_check(pet.style == "tank", "行囊换宠同步到场景")
+	_press(KEY_Q)
+	_check(gs.available_balls() == 1, "主城不会误投球")
+	for spot in scene._spots:
+		if spot.action not in ["pc", "shop"]:
+			continue
+		hero.position = spot.pos
+		_press(KEY_F)
+		_check(paused and gs.bag_open, "交互打开 " + spot.action)
+		_press(KEY_TAB)
+		_check(gs.active_panel != bag, "面板互斥 " + spot.action)
+		_press(KEY_F)
+		_check(not paused and not gs.bag_open, "交互关闭 " + spot.action)
+	scene.queue_free()
+	await process_frame
+
+
+func _field() -> void:
+	var all_families := {}
+	for area in ["plain", "forest"]:
+		var level := await _open_scene(area)
+		var actor := level.get_node("Player")
+		var pet := level.get_node("Pet")
+		var enemies := get_nodes_in_group("monsters")
+		_check(enemies.size() == 6 and level.monsters_left == 6, "每次六只 " + area)
+		var valid := true
+		for m in enemies:
+			all_families[m.family_id] = true
+			var cell := Vector2i(m.position / 16.0)
+			m._repath_to(cell, Vector2i(actor.position / 16.0))
+			valid = valid and not m.path.is_empty() and not level.astar.is_point_solid(cell)
+			m.set_physics_process(false)
+		_check(valid, "刷新点可达且走过不封路 " + area)
+		_check(level.astar.is_point_solid(Vector2i.ZERO), "边界墙保持阻挡 " + area)
+		var enemy: Node = enemies[0]
+		_check(is_equal_approx(enemy.capture_chance(), 0.05), "满血捕捉率")
+		enemy.position = actor.position + Vector2(260, 0)
+		enemy.take_hit(1.0, actor.position)
+		enemy._spot_check()
+		_check(enemy._spotted, "远距离受击也会警戒")
+		enemy.hp = enemy.max_hp * 0.5
+		enemy.apply_status("wet", 2)
+		enemy.apply_status("burn", 4)
+		enemy.apply_status("root", 1)
+		_check(is_equal_approx(enemy.capture_chance(), 0.70), "异常加成不重复累积")
+		gs.marked_monster = enemy
+		pet._pet_hit(enemy, 999.0, "", 0, 0)
+		enemy._tick_statuses(4.0)
+		_check(enemy.hp == 1 and enemy.capture_chance() == 1.0, "宠物与持续伤害给标记目标留血")
+		actor._skill_cd = 5.0
+		actor.add_tide(100.0)
+		_check(actor.flood_t == 8.0 and actor._skill_cd == 1.0, "涨潮压缩当前战技冷却")
+		gs.balls = 2
+		while gs.caught.size() < gs.BAG_LIMIT:
+			gs.catch_pet("rock", PetData.make_instance("rock", 0, 5, "danxiao"))
+		var old_count: int = gs.storage.size()
+		actor._throw_ball(Vector2.RIGHT)
+		var ball := level.get_child(-1)
+		ball._hit_monster(enemy)
+		ball._hit_monster(enemy)
+		_check(gs.storage.size() == old_count + 1 and gs.caught.size() == 6, "满包捕捉只入仓一次")
+		_check(gs.balls == 1 and level.monsters_left == 5 and gs.marked_monster == null, "成功捕捉一次扣球并清标记")
+		actor._throw_ball(Vector2.LEFT)
+		_check(gs.available_balls() == 0, "离场前有在途球")
+		gs.select_pet(-1)
+		await physics_frame
+		await physics_frame
+		_check(not pet.visible and enemies[1]._get_target() == actor, "卸下的精灵不吸引攻击")
+		gs.select_pet(0)
+		level.queue_free()
+		await process_frame
+		_check(gs.available_balls() == 1, "切图返还未命中的球")
+	_check(all_families.size() == 5, "两张图合计可收集全部五族")
+
+
+func _warnings() -> void:
+	var scene := await _open_scene("forest")
+	var player := scene.get_node("Player")
+	for monster in get_nodes_in_group("monsters"):
+		monster.set_physics_process(false)
+	var center: Vector2 = player.position + Vector2(50, 0)
+	for kind in [0, 1, 3, 4]:
+		var mob: Node = scene._make_monster(center, kind)
+		scene.add_child(mob)
+		mob.set_physics_process(false)
+		mob._begin_attack(player)
+		var tele: Node = mob._tele
+		_check(tele.covers(center + Vector2(-30, 0)), "预警内命中 %s" % kind)
+		_check(not tele.covers(center + Vector2(0, 90)), "预警外安全 %s" % kind)
+		if kind == 0:
+			_check(not tele.covers(center + Vector2(-30, 14)), "离开冲锋边线不会被圆形余波击中")
+		if kind == 4:
+			mob._anim2.frame = 22
+			mob._tick_treant_attack()
+			_check(not mob._attack_hit_done, "地刺第 23 张未出伤")
+			mob._anim2.frame = 23
+			mob._tick_treant_attack()
+			_check(mob._attack_hit_done and mob._tele == null, "第 24 张出伤并结束预警")
+		mob.apply_status("root", 1.0)
+		_check(mob._tele == null and mob._attack_t == 0.0 and not mob._attack_playing, "束缚取消预警和伤害 %s" % kind)
+		mob.queue_free()
+	scene.queue_free()
+	await process_frame
+
+
+func _companions() -> void:
+	var rabbit := PetData.make_instance("grass", 0, 5, "guzhi")
+	var other := PetData.make_instance("grass", 0, 5, "dadan")
+	gs._restore({"caught": [rabbit, other], "pet_index": 0, "version": 2})
+	var scene := await _open_scene("plain")
+	var pet := scene.get_node("Pet")
+	var monster := get_nodes_in_group("monsters")[0]
+	for enemy in get_nodes_in_group("monsters"):
+		enemy.set_physics_process(false)
+	pet.set_physics_process(false)
+	pet._cmd = 1
+	monster.position = pet.position + Vector2(50, 0)
+	pet._plant_spore(monster)
+	var trap := get_nodes_in_group("spore_traps")[0]
+	trap.set_physics_process(false)
+	var before: float = monster.hp
+	trap._physics_process(1.9)
+	_check(monster.hp == before, "孢子菇未成熟时不触发")
+	trap._physics_process(0.2)
+	_check(monster.hp < before and monster.has_status("root") and trap.is_queued_for_deletion(), "成熟后引爆并束缚")
+	pet.hp = 21.0
+	pet._skill_cd = 3.0
+	pet._deploy(other)
+	_check(is_same(pet.instance, other) and pet.hp == pet.max_hp, "同族同形态分别出战")
+	pet._deploy(rabbit)
+	_check(pet.hp == 21.0 and is_equal_approx(pet._skill_cd, 3.0), "切换不刷新生命和冷却")
+	pet.take_damage(9999)
+	pet._deploy(other)
+	pet._deploy(rabbit)
+	_check(pet._downed and not pet.visible, "切换不能立即解除力竭")
+	pet._deploy(other)
+	pet._field_time += 8.1
+	pet._deploy(rabbit)
+	_check(not pet._downed and pet.hp == pet.max_hp / 2.0, "替补期间也能按时恢复")
+	scene.queue_free()
+	await process_frame
+
+
+func _home() -> void:
+	var scene := await _open_scene("home")
+	var ground := scene.get_node("Ground")
+	var wall: TileData = ground.get_cell_tile_data(Vector2i(0, 0))
+	_check(wall.get_collision_polygons_count(0) == 1, "家园边界有碰撞")
+	_press(KEY_B)
+	_check(scene._build_mode and scene._ghost.visible, "开启建造预览")
+	_press(KEY_B)
+	_check(not scene._build_mode and not scene._ghost.visible, "关闭后清除预览")
+	_check(not scene._can_build(Vector2i(0, 1)), "禁止在围墙上建造")
+	_press(KEY_B)
+	_press(KEY_3)
+	var click := InputEventMouseButton.new()
+	click.position = Vector2(248, 180)
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	root.push_input(click, true)
+	root.push_input(click, true)
+	_check(gs.home_buildings.size() == 1 and gs.home_buildings.front().id == "flower", "按点击位置放置且不重复")
+	click.button_index = MOUSE_BUTTON_RIGHT
+	root.push_input(click, true)
+	_check(gs.home_buildings.is_empty(), "按点击位置删除")
+	scene.queue_free()
+	await process_frame

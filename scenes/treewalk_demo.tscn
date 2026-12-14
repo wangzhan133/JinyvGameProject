@@ -1,0 +1,151 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_01.png" id="1_7wtiv"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_02.png" id="2_j2rby"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_03.png" id="3_4ebc8"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_04.png" id="4_tvod4"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_05.png" id="5_upyjr"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_06.png" id="6_7ssju"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_07.png" id="7_l4yrg"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_08.png" id="8_5au4k"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_09.png" id="9_5upu6"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_10.png" id="10_wbb1u"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_11.png" id="11_sggvv"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_12.png" id="12_36p63"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_13.png" id="13_l5d3t"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_14.png" id="14_xe5ii"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_15.png" id="15_sfiyh"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_16.png" id="16_ebt3j"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_17.png" id="17_65tj0"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_18.png" id="18_tgwkd"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_19.png" id="19_d7hqd"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_20.png" id="20_iv74b"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_21.png" id="21_86bwo"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_22.png" id="22_da5ns"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_23.png" id="23_sr3ed"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_24.png" id="24_8lavw"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_25.png" id="25_isikf"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_26.png" id="26_kxjko"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_27.png" id="27_l2by3"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_28.png" id="28_ecylx"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_29.png" id="29_hw4g1"]
+[ext_resource type="Texture2D" path="res://assets/pixels/treewalk/walk_30.png" id="30_mmv7n"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_ukh3i"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_7wtiv")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_j2rby")
+}, {
+"duration": 1.0,
+"texture": ExtResource("3_4ebc8")
+}, {
+"duration": 1.0,
+"texture": ExtResource("4_tvod4")
+}, {
+"duration": 1.0,
+"texture": ExtResource("5_upyjr")
+}, {
+"duration": 1.0,
+"texture": ExtResource("6_7ssju")
+}, {
+"duration": 1.0,
+"texture": ExtResource("7_l4yrg")
+}, {
+"duration": 1.0,
+"texture": ExtResource("8_5au4k")
+}, {
+"duration": 1.0,
+"texture": ExtResource("9_5upu6")
+}, {
+"duration": 1.0,
+"texture": ExtResource("10_wbb1u")
+}, {
+"duration": 1.0,
+"texture": ExtResource("11_sggvv")
+}, {
+"duration": 1.0,
+"texture": ExtResource("12_36p63")
+}, {
+"duration": 1.0,
+"texture": ExtResource("13_l5d3t")
+}, {
+"duration": 1.0,
+"texture": ExtResource("14_xe5ii")
+}, {
+"duration": 1.0,
+"texture": ExtResource("15_sfiyh")
+}, {
+"duration": 1.0,
+"texture": ExtResource("16_ebt3j")
+}, {
+"duration": 1.0,
+"texture": ExtResource("17_65tj0")
+}, {
+"duration": 1.0,
+"texture": ExtResource("18_tgwkd")
+}, {
+"duration": 1.0,
+"texture": ExtResource("19_d7hqd")
+}, {
+"duration": 1.0,
+"texture": ExtResource("20_iv74b")
+}, {
+"duration": 1.0,
+"texture": ExtResource("21_86bwo")
+}, {
+"duration": 1.0,
+"texture": ExtResource("22_da5ns")
+}, {
+"duration": 1.0,
+"texture": ExtResource("23_sr3ed")
+}, {
+"duration": 1.0,
+"texture": ExtResource("24_8lavw")
+}, {
+"duration": 1.0,
+"texture": ExtResource("25_isikf")
+}, {
+"duration": 1.0,
+"texture": ExtResource("26_kxjko")
+}, {
+"duration": 1.0,
+"texture": ExtResource("27_l2by3")
+}, {
+"duration": 1.0,
+"texture": ExtResource("28_ecylx")
+}, {
+"duration": 1.0,
+"texture": ExtResource("29_hw4g1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("30_mmv7n")
+}],
+"loop": 1,
+"name": &"walk",
+"speed": 24.0
+}]
+
+[node name="Demo" type="Node2D" unique_id=124535148]
+
+[node name="@ColorRect@2" type="ColorRect" parent="." unique_id=219795190]
+offset_right = 640.0
+offset_bottom = 360.0
+color = Color(0.15, 0.17, 0.21, 1)
+
+[node name="Sprite" type="AnimatedSprite2D" parent="." unique_id=992599004]
+position = Vector2(320, 190)
+scale = Vector2(4, 4)
+sprite_frames = SubResource("SpriteFrames_ukh3i")
+animation = &"walk"
+autoplay = "walk"
+
+[node name="@Label@3" type="Label" parent="." unique_id=1105010201]
+offset_left = 12.0
+offset_top = 8.0
+offset_right = 12.0
+offset_bottom = 8.0
+text = "Tree spirit: walk loop (30 frames @ 24fps)"
