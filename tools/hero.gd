@@ -3,6 +3,18 @@ extends CharacterBody2D
 
 signal defeated
 
+const ATTACK := 1
+const DASH := 2
+const SKILL := 4
+
+var inventory: Node
+var peer_id := 1
+var net_move := Vector2.ZERO
+var net_buttons := 0
+var net_input_time := 0
+var revive_time := 0.0
+var display_balls := 0
+
 @export var peaceful := false
 @export var speed: float = 80.0
 @export var max_hp: float = 100.0
@@ -49,6 +61,8 @@ const PET_CMDS := ["跟随", "进攻", "驻守"]
 
 
 func _ready() -> void:
+	if inventory == null:
+		inventory = GameState
 	hp = max_hp
 	add_to_group("player")
 	_set_player_sprite()
@@ -76,11 +90,11 @@ func _face_direction() -> void:
 # ---------------------------------------------------------------- 受击 / 潮汐
 
 func take_damage(dmg: float) -> void:
-	if _returning or _invuln > 0.0:
+	if _returning or _invuln > 0.0 or hp <= 0.0:
 		return
 	_invuln = 0.6
-	var gs := GameState
-	var real := gs.player_damage(dmg)
+	var gs := inventory
+	var real: float = gs.player_damage(dmg)
 	if shield > 0.0:
 		var absorbed := minf(shield, real)
 		shield -= absorbed
@@ -98,7 +112,11 @@ func take_damage(dmg: float) -> void:
 	if hp > 0.0:
 		add_tide(5.0)
 	else:
-		if in_trial:
+		if Lan.in_field():
+			revive_time = 8.0
+			_dash_t = 0.0
+			Lan.check_party()
+		elif in_trial:
 			_returning = true
 			defeated.emit()
 		elif not gs.sandbox and get_tree().current_scene == get_parent():
@@ -128,9 +146,11 @@ func _use_fruit() -> void:
 		notice = "本次已用过潮露果"
 	elif hp >= max_hp:
 		notice = "生命已满"
-	elif GameState.use_fruit():
+	elif inventory.use_fruit():
 		used_fruit = true
 		heal(GameState.FRUIT_HEAL)
+		if peer_id != 1:
+			Lan.fruit_used(peer_id)
 		return
 	else:
 		notice = "暂无潮露果 · 药草堂可购买"
@@ -164,7 +184,7 @@ func add_tide(n: float) -> void:
 	_combat_t = 6.0
 	if flood_t > 0.0:
 		return
-	var bonus := 1.2 if GameState.equipped_charm == "calm" else 1.0
+	var bonus := 1.2 if inventory.equipped_charm == "calm" else 1.0
 	tide = clampf(tide + n * tide_scale * bonus, 0.0, 100.0)
 	if tide >= 100.0:
 		_start_flood()
@@ -194,7 +214,39 @@ func in_combat() -> bool:
 
 # ---------------------------------------------------------------- 主循环
 
+func read_move() -> Vector2:
+	if external_move != Vector2.ZERO:
+		return external_move.normalized()
+	var movement := Vector2.ZERO
+	if InputConfig.is_pressed("move_left"):
+		movement.x -= 1
+	if InputConfig.is_pressed("move_right"):
+		movement.x += 1
+	if InputConfig.is_pressed("move_up"):
+		movement.y -= 1
+	if InputConfig.is_pressed("move_down"):
+		movement.y += 1
+	return movement.normalized()
+
+
+func read_buttons() -> int:
+	var buttons := 0
+	if InputConfig.is_pressed("attack"):
+		buttons |= ATTACK
+	if InputConfig.is_pressed("dash"):
+		buttons |= DASH
+	if InputConfig.is_pressed("skill"):
+		buttons |= SKILL
+	return buttons
+
+
 func _physics_process(delta: float) -> void:
+	if revive_time > 0.0:
+		revive_time = maxf(0.0, revive_time - delta)
+		if revive_time == 0.0:
+			hp = max_hp * 0.5
+			_invuln = 1.5
+		return
 	_invuln = maxf(_invuln - delta, 0.0)
 	_attack_cd = maxf(_attack_cd - delta, 0.0)
 	_catch_cd = maxf(_catch_cd - delta, 0.0)
@@ -220,17 +272,14 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var input := Vector2.ZERO
-	if external_move != Vector2.ZERO:
-		input = external_move.normalized()
-	else:
-		if InputConfig.is_pressed("move_left"):
-			input.x -= 1
-		if InputConfig.is_pressed("move_right"):
-			input.x += 1
-		if InputConfig.is_pressed("move_up"):
-			input.y -= 1
-		if InputConfig.is_pressed("move_down"):
-			input.y += 1
+	var buttons := 0
+	if peer_id != 1:
+		if Time.get_ticks_msec() - net_input_time < 300:
+			input = net_move
+			buttons = net_buttons
+	elif not GameState.bag_open and not PauseMenu.is_open() and not Lan.typing():
+		input = read_move()
+		buttons = read_buttons()
 
 	var spd := speed * (1.2 if flood_t > 0.0 else 1.0)
 	if input != Vector2.ZERO:
@@ -245,33 +294,48 @@ func _physics_process(delta: float) -> void:
 	velocity = input * spd
 	move_and_slide()
 
-	if InputConfig.is_pressed("dash") and _dash_cd <= 0.0:
+	if buttons & DASH and _dash_cd <= 0.0:
 		try_dash(input)
 
 	if peaceful or _dash_t > 0.0 or _returning:
 		return
-	if InputConfig.is_pressed("attack") and _attack_cd <= 0.0:
-		var bow: bool = GameState.equipped_weapon == "wood_bow"
+	if buttons & ATTACK and _attack_cd <= 0.0:
+		var bow: bool = inventory.equipped_weapon == "wood_bow"
 		_attack_cd = 0.5 if bow else 0.4
 		_attack()
 
-	if InputConfig.is_pressed("skill") and _skill_cd <= 0.0:
+	if buttons & SKILL and _skill_cd <= 0.0:
 		_use_skill()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if peaceful or _dash_t > 0.0 or _returning or GameState.bag_open:
+	if peaceful or GameState.bag_open or PauseMenu.is_open() or Lan.typing():
 		return
-	if InputConfig.pressed_event(event, "pet_cmd") and not GameState.pet_inst.is_empty():
-		_cycle_pet_cmd()
-	elif InputConfig.pressed_event(event, "mark"):
+	for action in ["pet_cmd", "mark", "catch", "heal"]:
+		if not InputConfig.pressed_event(event, action):
+			continue
 		var point := get_global_mouse_position()
 		if event is InputEventMouseButton:
 			point = get_canvas_transform().affine_inverse() * event.position
+		if Lan.is_guest():
+			Lan.send_action(action, point)
+		else:
+			perform_action(action, point)
+		return
+
+
+func perform_action(action: String, point: Vector2) -> void:
+	if peaceful or _dash_t > 0.0 or _returning or hp <= 0.0:
+		return
+	if action == "pet_cmd" and not inventory.pet_inst.is_empty():
+		_cycle_pet_cmd()
+	elif action == "mark":
 		_toggle_mark(point)
-	elif InputConfig.pressed_event(event, "catch") and _catch_cd <= 0.0:
+	elif action == "catch" and _catch_cd <= 0.0:
+		if peer_id != 1:
+			external_aim = global_position.direction_to(point)
 		_catch()
-	elif InputConfig.pressed_event(event, "heal"):
+	elif action == "heal":
 		_use_fruit()
 
 
@@ -335,7 +399,7 @@ func _aim_dir() -> Vector2:
 func _attack_at(dir: Vector2) -> void:
 	if dir == Vector2.ZERO:
 		dir = facing_vec
-	var gs := get_node_or_null("/root/GameState")
+	var gs := inventory
 	var mult := attack_scale * (1.25 if flood_t > 0.0 else 1.0)
 	_combat_t = 6.0
 	if gs and gs.equipped_weapon == "wood_bow":
@@ -356,21 +420,15 @@ func _spawn_arrow(dir: Vector2, dmg: float) -> void:
 	arrow.add_to_group("wave_effects")
 	arrow.set("dir", dir)
 	arrow.set("damage", dmg)
+	arrow.set("archer", self)
 	arrow.position = global_position + dir * 12.0
 	arrow.rotation = dir.angle()
-	var poly := Polygon2D.new()
-	poly.polygon = PackedVector2Array([Vector2(-5, -1), Vector2(5, -1), Vector2(5, 1), Vector2(-5, 1)])
-	poly.color = Color(0.68, 0.48, 0.28)
-	arrow.add_child(poly)
-	var tip := Polygon2D.new()
-	tip.polygon = PackedVector2Array([Vector2(5, -2), Vector2(8, 0), Vector2(5, 2)])
-	tip.color = Color(0.92, 0.92, 0.86)
-	arrow.add_child(tip)
+	preload("res://tools/arrow.gd").draw_arrow(arrow)
 	get_parent().add_child(arrow)
 
 
 func _use_skill() -> void:
-	var gs := get_node_or_null("/root/GameState")
+	var gs := inventory
 	var mult := attack_scale * (1.25 if flood_t > 0.0 else 1.0)
 	_skill_cd = 1.0 if flood_t > 0.0 else skill_interval
 	_combat_t = 6.0
@@ -452,7 +510,7 @@ func _catch() -> void:
 	if in_trial:
 		Combat.popup_text(get_parent(), position + Vector2(-24, -36), "竞技场仅可集火", Color("ffda98"), 11)
 		return
-	if GameState.available_balls() <= 0:
+	if inventory.available_balls() <= 0:
 		Combat.popup_text(get_parent(), global_position + Vector2(-20, -28),
 			"球用完了 · 回港补给", Color(1.0, 0.84, 0.5), 11)
 		return
@@ -464,6 +522,7 @@ func _throw_ball(dir: Vector2) -> void:
 	var ball := Node2D.new()
 	ball.set_script(load("res://tools/ball.gd"))
 	ball.set("dir", dir)
+	ball.set("thrower", self)
 	ball.position = global_position + dir * 10.0
 	get_parent().add_child(ball)
 

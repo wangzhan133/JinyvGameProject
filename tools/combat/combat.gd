@@ -65,7 +65,7 @@ func set_volume(level: int) -> void:
 ## 命中停顿：把整个游戏时间压到 5%，持续 seconds 秒。
 ## 用真实时间计时，避免被 time_scale 自己拖长。
 func hitstop(seconds: float = 0.06) -> void:
-	if seconds <= 0.0:
+	if seconds <= 0.0 or Lan.active:
 		return
 	_hitstop_token += 1
 	var token := _hitstop_token

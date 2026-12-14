@@ -246,13 +246,16 @@ func _apply_damage(amount: float, assist: bool) -> bool:
 func _die() -> void:
 	if is_queued_for_deletion():
 		return
-	if is_hunt:
-		GameState.reward(120, 10, "追猎完成")
+	if Lan.in_field():
+		Lan.team_reward(is_hunt)
+		for ally in get_tree().get_nodes_in_group("lan_allies"):
+			if ally.has_method("on_monster_killed") and ally.hp > 0.0:
+				ally.on_monster_killed()
 	elif not in_trial:
-		GameState.reward(36, 2)
+		GameState.reward_defeat(is_hunt)
 	retire()
 	var player := get_parent().get_node_or_null("Player")
-	if player and player.has_method("on_monster_killed"):
+	if player and player.has_method("on_monster_killed") and (not Lan.active or player.hp > 0.0):
 		player.on_monster_killed()
 
 
@@ -420,11 +423,20 @@ func _follow_path(delta: float) -> void:
 func _get_target() -> Node2D:
 	if taunt_t > 0.0 and is_instance_valid(taunt_target) and taunt_target.visible:
 		return taunt_target
-	var pl := get_parent().get_node_or_null("Player") as Node2D
-	var pet := get_parent().get_node_or_null("Pet") as Node2D
-	if pet and pet.visible and (not pl or position.distance_to(pet.position) < position.distance_to(pl.position)):
-		return pet
-	return pl
+	var nearest: Node2D
+	for actor in _targets():
+		if not actor or not actor.visible or (Lan.active and actor.hp <= 0.0):
+			continue
+		if not nearest or position.distance_squared_to(actor.position) < position.distance_squared_to(nearest.position):
+			nearest = actor
+	return nearest
+
+
+func _targets() -> Array:
+	var actors := [get_parent().get_node_or_null("Player"), get_parent().get_node_or_null("Pet")]
+	if Lan.in_field():
+		actors.append_array(get_tree().get_nodes_in_group("lan_allies"))
+	return actors
 
 
 func _begin_attack(target: Node2D) -> void:
@@ -486,8 +498,7 @@ func _cancel_attack() -> void:
 func _resolve_attack() -> void:
 	if not is_instance_valid(_tele) or is_queued_for_deletion():
 		return
-	for actor in ["Player", "Pet"]:
-		var target := get_parent().get_node_or_null(actor) as Node2D
+	for target in _targets():
 		if target and target.visible and _tele.covers(target.global_position):
 			_hit_target(target)
 			# 受击或完美闪避可能触发涨潮，反过来击败当前攻击者。
@@ -559,6 +570,12 @@ func _spot_check() -> void:
 	var pl := par.get_node_or_null("Player") as Node2D if par else null
 	if pl:
 		var dist := position.distance_to(pl.position)
+		if Lan.in_field():
+			if pl.hp <= 0.0:
+				dist = INF
+			for ally in get_tree().get_nodes_in_group("lan_allies"):
+				if ally.is_in_group("player") and ally.hp > 0.0:
+					dist = minf(dist, position.distance_to(ally.position))
 		if not _spotted and dist < 140.0:
 			_spotted = true
 		elif _spotted and dist > 220.0 and taunt_t <= 0.0 and _alert_time <= 0.0:

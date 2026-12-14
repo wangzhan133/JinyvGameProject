@@ -8,18 +8,24 @@ var life := 0.0
 var max_life := 1.6
 var _reserved := false
 var _returning := false
+var thrower: Node2D
+var _inventory: Node
 
 
 func _ready() -> void:
-	_reserved = GameState.reserve_ball()
+	if not thrower:
+		thrower = get_parent().get_node_or_null("Player")
+	_inventory = thrower.inventory if thrower and thrower.get("inventory") else GameState
+	_reserved = _inventory.reserve_ball()
 	if not _reserved:
 		queue_free()
 		return
 	z_index = 10
-	_draw_ball()
+	add_to_group("capture_balls")
+	draw_ball(self)
 
 
-func _draw_ball() -> void:
+static func draw_ball(parent: Node2D) -> void:
 	var top := Polygon2D.new()
 	var pts := PackedVector2Array()
 	for i in 12:
@@ -27,7 +33,7 @@ func _draw_ball() -> void:
 		pts.append(Vector2(cos(a), sin(a)) * 5.0)
 	top.polygon = pts
 	top.color = Color(0.9, 0.25, 0.25)
-	add_child(top)
+	parent.add_child(top)
 	var bot := Polygon2D.new()
 	var pts2 := PackedVector2Array()
 	for i in 12:
@@ -35,11 +41,11 @@ func _draw_ball() -> void:
 		pts2.append(Vector2(cos(a), sin(a)) * 5.0)
 	bot.polygon = pts2
 	bot.color = Color(0.92, 0.92, 0.95)
-	add_child(bot)
+	parent.add_child(bot)
 	var band := Polygon2D.new()
 	band.polygon = PackedVector2Array([Vector2(-5, -0.8), Vector2(5, -0.8), Vector2(5, 0.8), Vector2(-5, 0.8)])
 	band.color = Color(0.15, 0.15, 0.2)
-	add_child(band)
+	parent.add_child(band)
 	var dot := Polygon2D.new()
 	var pts3 := PackedVector2Array()
 	for i in 8:
@@ -47,21 +53,24 @@ func _draw_ball() -> void:
 		pts3.append(Vector2(cos(a), sin(a)) * 1.8)
 	dot.polygon = pts3
 	dot.color = Color(0.92, 0.92, 0.95)
-	add_child(dot)
+	parent.add_child(dot)
 
 
 func _exit_tree() -> void:
-	if _reserved:
-		GameState.finish_throw(false)
+	if _reserved and is_instance_valid(_inventory):
+		_inventory.finish_throw(false)
 		_reserved = false
 
 
 func _physics_process(delta: float) -> void:
 	if not _reserved:
 		return
+	if not is_instance_valid(_inventory) or (Lan.active and not is_instance_valid(thrower)):
+		queue_free()
+		return
 	life += delta
 	if _returning:
-		var player := get_parent().get_node_or_null("Player") as Node2D
+		var player := thrower
 		if player == null or position.distance_to(player.position) < 14.0:
 			queue_free()
 			return
@@ -91,20 +100,26 @@ func _hit_monster(m: Node2D) -> void:
 		return
 	var rate: float = m.capture_chance()
 	var success := rate >= 1.0 or randf() < rate
-	GameState.finish_throw(true)
+	_inventory.finish_throw(true)
 	_reserved = false
 	var result := "捕捉失败"
+	var nature_id := ""
 	if success:
 		var nature: Dictionary = PetData.natures().pick_random()
-		var inst := PetData.make_instance(m.family_id, 1 if m.is_hunt else 0, 12 if m.is_hunt else 5, str(nature["id"]))
-		var stored := GameState.catch_pet(m.family_id, inst, m.is_hunt)
+		nature_id = str(nature["id"])
+		var inst := PetData.make_instance(m.family_id, 1 if m.is_hunt else 0, 12 if m.is_hunt else 5, nature_id)
+		var stored: bool = _inventory.catch_pet(m.family_id, inst, m.is_hunt)
 		result = "捕捉成功 · " + ("已送仓库" if stored else "已入背包")
-		m.retire()
-		var player := get_parent().get_node_or_null("Player")
-		if player and player.has_method("add_tide"):
-			player.add_tide(20.0)
 	else:
-		GameState.save()
+		_inventory.save()
+	if Lan.active:
+		Lan.throw_result(thrower.peer_id, m.family_id, m.is_hunt, nature_id, rate)
+		if thrower.peer_id != 1 and success:
+			result = "队友捕捉成功"
+	if success:
+		m.retire()
+		if thrower and thrower.has_method("add_tide"):
+			thrower.add_tide(20.0)
 	Combat.cue("caught" if success else "miss")
 	_spawn_flash(m.position, result, success, rate)
 	queue_free()

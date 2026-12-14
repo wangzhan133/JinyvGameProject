@@ -1,0 +1,271 @@
+extends RefCounted
+## 一张地图内的队员。只有房主的角色参与物理模拟，客机按快照更新原有精灵和 HUD。
+
+const UI := preload("res://tools/harbor_ui.gd")
+const Replicas := preload("res://tools/lan/replicas.gd")
+const CITY_SPAWNS := [Vector2(90, -6), Vector2(-100, -8), Vector2(0, 84)]
+const FIELD_SPAWNS := [Vector2(64, -32), Vector2(-64, -32), Vector2(0, 68)]
+const DIRECTIONS := ["东", "东南", "南", "西南", "西", "西北", "北", "东北"]
+
+var scene: Node2D
+var heroes := {}
+var pets := {}
+var _tags := {}
+var _directions: CanvasLayer
+var _markers := {}
+var _destinations := {}
+var _replicas
+var _local_layer: int
+var _local_mask: int
+
+
+func setup(map: Node2D) -> void:
+	scene = map
+	_directions = CanvasLayer.new()
+	_directions.layer = 2
+	scene.add_child(_directions)
+	var hero := scene.get_node("Player") as CharacterBody2D
+	var pet := scene.get_node("Pet") as CharacterBody2D
+	heroes[Lan.local_id] = hero
+	pets[Lan.local_id] = pet
+	_local_layer = hero.collision_layer
+	_local_mask = hero.collision_mask
+	# 角色之间可穿过，仍受地图静态碰撞约束。
+	hero.collision_layer = 0
+	if Lan.is_guest():
+		hero.collision_mask = 0
+		hero.set_physics_process(false)
+		pet.set_physics_process(false)
+		_replicas = Replicas.new()
+		scene.add_child(_replicas)
+	_add_tag(Lan.local_id)
+
+
+func _add_tag(id: int) -> void:
+	var hero: Node = heroes[id]
+	var color := UI.SEA if id == Lan.local_id else UI.GOLD if id == 1 else Color("b5d9ff")
+	var label := UI.label(hero, Rect2(-72, -61, 144, 17), "", 10, color, HORIZONTAL_ALIGNMENT_CENTER)
+	label.z_index = 15
+	label.add_theme_color_override("font_outline_color", Color("0b1828"))
+	label.add_theme_constant_override("outline_size", 3)
+	_tags[id] = label
+	if id != Lan.local_id:
+		var marker := UI.label(_directions, Rect2(8, 0, 181, 17), "", 10, color)
+		marker.add_theme_stylebox_override("normal", UI.box(Color("0b2132e6"), UI.EDGE, 2))
+		marker.hide()
+		_markers[id] = marker
+	_update_tag(id)
+
+
+func _update_tag(id: int) -> void:
+	var hero: Node = heroes[id]
+	var title: String = ("房主 · " if id == 1 else "") + str(Lan.roster[id])
+	if hero.revive_time > 0.0:
+		title += "  复起 %ds" % ceili(hero.revive_time)
+	elif Lan.in_field() and id != Lan.local_id:
+		title += "  %d HP" % ceili(hero.hp)
+	_tags[id].text = title
+	hero.anim.modulate.a = 0.4 if hero.revive_time > 0.0 else 1.0
+
+
+func update_directions() -> void:
+	var top := 88
+	for id in _markers:
+		var hero: Node2D = heroes[id]
+		var marker: Label = _markers[id]
+		var screen := hero.get_global_transform_with_canvas().origin
+		marker.visible = not Rect2(0, 0, 640, 360).has_point(screen)
+		if not marker.visible:
+			continue
+		var offset: Vector2 = hero.position - heroes[Lan.local_id].position
+		var index := posmod(roundi(offset.angle() * 4.0 / PI), 8)
+		marker.text = "  %s    %s  %d 格" % [Lan.roster[id], DIRECTIONS[index], ceili(offset.length() / 16.0)]
+		marker.position.y = top
+		top += 19
+
+
+func _add_member(id: int) -> void:
+	var hero = load("res://tools/hero.gd").new()
+	hero.name = "Crew%d" % id
+	hero.peer_id = id
+	hero.net_input_time = Time.get_ticks_msec()
+	hero.peaceful = not Lan.in_field()
+	hero.collision_layer = 0
+	hero.collision_mask = 1 if Lan.hosting else 0
+	var anim := AnimatedSprite2D.new()
+	anim.name = "AnimatedSprite2D"
+	hero.add_child(anim)
+	var inventory = GameState.get_script().new()
+	inventory.guest_inventory = true
+	hero.inventory = inventory
+	hero.add_child(inventory)
+	if Lan.hosting:
+		var slot := Lan.roster.keys().find(id) - 1
+		if Lan.in_field():
+			hero.position = scene.get_node("Player").position + FIELD_SPAWNS[slot]
+		else:
+			hero.position = scene._spawn + CITY_SPAWNS[slot]
+		var collider := CollisionShape2D.new()
+		collider.shape = RectangleShape2D.new()
+		collider.shape.size = Vector2(10, 6)
+		collider.position.y = 8
+		hero.add_child(collider)
+		hero.add_to_group("lan_allies")
+	scene.add_child(hero)
+	hero.set_process_unhandled_input(false)
+	hero.set_physics_process(Lan.hosting)
+	var pet = load("res://tools/pet.gd").new()
+	pet.name = "Companion%d" % id
+	pet.collision_layer = 0
+	pet.collision_mask = 0
+	pet.inventory = inventory
+	pet.target = hero
+	if Lan.hosting:
+		pet.add_to_group("lan_allies")
+	scene.add_child(pet)
+	pet.set_physics_process(Lan.hosting)
+	heroes[id] = hero
+	pets[id] = pet
+	_add_tag(id)
+
+
+func equip(id: int, profile: Dictionary) -> void:
+	if not heroes.has(id):
+		_add_member(id)
+	var inventory: Node = heroes[id].inventory
+	inventory.equipped_weapon = "wood_bow" if profile.bow else ""
+	inventory.equipped_armor = "wood_armor" if profile.armor else ""
+	inventory.equipped_charm = profile.charm
+	inventory.balls = profile.balls
+	inventory.dewfruit = profile.fruit
+	inventory.pet_inst = profile.pet
+	pets[id]._deploy(profile.pet)
+
+
+func remove_member(id: int) -> void:
+	if not heroes.has(id):
+		return
+	for effect in scene.get_tree().get_nodes_in_group("wave_effects"):
+		if effect.get("archer") == heroes[id]:
+			effect.set_physics_process(false)
+			effect.queue_free()
+	for ball in scene.get_tree().get_nodes_in_group("capture_balls"):
+		if ball.thrower == heroes[id]:
+			ball.set_physics_process(false)
+			ball.queue_free()
+	for actor in [heroes[id], pets[id]]:
+		_destinations.erase(actor)
+		actor.process_mode = Node.PROCESS_MODE_DISABLED
+		if actor.is_in_group("lan_allies"):
+			actor.remove_from_group("lan_allies")
+		actor.queue_free()
+	heroes.erase(id)
+	pets.erase(id)
+	_tags.erase(id)
+	_markers[id].queue_free()
+	_markers.erase(id)
+
+
+func dispose() -> void:
+	if not is_instance_valid(scene) or not scene.is_inside_tree():
+		return
+	for id in heroes.keys():
+		if id != Lan.local_id:
+			remove_member(id)
+	var hero: Node = heroes[Lan.local_id]
+	hero.collision_layer = _local_layer
+	hero.collision_mask = _local_mask
+	hero.set_physics_process(true)
+	pets[Lan.local_id].set_physics_process(true)
+	_tags[Lan.local_id].queue_free()
+	_directions.queue_free()
+	if _replicas:
+		_replicas.queue_free()
+
+
+func snapshot() -> Array:
+	var crew := {}
+	for id in heroes:
+		_update_tag(id)
+		var h: Node = heroes[id]
+		var p: Node = pets[id]
+		crew[id] = {
+			"pos": h.position, "dir": h._last_dir, "walk": h.velocity != Vector2.ZERO,
+			"hp": h.hp, "revive": h.revive_time, "shield": h.shield, "tide": h.tide,
+			"flood": h.flood_t, "cmd": h.pet_cmd, "fruit": h.used_fruit,
+			"dash": h._dash_cd, "skill": h._skill_cd, "ball": h._catch_cd,
+			"balls": h.inventory.available_balls(), "bow": h.inventory.equipped_weapon == "wood_bow",
+			"attack": h._attack_cd, "aim": h._aim_dir(),
+			"pet": p.position, "moving": p.velocity, "family": p.instance.get("family_id", ""),
+			"stage": p._stage, "level": p._last_level, "health": p.hp, "max": p.max_hp,
+			"down": p._downed_t, "cooldown": p._skill_cd
+		}
+	return [crew, Replicas.capture(scene) if Lan.in_field() else {}]
+
+
+func apply_snapshot(state: Array) -> void:
+	for id in state[0]:
+		if not Lan.roster.has(id):
+			continue
+		var fresh := not heroes.has(id)
+		if fresh:
+			_add_member(id)
+		var data: Dictionary = state[0][id]
+		var h: Node = heroes[id]
+		var p: Node = pets[id]
+		if not fresh and h.hp > data.hp:
+			Combat.damage_number(scene, h.position + Vector2(0, -24), h.hp - data.hp, "player")
+			Combat.flash(h.anim, Color(2.2, 0.8, 0.8))
+		if data.dash > h._dash_cd:
+			h._spawn_afterimage()
+		if not data.bow:
+			if data.attack > h._attack_cd:
+				h._spawn_slash(data.pos + data.aim * 22, data.aim)
+			if data.skill > h._skill_cd:
+				p._spawn_ring_fx(data.pos, 44, UI.GOLD)
+		h._last_dir = data.dir
+		h.anim.play(("walk_" if data.walk else "idle_") + h.DIR_NAMES[data.dir])
+		h._face_direction()
+		h.hp = data.hp
+		h.revive_time = data.revive
+		h.shield = data.shield
+		h.tide = data.tide
+		h.flood_t = data.flood
+		h.pet_cmd = data.cmd
+		h.used_fruit = data.fruit
+		h._attack_cd = data.attack
+		h._dash_cd = data.dash
+		h._skill_cd = data.skill
+		h._catch_cd = data.ball
+		h.display_balls = data.balls
+		_update_tag(id)
+		var changed: bool = not data.family.is_empty() and (p._stage != data.stage or p._last_level != data.level)
+		if p.instance.get("family_id", "") != data.family or changed:
+			var record := PetData.make_instance(data.family, data.stage, data.level, "renzhen")
+			p._deploy(record)
+		p.visible = not data.family.is_empty() and data.down <= 0
+		p.hp = data.health
+		p.max_hp = data.max
+		p._downed_t = data.down
+		p._downed = data.down > 0
+		p._skill_cd = data.cooldown
+		p.velocity = data.moving
+		p._anim_walk(data.moving != Vector2.ZERO)
+		if not _destinations.has(h):
+			h.position = data.pos
+			p.position = data.pet
+		_destinations[h] = data.pos
+		_destinations[p] = data.pet
+	if not state[1].is_empty():
+		_replicas.apply_state(state[1])
+
+
+func interpolate(delta: float) -> void:
+	var blend := minf(1.0, delta * 30.0)
+	for node in _destinations:
+		var goal: Vector2 = _destinations[node]
+		if node.position.distance_squared_to(goal) > 6400.0:
+			node.position = goal
+		else:
+			node.position = node.position.lerp(goal, blend)
+	_replicas.interpolate(blend)
