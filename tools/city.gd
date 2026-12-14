@@ -20,6 +20,7 @@ var _guide: CanvasLayer
 var _font: Font
 var _route: Label
 var _toast_t := 0.0
+var _showing_intro := false
 var _spots: Array = []
 var _spawn := SPAWN
 
@@ -57,8 +58,9 @@ func _ready() -> void:
 	if not GameState.return_message.is_empty():
 		_show_toast(GameState.return_message, 5.5)
 		GameState.return_message = ""
-	else:
-		_show_toast("按 %s 打开港口指南  ·  挑战潮汐鲸影，或回安澜居种植潮露果" % InputConfig.primary_text("map_return"), 4.0)
+	elif not Lan.active:
+		_show_toast("按 %s 打开港口指南  ·  按 Esc 选择局域网联机" % InputConfig.primary_text("map_return"), 4.0)
+		_showing_intro = true
 
 
 # ---------------------------------------------------------------- 地形
@@ -382,7 +384,9 @@ func _build_hud() -> void:
 
 func _physics_process(delta: float) -> void:
 	_toast_t = maxf(0.0, _toast_t - delta)
-	_toast.visible = _toast_t > 0.0
+	_toast.visible = _toast_t > 0.0 and not (_showing_intro and Lan.active)
+	if _toast.visible:
+		_toast.position.y = 35 if Lan.active else 314 - _toast.size.y
 	var near := _nearest($Player.position)
 	_btn.visible = not near.is_empty()
 	var key := InputConfig.primary_text("interact")
@@ -397,6 +401,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameState.bag_open or PauseMenu.is_open() or Lan.typing():
+		return
 	if InputConfig.pressed_event(event, "map_return"):
 		get_viewport().set_input_as_handled()
 		_guide.open("guide")
@@ -417,6 +423,12 @@ func _nearest(pos: Vector2) -> Dictionary:
 
 
 func _do_action(action: String, _spot: Dictionary) -> void:
+	if Lan.active and action in ["plain", "forest"]:
+		Lan.travel(action)
+		return
+	if Lan.active and action in ["home", "arena"]:
+		_show_toast("家园与竞技场为单人区域，请先在 Esc 菜单离开房间。", 3.0)
+		return
 	match action:
 		"shop":
 			if _shop_ui:
@@ -463,6 +475,7 @@ func _on_button() -> void:
 func _show_toast(text: String, dur: float) -> void:
 	if _toast == null:
 		return
+	_showing_intro = false
 	_toast.text = text
 	_toast.size.y = 41 if text.contains("\n") else 27
 	_toast.position.y = 314 - _toast.size.y

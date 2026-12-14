@@ -16,6 +16,7 @@ config/features=PackedStringArray("4.7")
 GameState="*res://tools/game_state.gd"
 Combat="*res://tools/combat/combat.gd"
 InputConfig="*res://tools/input_config.gd"
+Lan="*res://tools/lan/session.gd"
 PauseMenu="*res://tools/pause_menu.gd"
 
 [display]

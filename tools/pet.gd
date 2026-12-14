@@ -9,6 +9,7 @@ const Art := preload("res://tools/tide_art.gd")
 @export var atk: float = 20.0
 
 var target: Node2D
+var inventory: Node
 var instance: Dictionary = {}
 var max_hp: float = 100.0
 var hp: float = 100.0
@@ -54,7 +55,10 @@ func _draw() -> void:
 
 
 func _ready() -> void:
-	target = get_parent().get_node_or_null("Player")
+	if not target:
+		target = get_parent().get_node_or_null("Player")
+	if not inventory:
+		inventory = GameState
 	for child in get_children():
 		if child is Sprite2D:
 			_sprite = child
@@ -66,7 +70,7 @@ func _ready() -> void:
 	_anim.name = "PetAnim"
 	_anim.visible = false
 	add_child(_anim)
-	_deploy(get_meta("demo_instance", GameState.pet_inst))
+	_deploy(get_meta("demo_instance", inventory.pet_inst))
 
 
 func _deploy(record: Dictionary) -> void:
@@ -183,8 +187,8 @@ func _apply_skin() -> void:
 
 func _physics_process(delta: float) -> void:
 	_field_time += delta
-	if not has_meta("demo_instance") and not is_same(instance, GameState.pet_inst):
-		_deploy(GameState.pet_inst)
+	if not has_meta("demo_instance") and not is_same(instance, inventory.pet_inst):
+		_deploy(inventory.pet_inst)
 	if instance.is_empty():
 		return
 	if _last_level != int(instance.get("level", 1)):
@@ -492,7 +496,7 @@ func _pet_hit(t: Node2D, dmg: float, status: String, chance: float, duration: fl
 	if not is_instance_valid(t) or t.is_queued_for_deletion() or not visible:
 		return
 	var real := dmg * power_scale * PetData.multiplier(_element, str(t.get("element")))
-	if GameState.equipped_charm == "spring":
+	if inventory.equipped_charm == "spring":
 		real *= 1.12
 	if passive == "wet_crit" and t.has_method("has_status") and t.has_status("wet") \
 			and randf() < 0.25:
@@ -741,7 +745,7 @@ func take_damage(dmg: float) -> void:
 
 func _down() -> void:
 	_downed = true
-	_downed_t = 5.0 if GameState.equipped_charm == "rising" else 8.0
+	_downed_t = 5.0 if inventory.equipped_charm == "rising" else 8.0
 	_rooted = false
 	visible = false
 	Combat.popup_text(get_parent(), global_position + Vector2(0, -24),

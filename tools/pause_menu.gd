@@ -5,6 +5,12 @@ extends CanvasLayer
 var _dim: ColorRect
 var _main_panel: Panel
 var _settings_panel: Panel
+var _lan_panel: Panel
+var _title: Label
+var _subtitle: Label
+var _network_button: Button
+var _network_notice: Label
+var _network_timer: Timer
 var _rows_box: VBoxContainer
 var _msg: Label
 var _binding_buttons: Dictionary = {}
@@ -33,6 +39,49 @@ func _ready() -> void:
 	_notice_timer.timeout.connect(_save_notice.hide)
 	add_child(_notice_timer)
 	GameState.save_failed.connect(_show_save_error)
+	Lan.changed.connect(_update_network)
+	Lan.message.connect(_network_message)
+	_network_notice = _label("", Vector2(60, 247), Vector2(520, 25), 11, Color("a4f3e0"))
+	_network_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_network_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_network_notice.add_theme_stylebox_override("normal", _btn_style(Color("102335f5"), Color("478e90")))
+	_network_notice.hide()
+	add_child(_network_notice)
+	_network_timer = Timer.new()
+	_network_timer.one_shot = true
+	_network_timer.ignore_time_scale = true
+	_network_timer.timeout.connect(_network_notice.hide)
+	add_child(_network_timer)
+
+
+func is_open() -> bool:
+	return _dim.visible
+
+
+func _update_network() -> void:
+	_title.text = "队伍菜单" if Lan.active else "暂 停"
+	_subtitle.text = "联机中 · 菜单不会暂停游戏" if Lan.active else "游戏已暂停"
+	_network_button.text = "局域网联机  %d / %d" % [Lan.roster.size(), Lan.CAPACITY] if Lan.active else "局域网联机"
+	_network_button.disabled = not Lan.active and not Lan.at_port()
+	if _network_button.disabled:
+		_network_button.text = "局域网联机 · 回港开启"
+
+
+func _network_message(text: String) -> void:
+	if _lan_panel.visible:
+		_lan_panel.show_notice(text)
+	elif not is_open():
+		_network_notice.position.y = 111 if Lan.active else 247
+		_network_notice.position.x = 196 if Lan.active else 60
+		_network_notice.size.x = 436 if Lan.active else 520
+		_network_notice.text = text
+		_network_notice.show()
+		_network_timer.start(3.5)
+
+
+func _on_network() -> void:
+	_main_panel.hide()
+	_lan_panel.open()
 
 
 func _show_save_error(message: String) -> void:
@@ -107,16 +156,25 @@ func _build() -> void:
 	add_child(_dim)
 
 	_main_panel = Panel.new()
-	_main_panel.position = Vector2(200, 92)
-	_main_panel.size = Vector2(240, 176)
+	_main_panel.position = Vector2(200, 70)
+	_main_panel.size = Vector2(240, 220)
 	_panel_style(_main_panel)
 	add_child(_main_panel)
 
-	_main_panel.add_child(_label("暂 停", Vector2(20, 14), Vector2(200, 28), 20, Color(0.85, 0.97, 1.0)))
-	_main_panel.add_child(_label("游戏已暂停", Vector2(20, 42), Vector2(200, 14), 10, Color(0.65, 0.75, 0.85)))
+	_title = _label("暂 停", Vector2(20, 14), Vector2(200, 28), 20, Color(0.85, 0.97, 1.0))
+	_subtitle = _label("游戏已暂停", Vector2(20, 42), Vector2(200, 14), 10, Color(0.65, 0.75, 0.85))
+	_main_panel.add_child(_title)
+	_main_panel.add_child(_subtitle)
 	_main_panel.add_child(_button("继续游戏", Vector2(30, 66), Vector2(180, 28), _on_resume))
-	_main_panel.add_child(_button("设 置", Vector2(30, 102), Vector2(180, 28), _on_settings))
-	_main_panel.add_child(_button("退出游戏", Vector2(30, 138), Vector2(180, 28), _on_quit))
+	_network_button = _button("局域网联机", Vector2(30, 102), Vector2(180, 28), _on_network)
+	_network_button.add_theme_color_override("font_color", Color("77e3cd"))
+	_main_panel.add_child(_network_button)
+	_main_panel.add_child(_button("设 置", Vector2(30, 138), Vector2(180, 28), _on_settings))
+	_main_panel.add_child(_button("退出游戏", Vector2(30, 174), Vector2(180, 28), _on_quit))
+	_lan_panel = preload("res://tools/lan/menu.gd").new()
+	add_child(_lan_panel)
+	_lan_panel.back.connect(_on_back)
+	_lan_panel.resume.connect(close_menu)
 
 	_settings_panel = Panel.new()
 	_settings_panel.position = Vector2(50, 10)
@@ -173,6 +231,7 @@ func _build() -> void:
 
 func _close_ui() -> void:
 	_dim.visible = false
+	_lan_panel.hide()
 	_main_panel.visible = false
 	_settings_panel.visible = false
 	_listening = ""
@@ -182,11 +241,13 @@ func open_menu() -> void:
 	if _dim.visible or GameState.bag_open:
 		return
 	_dim.visible = true
+	_network_notice.hide()
+	_update_network()
 	_main_panel.visible = true
 	_settings_panel.visible = false
 	_msg.text = ""
 	_listening = ""
-	get_tree().paused = true
+	get_tree().paused = not Lan.active
 
 
 func close_menu() -> void:
@@ -199,6 +260,7 @@ func _on_resume() -> void:
 
 
 func _on_quit() -> void:
+	Lan.leave()
 	get_tree().quit()
 
 
@@ -211,6 +273,9 @@ func _on_settings() -> void:
 
 
 func _on_back() -> void:
+	if Lan.connecting:
+		Lan.leave("已取消连接。")
+	_lan_panel.hide()
 	_settings_panel.visible = false
 	_main_panel.visible = true
 	_listening = ""
@@ -264,13 +329,15 @@ func _handle_escape() -> void:
 		_msg.text = "已取消改键"
 		_refresh_bindings()
 		return
-	if _settings_panel.visible:
+	if _settings_panel.visible or _lan_panel.visible:
 		_on_back()
 		return
 	close_menu()
 
 
 func _input(event: InputEvent) -> void:
+	if Lan.typing():
+		return
 	if event is InputEventKey:
 		var ke := event as InputEventKey
 		if not ke.pressed or ke.echo:

@@ -28,6 +28,10 @@ func _ready() -> void:
 
 
 func open(page: String, from_guide := false, notice := "") -> void:
+	if Lan.active and page == "arena":
+		_close()
+		get_parent().call("_do_action", "arena", {})
+		return
 	if not _panel.visible and not GameState.open_panel(self):
 		return
 	_panel.show()

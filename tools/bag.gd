@@ -35,7 +35,13 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if PauseMenu.is_open() or Lan.typing():
+		return
 	if InputConfig.pressed_event(event, "bag"):
+		if Lan.in_field():
+			Lan.notify("组队探索中，请回港后整理行囊。")
+			get_viewport().set_input_as_handled()
+			return
 		if _panel.visible:
 			_escape()
 		elif GameState.open_panel(self):

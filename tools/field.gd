@@ -19,8 +19,13 @@ var _hunt_effect := ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if PauseMenu.is_open() or Lan.typing():
+		return
 	if InputConfig.pressed_event(event, "map_return"):
-		get_tree().change_scene_to_file("res://scenes/city.tscn")
+		if Lan.active:
+			Lan.travel("city")
+		else:
+			get_tree().change_scene_to_file("res://scenes/city.tscn")
 	elif _hunt_type >= 0 and InputConfig.pressed_event(event, "interact"):
 		_start_hunt()
 
@@ -67,6 +72,8 @@ func _populate(grid: PackedByteArray, habitat: Array) -> void:
 			if grid[y * map_w + x] == 0:
 				astar.set_point_solid(Vector2i(x, y), true)
 
+	if Lan.is_guest():
+		return
 	if encounter_seed == 0:
 		_spawn_rng.randomize()
 	else:
@@ -121,7 +128,10 @@ func _on_resolved() -> void:
 		return
 	monsters_left -= 1
 	if monsters_left == 0:
-		GameState.complete_outing(60, 4, "探索完成")
+		if Lan.active:
+			Lan.team_reward(false, true)
+		else:
+			GameState.complete_field()
 		if GameState.hunts_unlocked:
 			_offer_hunt()
 

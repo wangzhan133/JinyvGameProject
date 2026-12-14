@@ -91,6 +91,9 @@ func _build() -> void:
 			_hunt_banner.add_theme_stylebox_override("normal", UI.box(Color("102335f5"), Color("c7a778")))
 			_hunt_banner.hide()
 	_reward = UI.label(self, Rect2(72, 283, 496, 40), "", 11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	if Lan.active:
+		_reward.position = Vector2(196, 53)
+		_reward.size.x = 434
 	_reward.add_theme_color_override("font_outline_color", Color("081724"))
 	_reward.add_theme_constant_override("outline_size", 4)
 	_reward.hide()
@@ -158,7 +161,7 @@ func _update_partner() -> void:
 	if not _pet or _pet.instance.is_empty():
 		_partner.size.x = 0
 		_pet_text.text = "暂无出战伙伴"
-		_cmd.text = "%s 行囊 · 选择精灵出战" % _keys.bag
+		_cmd.text = "回港后可选择伙伴出战" if Lan.active else "%s 行囊 · 选择精灵出战" % _keys.bag
 		return
 	var inst: Dictionary = _pet.instance
 	_partner.size.x = BAR_WIDTH * clampf(_pet.hp / _pet.max_hp, 0.0, 1.0)
@@ -212,6 +215,8 @@ func _update_field(delta: float) -> void:
 		_nav_time = 0.15
 		_remaining.text = "%s  ·  剩余 %d 只" % [_field.field_name, _field.monsters_left]
 		_travel.text = "%s   %s 回港" % [_nearest_direction(), _keys.map_return]
+		if Lan.is_guest():
+			_travel.text = _nearest_direction() + "   房主带队"
 		_hunt_banner.visible = not _field.hunt_name.is_empty()
 		if _field.hunt_started:
 			_remaining.text = "追猎中  ·  Lv.12" if _field.monsters_left else "追猎完成"
@@ -219,6 +224,8 @@ func _update_field(delta: float) -> void:
 		elif _hunt_banner.visible:
 			_hunt_banner.text = "%s   追猎 %s\n可捕捉二阶精灵   ·   %s 回港" % [
 				_keys.interact, _field.hunt_name, _keys.map_return]
+			if Lan.is_guest():
+				_hunt_banner.text = "等待房主开启追猎\n" + _field.hunt_name
 		elif _field.monsters_left == 0:
 			_remaining.text = "伙伴 12 级解锁追猎"
 	var capture := "%s 标记留血" % _keys.mark
@@ -228,12 +235,13 @@ func _update_field(delta: float) -> void:
 		capture = "%s 取消标记" % _keys.mark
 		if multi != 1.0:
 			capture += "  伙伴×%s" % str(multi)
-	var balls := "%s 投球 ×%d" % [_keys.catch, GameState.available_balls()]
+	var balls := "%s 投球 ×%d" % [_keys.catch, _hero.display_balls if Lan.is_guest() else GameState.available_balls()]
 	if _hero._catch_cd > 0:
 		balls += " (%.1fs)" % _hero._catch_cd
-	_controls.text = "%s 普攻    %s 战技 %s    %s 闪避 %s    %s    %s    %s    %s 行囊" % [
+	var last := "Esc 队伍" if Lan.active else "%s 行囊" % _keys.bag
+	_controls.text = "%s 普攻    %s 战技 %s    %s 闪避 %s    %s    %s    %s    %s" % [
 		_keys.attack, _keys.skill, _ready_in(_hero._skill_cd), _keys.dash, _ready_in(_hero._dash_cd),
-		capture, balls, _supply_text(), _keys.bag
+		capture, balls, _supply_text(), last
 	]
 
 

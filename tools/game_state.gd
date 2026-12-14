@@ -40,6 +40,8 @@ var equipped_armor := ""
 var armor_owned := false
 var home_buildings: Array = []
 var sandbox := false
+## 房主为每位队友保留一份仅本局使用的装备和消耗品记录。
+var guest_inventory := false
 var respawn_pos := Vector2(320, 192)  # 演示场景的原地复活点
 var return_message := ""
 var active_panel: Node
@@ -53,6 +55,8 @@ var _extra_fields: Dictionary = {}
 
 
 func _ready() -> void:
+	if guest_inventory:
+		return
 	if not load_save():
 		var starter := PetData.make_instance("watercat", 0, 5, "guzhi")
 		caught.append(starter)
@@ -65,7 +69,7 @@ func open_panel(panel: Node) -> bool:
 		return false
 	active_panel = panel
 	panel.process_mode = Node.PROCESS_MODE_ALWAYS
-	get_tree().paused = true
+	get_tree().paused = not Lan.active
 	return true
 
 
@@ -122,6 +126,17 @@ func add_exp(amount: int) -> void:
 
 func add_gold(amount: int) -> void:
 	reward(0, amount)
+
+
+func reward_defeat(elite: bool) -> void:
+	if elite:
+		reward(120, 10, "追猎完成")
+	else:
+		reward(36, 2)
+
+
+func complete_field() -> void:
+	complete_outing(60, 4, "探索完成")
 
 
 func reward(experience: int, coins: int, title: String = "") -> void:
@@ -404,7 +419,7 @@ func _snapshot() -> Dictionary:
 
 
 func save() -> bool:
-	if sandbox:
+	if sandbox or guest_inventory:
 		return true
 	if _save_blocked:
 		save_failed.emit("存档无法读取，已保护原文件")

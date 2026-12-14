@@ -12,6 +12,21 @@
 
 如果已将 Godot 加入 PATH，也可以在仓库根目录执行 `godot --path .`。
 
+## 局域网联机与聊天
+
+使用同一版本的游戏，最多 **4 人**（含房主）一起探索。每位玩家在自己的电脑上进入鲸落港。
+
+1. **创建房间**　按 **Esc → 局域网联机**，填写昵称，点击「创建房间」。默认游戏端口为 UDP 24870。
+2. **加入房间**　队友打开相同菜单，在「附近的房间」中点击加入。若没有发现房间，输入房主面板上的局域网 IPv4 地址和端口。多网卡电脑可点「切换」选择与队友同网段的地址，点地址即可复制。
+3. **组队出港**　各自在港内选好伙伴和装备。房主从城门或港口指南前往平原、树林，全队随行。房主按 **M** 带队回港，队友可从 Esc 菜单随时离房。新成员在全队回港后加入。
+4. **队伍聊天**　按 **Enter** 或点左下角的聊天按钮，输入后回车发送，按 **Esc** 取消。每条最多 80 字，打开聊天框可翻看最近 60 条消息。切换地图保留消息，离房时清空。
+
+战斗中右键标记全队共享，队友和伙伴可以合力压低目标生命。击败和清图奖励每人各得一份。捕捉成功时，投球者获得精灵和捕捉奖励，其他队员获得对应击败奖励。投球和使用潮露果只消耗本人的物品，进度保存在各自电脑上。
+
+联机时聊天和菜单不会暂停战斗。队友仍在战斗时，倒下的角色会在 8 秒后恢复一半生命。全员倒下或房间解散时回港。行囊在港内整理，家园与竞技场需离房后进入。
+
+若连接超时，确认双方处于同一局域网、路由器允许设备互访，并检查防火墙是否允许游戏使用所选 UDP 端口。自动发现另用 UDP 24871。
+
 ## 第一次出港
 
 1. 从鲸落港向南走，到南门按 **F** 进入平原。北门通往树林。
@@ -41,6 +56,7 @@
 | [tools/game_state.gd](tools/game_state.gd) | 游戏进度、伙伴数据和存档 |
 | [tools/combat/](tools/combat/) · [tools/skills/](tools/skills/) | 战斗逻辑与技能实现 |
 | [tools/input_config.gd](tools/input_config.gd) | 默认键位与自定义按键 |
+| [tools/lan/](tools/lan/) | 房间发现、队伍聊天、场景切换、战斗同步与奖励结算 |
 | [assets/](assets/) · [data/](data/) | 游戏资源与数据 |
 
 项目采用 640 × 360 的内部视口，默认窗口为 1280 × 720，使用整数缩放和 GL Compatibility 渲染器。
@@ -54,6 +70,13 @@ godot --headless --path . --script res://tests/check_adventure.gd
 godot --headless --path . --script res://tests/check_combat.gd
 godot --headless --path . --script res://tests/check_controls.gd
 godot --headless --path . --script res://tests/check_pet_styles.gd
+```
+
+联机回归需在两个终端中依次启动房主与客机，第二条命令在房主启动后 14 秒内执行。测试仅使用内存中的游戏进度，覆盖聊天、移动、捕捉、结算、切图、断线与重新加入。
+
+```sh
+godot --headless --path . --script res://tests/check_lan.gd -- host 24980
+godot --headless --path . --script res://tests/check_lan.gd -- guest 24980
 ```
 
 ## 设计文档
