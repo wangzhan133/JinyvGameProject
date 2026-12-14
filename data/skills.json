@@ -105,6 +105,36 @@
       "status": "root",
       "status_chance": 1.0,
       "status_duration": 1.5
+    },
+    {
+      "id": "tide_heal", "name": "潮愈", "element": "water", "type": "heal",
+      "cd": 12.0, "range": 200, "ratio": 0.15, "guard_radius": 96
+    },
+    {
+      "id": "water_veil", "name": "水幕", "element": "water", "type": "shield",
+      "cd": 8.0, "range": 150, "shield": 20, "duration": 5.0
+    },
+    {
+      "id": "glow_bubble", "name": "微光水泡", "element": "water", "type": "projectile",
+      "cd": 1.4, "range": 140, "power": 0.5,
+      "status": "blind", "status_chance": 1.0, "status_duration": 1.5
+    },
+    {
+      "id": "sand_ambush", "name": "埋沙", "element": "rock", "type": "ambush",
+      "cd": 7.0, "range": 96, "radius": 42, "delay": 0.65, "power": 1.5,
+      "root": 1.5, "armor_break": 8.0
+    },
+    {
+      "id": "pincer", "name": "钳击", "element": "rock", "type": "melee",
+      "cd": 1.0, "power": 0.9, "range": 24
+    },
+    {
+      "id": "whale_light", "name": "鲸灯", "element": "water", "type": "flood",
+      "radius": 200, "ratio": 0.30, "shield": 20, "duration": 5.0
+    },
+    {
+      "id": "sandstorm", "name": "沙暴", "element": "rock", "type": "flood",
+      "radius": 90, "blind": 3.0
     }
   ]
 }

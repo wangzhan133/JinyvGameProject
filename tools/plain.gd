@@ -22,7 +22,7 @@ func generate() -> void:
 				grid[(sy + dy) * map_w + (sx + dx)] = 0
 		add_child(_make_rock(Vector2(sx * 16 + 16, sy * 16 + 16)))
 
-	_populate(grid, [0, 3, 1])
+	_populate(grid, [[0, 0], [3, 3], [1, 6]])
 
 
 func _make_rock(pos: Vector2) -> StaticBody2D:

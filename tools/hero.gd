@@ -2,6 +2,7 @@ extends CharacterBody2D
 ## M1：8 向移动 + 普攻 + 闪避 + E 战技 + 潮汐 + 宠物指令
 
 signal defeated
+signal flooded
 
 const ATTACK := 1
 const DASH := 2
@@ -14,6 +15,9 @@ var net_buttons := 0
 var net_input_time := 0
 var revive_time := 0.0
 var display_balls := 0
+var _gear_health := 0
+var _gear_speed := 0
+var _dodge_healed := false
 
 @export var peaceful := false
 @export var speed: float = 80.0
@@ -63,9 +67,22 @@ const PET_CMDS := ["跟随", "进攻", "驻守"]
 func _ready() -> void:
 	if inventory == null:
 		inventory = GameState
+	refresh_gear()
 	hp = max_hp
 	add_to_group("player")
 	_set_player_sprite()
+
+
+func refresh_gear() -> void:
+	# 只替换装备贡献，保留竞技场强化。按比例换算生命，反复穿脱不会回血。
+	var ratio := hp / max_hp
+	var health: int = inventory.gear_bonus("health")
+	var movement: int = inventory.gear_bonus("speed")
+	max_hp += health - _gear_health
+	speed += movement - _gear_speed
+	hp = clampf(ratio * max_hp, 0.0, max_hp)
+	_gear_health = health
+	_gear_speed = movement
 
 
 func _draw() -> void:
@@ -170,6 +187,9 @@ func add_shield(amount: float, duration: float) -> void:
 
 func on_perfect_dodge() -> void:
 	Combat.cue("dodge")
+	if not _dodge_healed and inventory.reef_count() == GameState.REEF_SET.size():
+		_dodge_healed = true
+		heal(5.0)
 	add_tide(15.0)
 	_combat_t = 6.0
 	Combat.popup_text(get_parent(), global_position + Vector2(0, -26),
@@ -196,6 +216,7 @@ func _start_flood() -> void:
 	add_shield(flood_shield, flood_t)
 	_skill_cd = minf(_skill_cd, 1.0)
 	tide = 100.0
+	flooded.emit()
 	Combat.shake(_camera(), 4.0, 0.3)
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if is_instance_valid(m) and not m.is_queued_for_deletion() and m.has_method("take_hit") \
@@ -349,6 +370,7 @@ func try_dash(dir: Vector2) -> void:
 	if d == Vector2.ZERO:
 		d = Vector2.DOWN
 	_dash_dir = d.normalized()
+	_dodge_healed = false
 	_dash_t = dash_time
 	_dash_cd = dash_cd_max
 	_invuln = maxf(_invuln, 0.18)
@@ -410,8 +432,16 @@ func _attack_at(dir: Vector2) -> void:
 	var dmg := atk * mult
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if is_instance_valid(m) and m.global_position.distance_to(hit) < 14.0 + float(m.hit_radius):
-			m.take_hit(dmg, global_position)
-			add_tide(4.0)
+			_melee_hit(m, dmg)
+
+
+func _melee_hit(enemy: Node2D, damage: float) -> void:
+	if enemy.is_queued_for_deletion():
+		return
+	enemy.take_hit(damage, global_position)
+	add_tide(4.0)
+	if enemy.get("family_id") == "sandcrab" and not enemy.is_queued_for_deletion():
+		take_damage(damage * 0.3)
 
 
 func _spawn_arrow(dir: Vector2, dmg: float) -> void:
@@ -459,8 +489,7 @@ func _use_skill() -> void:
 	var dmg := atk * 1.2 * mult
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if is_instance_valid(m) and m.global_position.distance_to(global_position) < 34.0 + float(m.hit_radius):
-			m.take_hit(dmg, global_position)
-			add_tide(4.0)
+			_melee_hit(m, dmg)
 
 
 func _spawn_slash(pos: Vector2, dir: Vector2) -> void:

@@ -134,12 +134,14 @@ func equip(id: int, profile: Dictionary) -> void:
 		_add_member(id)
 	var inventory: Node = heroes[id].inventory
 	inventory.equipped_weapon = "wood_bow" if profile.bow else ""
-	inventory.equipped_armor = "wood_armor" if profile.armor else ""
+	inventory.restore_gear(profile.gear)
+	heroes[id].refresh_gear()
 	inventory.equipped_charm = profile.charm
 	inventory.balls = profile.balls
 	inventory.dewfruit = profile.fruit
-	inventory.pet_inst = profile.pet
-	pets[id]._deploy(profile.pet)
+	if inventory.pet_inst != profile.pet:
+		inventory.pet_inst = profile.pet
+		pets[id]._deploy(profile.pet)
 
 
 func remove_member(id: int) -> void:
@@ -191,14 +193,14 @@ func snapshot() -> Array:
 		var p: Node = pets[id]
 		crew[id] = {
 			"pos": h.position, "dir": h._last_dir, "walk": h.velocity != Vector2.ZERO,
-			"hp": h.hp, "revive": h.revive_time, "shield": h.shield, "tide": h.tide,
+			"hp": h.hp, "capacity": h.max_hp, "revive": h.revive_time, "shield": h.shield, "tide": h.tide,
 			"flood": h.flood_t, "cmd": h.pet_cmd, "fruit": h.used_fruit,
 			"dash": h._dash_cd, "skill": h._skill_cd, "ball": h._catch_cd,
 			"balls": h.inventory.available_balls(), "bow": h.inventory.equipped_weapon == "wood_bow",
 			"attack": h._attack_cd, "aim": h._aim_dir(),
 			"pet": p.position, "moving": p.velocity, "family": p.instance.get("family_id", ""),
 			"stage": p._stage, "level": p._last_level, "health": p.hp, "max": p.max_hp,
-			"down": p._downed_t, "cooldown": p._skill_cd
+			"down": p._downed_t, "cooldown": p._skill_cd, "buried": p.concealed()
 		}
 	return [crew, Replicas.capture(scene) if Lan.in_field() else {}]
 
@@ -216,6 +218,10 @@ func apply_snapshot(state: Array) -> void:
 		if not fresh and h.hp > data.hp:
 			Combat.damage_number(scene, h.position + Vector2(0, -24), h.hp - data.hp, "player")
 			Combat.flash(h.anim, Color(2.2, 0.8, 0.8))
+		elif not fresh and Lan.in_field() and h.hp < data.hp:
+			Combat.damage_number(scene, h.position + Vector2(0, -24), data.hp - h.hp, "heal")
+		if not fresh and h.shield < data.shield:
+			p._spawn_ring_fx(data.pos, 27, Color("99e7ff"))
 		if data.dash > h._dash_cd:
 			h._spawn_afterimage()
 		if not data.bow:
@@ -226,10 +232,18 @@ func apply_snapshot(state: Array) -> void:
 		h._last_dir = data.dir
 		h.anim.play(("walk_" if data.walk else "idle_") + h.DIR_NAMES[data.dir])
 		h._face_direction()
-		h.hp = data.hp
+		# 港内本机换装即时生效，避免上一帧的房主快照覆盖新生命上限。
+		if id != Lan.local_id or Lan.in_field():
+			h.hp = data.hp
+			h.max_hp = data.capacity
 		h.revive_time = data.revive
 		h.shield = data.shield
 		h.tide = data.tide
+		if data.flood > h.flood_t and data.family in ["jelly", "sandcrab"]:
+			var jelly: bool = data.family == "jelly"
+			var surge := SkillData.get_skill("whale_light" if jelly else "sandstorm")
+			p._spawn_ring_fx(data.pet, surge.radius, Color("89f8ea") if jelly else Color("ffc361"))
+			Combat.popup_text(scene, data.pet + Vector2(0, -28), surge.name, UI.SEA if jelly else UI.GOLD)
 		h.flood_t = data.flood
 		h.pet_cmd = data.cmd
 		h.used_fruit = data.fruit
@@ -248,6 +262,9 @@ func apply_snapshot(state: Array) -> void:
 		p.max_hp = data.max
 		p._downed_t = data.down
 		p._downed = data.down > 0
+		if p.concealed() and not data.buried and data.cooldown > 5.0:
+			p._spawn_ring_fx(data.pet, SkillData.get_skill("sand_ambush").radius, Color("ffc361"))
+		p.set_buried(data.buried)
 		p._skill_cd = data.cooldown
 		p.velocity = data.moving
 		p._anim_walk(data.moving != Vector2.ZERO)

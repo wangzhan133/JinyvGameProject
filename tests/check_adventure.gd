@@ -24,6 +24,8 @@ func _initialize() -> void:
 	await _home()
 	await _charms()
 	await _hunt()
+	await _reef_gear()
+	await _new_catches()
 	Engine.time_scale = 1.0
 	print("[check_adventure] %d / %d PASS" % [_checks - _failed, _checks])
 	quit(0 if _failed == 0 else 1)
@@ -225,7 +227,8 @@ func _field() -> void:
 		level.queue_free()
 		await process_frame
 		_check(gs.available_balls() == 1, "切图返还未命中的球")
-	_check(all_families.size() == 5, "两张图合计可收集全部五族")
+	_check(all_families.size() == PetData.families().size() and all_families.has("jelly") and all_families.has("sandcrab"),
+		"两张图合计可收集全部七族")
 
 
 func _warnings() -> void:
@@ -426,3 +429,99 @@ func _hunt() -> void:
 		_check(gs.home_buildings.front().crop == "growing", "追猎不会再次催熟农田")
 		scene.queue_free()
 		await process_frame
+
+
+func _reef_gear() -> void:
+	gs._restore({"version": 4, "caught": [], "equipped_armor": "wood_armor", "gold": 116})
+	_check(gs.armor_owned and gs.player_defense() == 5, "旧木甲存档保留所有权与穿戴状态")
+	_check(not gs.buy_gear("reef_mail") and gs.gold == 116, "未解锁潮鳞甲不能购买")
+	_check(not gs.toggle_gear("reef_helm") and not gs.buy_gear("invalid"), "拒绝未拥有和无效装备")
+	gs.catch_pet("jelly", PetData.make_instance("jelly", 0, 5, "renzhen"))
+	_check(not gs.gear_unlocked("reef_mail"), "只捕捉一种时胸甲仍锁定")
+	gs.catch_pet("sandcrab", PetData.make_instance("sandcrab", 0, 5, "renzhen"))
+	var scene := await _open_scene("city")
+	var hero := scene.get_node("Player")
+	var shop := scene.get_node("ShopUI")
+	var bag := scene.get_node("Bag")
+	shop.toggle()
+	shop._page_button.pressed.emit()
+	_check(shop._equipment.visible and not shop._supplies.visible, "商店切至套装页")
+	for id in gs.REEF_SET:
+		var button: Button = shop._gear_buttons[id]
+		_check(not button.disabled, "已解锁 " + id)
+		button.pressed.emit()
+		_check(button.disabled and not gs.buy_gear(id), "每件限购一次 " + id)
+	_check(gs.gold == 0 and gs.owned_gear.size() == 4, "套装共扣 116 能量币")
+	shop._escape()
+	hero.hp = 50
+	_press(KEY_TAB)
+	bag._on_tab(1)
+	for id in gs.REEF_SET:
+		bag._pick_equip(gs.GEAR[id].slot)
+		bag._do_equip(id)
+	_check(hero.hp == 60 and hero.max_hp == 120 and hero.speed == 92, "头盔按比例调整生命，护腿增加速度")
+	_check(gs.reef_count() == 3 and gs.player_damage(15) == 10 and gs.armor_owned, "胸甲替换木甲，按防御 10 结算")
+	bag._pick_equip("chest")
+	bag._do_equip("wood_armor")
+	_check(gs.reef_count() == 2 and gs.player_defense() == 5, "切回木甲时套装效果失效")
+	bag._do_equip("reef_mail")
+	bag._pick_equip("helmet")
+	bag._do_equip("reef_helm")
+	_check(hero.max_hp == 100 and hero.hp == 50, "反复换装不能恢复生命")
+	bag._do_equip("reef_helm")
+	bag._on_tab(2)
+	await process_frame
+	for row in bag._body.get_children():
+		for icon in row.get_children():
+			if icon is TextureRect:
+				_check(icon.size.x <= 25 and icon.size.y <= row.size.y, "物品图标保持在行内")
+	_press(KEY_ESCAPE)
+	hero.try_dash(Vector2.RIGHT)
+	hero.on_perfect_dodge()
+	hero.on_perfect_dodge()
+	_check(hero.hp == 65, "同一次闪避躲开多次攻击只回复 5 点")
+	bag._do_equip("reef_helm")
+	_check(gs.reef_count() == 3, "战斗中装备锁定")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(gs._snapshot()))
+	gs._restore(saved)
+	_check(gs.reef_count() == 3 and gs.armor_owned and gs.owned_gear.size() == 4, "装备与套装存档往返")
+	scene.queue_free()
+	await process_frame
+	scene = await _open_scene("arena")
+	_check(scene.hero.hp == 120 and scene.hero.speed == 92, "进入竞技场应用整套装备")
+	scene.Rules.apply_boon("shell", scene.hero, scene.partner)
+	scene.Rules.apply_boon("step", scene.hero, scene.partner)
+	_check(scene.hero.max_hp == 150 and is_equal_approx(scene.hero.speed, 105.8), "竞技场强化可与装备叠加")
+	scene.queue_free()
+	await process_frame
+
+
+func _new_catches() -> void:
+	gs._restore({"caught": [], "balls": 4, "hunts_unlocked": true})
+	for area in ["plain", "forest"]:
+		var family := "sandcrab" if area == "plain" else "jelly"
+		var scene := await _open_scene(area)
+		var kind := -1
+		for wild in get_nodes_in_group("monsters"):
+			if wild.family_id != family:
+				wild.retire()
+				continue
+			kind = wild.type_index
+			wild.hp = 1
+			scene.get_node("Player")._throw_ball(Vector2.RIGHT)
+			scene.get_child(-1)._hit_monster(wild)
+		_check(kind in scene._habitat and gs.pokedex.has(family), "结识新族并纳入本地追猎 " + family)
+		if kind >= 0:
+			scene._hunt_type = kind
+			scene._start_hunt()
+			var elite: Node = get_nodes_in_group("monsters").front()
+			elite.hp = 1
+			scene.get_node("Player")._throw_ball(Vector2.RIGHT)
+			scene.get_child(-1)._hit_monster(elite)
+			_check(gs.caught.back().form_id == family + "_2" and gs.caught.back().level == 12, "捕获二阶 " + family)
+			gs.select_pet(gs.caught.size() - 1)
+			gs._gain_exp(4200)
+			_check(gs.pet_inst.form_id == family + "_3", "升级进化三阶 " + family)
+		scene.queue_free()
+		await process_frame
+	_check(gs.caught.size() == 4 and gs.balls == 0 and gs.gear_unlocked("reef_mail"), "完成两族捕获并解锁潮鳞甲")

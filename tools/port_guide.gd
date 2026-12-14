@@ -6,12 +6,12 @@ const Rules := preload("res://tools/combat/trial_rules.gd")
 const Art := preload("res://tools/tide_art.gd")
 const WHALE = preload("res://assets/tide/whale_spirit.png")
 const DESTINATIONS := [
-	["plain", "南门 · 平原", "小火狐 / 岩壳虫 / 水滴猫"],
-	["forest", "北门 · 树林", "树妖 / 草芽兔 / 水滴猫"],
+	["plain", "南门 · 平原", "沙蟹、小火狐、岩壳虫、水滴猫"],
+	["forest", "北门 · 树林", "灯水母、树妖、草芽兔、水滴猫"],
 	["home", "安澜居", "建造与种植"],
 	["herb", "药草堂", "购买潮露果"],
 	["pc", "精灵仓库", "存入或取出伙伴"],
-	["shop", "潮汐商店", "捕捉球与木甲"]
+	["shop", "潮汐商店", "捕捉球、木甲与潮鳞套装"]
 ]
 
 var _panel: Panel
@@ -75,7 +75,7 @@ func _destinations() -> void:
 		var at := Vector2(213 + (i % 2) * 179, 49 + floori(i / 2.0) * 64)
 		var b := UI.button(_items, Rect2(at, Vector2(170, 56)), "", _visit.bind(data[0]))
 		UI.label(b, Rect2(12, 6, 148, 22), data[1], 13)
-		UI.label(b, Rect2(12, 28, 148, 20), data[2], 10, UI.MUTED)
+		UI.label(b, Rect2(9, 28, 152, 20), data[2], 10, UI.MUTED)
 	var growing := 0
 	var ripe := 0
 	for plot in GameState.home_buildings:

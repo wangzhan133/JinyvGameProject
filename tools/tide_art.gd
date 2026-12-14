@@ -4,6 +4,16 @@ extends RefCounted
 const HERO_SHEET = preload("res://assets/tide/hero_steps.png")
 const HOME_SHEET = preload("res://assets/tide/homestead.png")
 const PET_SHEET = preload("res://assets/tide/companions.png")
+const REEF_SHEET = preload("res://assets/tide/reef.png")
+const REEF_REGIONS := {
+	"jelly": [Rect2(88, 124, 240, 234), Rect2(431, 65, 320, 325), Rect2(796, 9, 439, 399)],
+	"sandcrab": [Rect2(42, 542, 275, 204), Rect2(378, 482, 369, 282), Rect2(780, 430, 463, 350)]
+}
+const EQUIPMENT_REGIONS := {
+	"reef_helm": Rect2(53, 852, 291, 361),
+	"reef_mail": Rect2(396, 874, 390, 315),
+	"reef_boots": Rect2(852, 893, 368, 274)
+}
 const DIRECTIONS := ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
 const HERO_X := [154, 395, 630, 871]
 const HERO_FEET := [
@@ -82,6 +92,12 @@ static func hero_frames() -> SpriteFrames:
 
 
 static func portrait(family: String, stage := 0) -> Texture2D:
+	if REEF_REGIONS.has(family):
+		var form := clampi(stage, 0, 2)
+		var id := "%s_%d" % [family, form]
+		if not _portraits.has(id):
+			_portraits[id] = region(REEF_SHEET, REEF_REGIONS[family][form])
+		return _portraits[id]
 	var column := FAMILIES.find(family)
 	if column < 0:
 		return null
@@ -89,6 +105,10 @@ static func portrait(family: String, stage := 0) -> Texture2D:
 	if not _portraits.has(key):
 		_portraits[key] = region(PET_SHEET, PET_REGIONS[key.y][key.x])
 	return _portraits[key]
+
+
+static func equipment_icon(id: String) -> Texture2D:
+	return region(REEF_SHEET, EQUIPMENT_REGIONS[id])
 
 
 static func set_companion(sprite: Sprite2D, family: String, stage: int, span: float) -> void:

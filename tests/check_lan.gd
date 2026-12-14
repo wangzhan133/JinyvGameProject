@@ -31,6 +31,10 @@ func _initialize() -> void:
 	root.get_node("InputConfig").reset_defaults()
 	var pet := PetData.make_instance("treant" if role == "guest" else "rock", 0, 5, "renzhen")
 	gs._restore({"caught": [pet], "pet_index": 0, "balls": 5, "dewfruit": 1, "hunts_unlocked": true})
+	if role == "guest":
+		gs.owned_gear.assign(gs.REEF_SET)
+		for id in gs.REEF_SET:
+			gs.toggle_gear(id)
 	change_scene_to_file("res://scenes/city.tscn")
 	await scene_changed
 	await process_frame
@@ -95,6 +99,8 @@ func _host() -> void:
 	_check(lan.roster[id] == "海风2", "重名处理")
 	var remote: Node = lan.world.heroes[id]
 	_check(remote.inventory.pet_inst.family_id == "treant", "客机独立伙伴")
+	_check(remote.max_hp == 120 and remote.speed == 92 and remote.inventory.player_defense() == 10, "房主重建队友装备加成")
+	_check(lan.world.heroes[1].max_hp == 100 and gs.player_defense() == 0, "装备属性不串号")
 	var start: Vector2 = remote.position
 	await _wait("房主收到纯文本聊天", func(): return lan.chat.history.size() == 1)
 	_check(lan.chat.history[0].sender == "海风2" and lan.chat.history[0].text == "[b]一起出发！", "昵称与正文")
@@ -112,7 +118,7 @@ func _host() -> void:
 	for p in lan.world.pets.values():
 		p.set_physics_process(false)
 	remote.hp = 45
-	var enemy: Node = get_nodes_in_group("monsters")[0]
+	var enemy: Node = get_nodes_in_group("monsters").filter(func(m): return m.family_id == "sandcrab").front()
 	enemy.position = remote.position + Vector2(72, 0)
 	enemy.hp = 1
 	enemy._begin_attack(remote)
@@ -129,8 +135,15 @@ func _host() -> void:
 	await _wait("客机看见精英后切换指令", func(): return remote.pet_cmd == 2)
 	_key(KEY_M)
 	await _wait("全队回港", func(): return _ready_in("city"))
+	await _wait("队友切换新伙伴与卸装", func(): return lan.world.pets[id].style == "ambush" and lan.world.heroes[id].max_hp == 100)
+	gs.caught.append(PetData.make_instance("jelly", 0, 5, "renzhen"))
+	gs.select_pet(1)
 	current_scene._do_action("forest", {})
 	await _wait("树林同步加载", func(): return _ready_in("forest"))
+	var patient: Node = lan.world.heroes[id]
+	patient.hp = 50
+	lan.world.pets[1]._tide_heal()
+	_check(patient.hp == 65 and lan.world.heroes[1].hp == 100, "灯水母优先治疗受伤的队友")
 	await _wait("客机主动离开", func(): return lan.roster.size() == 1 and lan.world.heroes.size() == 1)
 	_check(get_nodes_in_group("lan_allies").is_empty(), "清理离线队友及伙伴")
 	current_scene.get_node("Player").take_damage(1000)
@@ -171,7 +184,7 @@ func _guest() -> void:
 	await _wait("六只野怪与攻击预警", func(): return _ready_in("plain") and get_nodes_in_group("monsters").size() == 6 and not lan.world._replicas._effects.is_empty())
 	var hero := current_scene.get_node("Player")
 	_check(lan.chat.history.size() == 2, "切图保留聊天记录")
-	_check(hero.hp == 45, "客机生命同步")
+	_check(hero.hp == 45 and hero.max_hp == 120 and hero.speed == 92, "客机生命与装备同步")
 	_key(KEY_ENTER)
 	await process_frame
 	for code in [KEY_R, KEY_Q, KEY_C, KEY_M]:
@@ -190,9 +203,15 @@ func _guest() -> void:
 	lan.send_action("catch", gs.marked_monster.position)
 	await _wait("捕获写入客机背包并清图", func(): return gs.caught.size() == 2 and gs.gold == 19)
 	_check(gs.balls == 4, "仅结算一个球")
+	_check(gs.caught[1].family_id == "sandcrab", "联机捕获沙蟹")
 	await _wait("精英同步", func(): return current_scene.hunt_started and current_scene.monsters_left == 1)
 	_key(KEY_R)
-	await _wait("跟随房主进入树林", func(): return _ready_in("forest") and current_scene.monsters_left == 6)
+	await _wait("回港调整装备与出战精灵", func(): return _ready_in("city"))
+	gs.select_pet(1)
+	gs.toggle_gear("reef_helm")
+	current_scene.get_node("Player").refresh_gear()
+	await _wait("跟随房主进入树林", func(): return _ready_in("forest") and current_scene.monsters_left == 6 and lan.world.heroes[lan.local_id].hp == 65)
+	_check(lan.world.pets[1].style == "support" and current_scene.get_node("Pet").style == "ambush", "双方新精灵与治疗同步")
 	_key(KEY_ESCAPE)
 	_check(not paused and menu.is_open(), "联机菜单不暂停战斗")
 	menu._network_button.pressed.emit()

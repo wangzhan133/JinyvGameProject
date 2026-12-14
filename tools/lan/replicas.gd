@@ -85,6 +85,8 @@ func apply_state(state: Dictionary) -> void:
 		if m.hp > data.hp:
 			Combat.damage_number(field, m.position + Vector2(0, -18), m.hp - data.hp)
 			Combat.flash(m)
+		elif m.hp < data.hp:
+			Combat.damage_number(field, m.position + Vector2(0, -18), data.hp - m.hp, "heal")
 		m.hp = data.hp
 		m._fill.size.x = 26.0 * m.hp / m.max_hp
 		if m._barrier_fill:
@@ -95,7 +97,8 @@ func apply_state(state: Dictionary) -> void:
 		if m._is_treant:
 			m._anim2.animation = data.anim
 			m._anim2.frame = data.frame
-		m._alert.visible = data.alert
+		m._spotted = data.alert
+		m._alert.visible = data.alert and not m.is_hunt
 		m.statuses = data.status
 		m._update_status_ui()
 		m._update_labels()

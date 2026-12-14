@@ -5,7 +5,8 @@ const UI := preload("res://tools/harbor_ui.gd")
 const Art := preload("res://tools/tide_art.gd")
 const TABS := ["精灵", "人物", "物品", "图鉴"]
 const HABITATS := {
-	"watercat": "平原、树林", "emberfox": "平原", "grass": "树林", "rock": "平原", "treant": "树林"
+	"watercat": "平原、树林", "emberfox": "平原", "grass": "树林", "rock": "平原", "treant": "树林",
+	"jelly": "树林", "sandcrab": "平原"
 }
 
 var _panel: Panel
@@ -153,20 +154,17 @@ func _pet_page() -> void:
 	_pet_details(selected)
 	if _pending_release >= 0:
 		_hint.text = "再次点击确认放生「%s」 · 3 秒后取消" % selected.get("form_name", "")
+	elif selected.family_id == "jelly":
+		_hint.text = "%s 切换指令   ·   跟随治疗队友，进攻保护主人，驻守定点治疗   ·   涨潮发动鲸灯群疗" % InputConfig.primary_text("pet_cmd")
+	elif selected.family_id == "sandcrab":
+		_hint.text = "%s 切换指令   ·   进攻潜沙突袭，驻守原地伏击   ·   涨潮发动沙暴，束缚并破甲" % InputConfig.primary_text("pet_cmd")
 	else:
 		_hint.text = "1–6 快速出战  ·  ★ 当前伙伴  ·  满员后新精灵会送到潮生研究所的仓库"
 
 
 func _portrait(parent: Node, inst: Dictionary, area: Rect2) -> void:
 	var family := str(inst.get("family_id", ""))
-	var picture := TextureRect.new()
-	picture.texture = Art.portrait(family, PetData.form_index(inst))
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	picture.position = area.position
-	picture.size = area.size
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(picture)
+	UI.icon(parent, area, Art.portrait(family, PetData.form_index(inst)))
 
 
 func _pet_details(inst: Dictionary) -> void:
@@ -214,7 +212,6 @@ func _pet_details(inst: Dictionary) -> void:
 func _character_page() -> void:
 	var hero := get_parent().get_node_or_null("Player")
 	var bow := GameState.equipped_weapon == "wood_bow"
-	var armor := GameState.equipped_armor == "wood_armor"
 	var locked := hero != null and bool(hero.call("in_combat"))
 	var left := UI.card(_body, Rect2(0, 0, 253, 212))
 	var portrait := TextureRect.new()
@@ -238,30 +235,43 @@ func _character_page() -> void:
 	var slots := [
 		["weapon", "武器", "木弓" if bow else "空"],
 		["helmet", "头盔", "空"],
-		["chest", "胸甲", "简易的木制防具" if armor else "空"],
+		["chest", "胸甲", "空"],
 		["legs", "护腿", "空"],
 		["accessory", "饰品", GameState.CHARMS.get(GameState.equipped_charm, {}).get("name", "空")]
 	]
 	for i in slots.size():
 		var slot: Array = slots[i]
+		var id: String = GameState.worn_gear.get(slot[0], "")
+		if not id.is_empty():
+			var gear: Dictionary = GameState.GEAR[id]
+			slot[2] = gear.name + "    " + gear.effect
 		var b := UI.button(_body, Rect2(265, i * 34, 307, 29), "    %s     %s" % [slot[1], slot[2]],
 			_pick_equip.bind(str(slot[0])), _equip_slot == slot[0])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.disabled = slot[0] not in ["weapon", "chest", "accessory"]
+		if id in GameState.REEF_SET:
+			UI.icon(b, Rect2(274, 2, 25, 25), Art.equipment_icon(id))
 	if _equip_slot == "accessory":
 		left.hide()
 		_charm_list(locked)
 		return
-	var can_equip := _equip_slot == "weapon" or GameState.armor_owned
-	var text := "卸下木弓" if bow else "装备木弓"
-	if _equip_slot == "chest":
-		text = "卸下防具" if armor else "装备防具"
-		if not can_equip:
-			text = "可在潮汐商店购买"
 	if locked:
-		text = "挑战结束后可换装" if hero.in_trial else "脱战后可换装"
-	UI.button(_body, Rect2(265, 179, 307, 33), text, _do_equip, true).disabled = locked or not can_equip
-	_hint.text = "点选装备槽查看操作。卸下木弓后切换为近战。"
+		var text := "挑战结束后可换装" if hero.in_trial else "脱战后可换装"
+		UI.button(_body, Rect2(265, 179, 307, 33), text, _do_equip).disabled = true
+	elif _equip_slot == "weapon":
+		UI.button(_body, Rect2(265, 179, 307, 33), "卸下木弓" if bow else "装备木弓", _do_equip, true)
+	else:
+		var choices := GameState.GEAR.keys().filter(func(id): return GameState.GEAR[id].slot == _equip_slot)
+		var width := (307.0 - 7 * (choices.size() - 1)) / choices.size()
+		for i in choices.size():
+			var id: String = choices[i]
+			var owned := id in GameState.owned_gear
+			var name_text: String = "木甲" if id == "wood_armor" else GameState.GEAR[id].name
+			var action := "卸下" if GameState.worn_gear.get(_equip_slot) == id else "装备"
+			var text := action + name_text if owned else name_text + " · 未获得"
+			UI.button(_body, Rect2(265 + i * (width + 7), 179, width, 33), text, _do_equip.bind(id), true, 11).disabled = not owned
+	_hint.text = "潮鳞套装 %d/3   ·   集齐穿戴后完美闪避恢复 5 点生命   ·   潮汐商店有售" % GameState.reef_count()
+	if _equip_slot == "weapon":
+		_hint.text = "卸下木弓后切换为近战。   " + _hint.text
 
 
 func _charm_list(locked: bool) -> void:
@@ -271,13 +281,7 @@ func _charm_list(locked: bool) -> void:
 		var worn: bool = id == GameState.equipped_charm
 		var owned: bool = id in GameState.charms
 		var panel := UI.card(_body, Rect2(0, row * 72, 253, 66))
-		var picture := TextureRect.new()
-		picture.texture = Art.harbor_icon(charm.icon)
-		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		picture.position = Vector2(8, 11)
-		picture.size = Vector2(40, 42)
-		panel.add_child(picture)
+		UI.icon(panel, Rect2(8, 11, 40, 42), Art.harbor_icon(charm.icon))
 		UI.label(panel, Rect2(54, 6, 122, 23), charm.name, 12, UI.GOLD if worn else UI.TEXT)
 		UI.label(panel, Rect2(54, 32, 147, 22), charm.effect, 10, UI.MUTED)
 		var text := "卸下" if worn else "佩戴"
@@ -303,34 +307,40 @@ func _pick_equip(slot: String) -> void:
 	_refresh()
 
 
-func _do_equip() -> void:
+func _do_equip(id := "wood_armor") -> void:
 	var hero := get_parent().get_node_or_null("Player")
 	if hero and hero.call("in_combat"):
 		return
 	if _equip_slot == "weapon":
 		GameState.equipped_weapon = "none" if GameState.equipped_weapon == "wood_bow" else "wood_bow"
-	elif _equip_slot == "chest" and GameState.armor_owned:
-		GameState.equipped_armor = "" if GameState.equipped_armor == "wood_armor" else "wood_armor"
-	else:
-		return
-	GameState.save()
+		GameState.save()
+	elif GameState.GEAR.get(id, {}).get("slot") == _equip_slot and GameState.toggle_gear(id):
+		if hero:
+			hero.refresh_gear()
 	_refresh()
 
 
 func _items_page() -> void:
-	var equipment := ["木弓", "简易的木制防具" if GameState.armor_owned else "尚未获得防具"]
 	var lines := [
 		["道具", "捕捉球 ×%d" % GameState.available_balls(), "投空会飞回，命中才消耗。"],
 		["补给", "潮露果 ×%d" % GameState.dewfruit, "按 %s 回复 %d 生命 · 每次出港或挑战限用 1 个" % [
 			InputConfig.primary_text("heal"), GameState.FRUIT_HEAL]],
-		["武器", equipment[0], "远程普攻 18 点，战技为箭雨。"],
-		["胸甲", equipment[1], "防御 +5，受到的伤害降低 20%。"]
+		["武器", "木弓", "远程普攻 18 点，战技为箭雨。"]
 	]
+	for id in GameState.GEAR:
+		var gear: Dictionary = GameState.GEAR[id]
+		var slot: String = {"helmet": "头盔", "chest": "胸甲", "legs": "护腿"}[gear.slot]
+		var state := "已拥有" if id in GameState.owned_gear else "未获得"
+		if GameState.worn_gear.get(gear.slot) == id:
+			state = "穿戴中"
+		lines.append([slot, gear.name, gear.effect + "    ·    " + state, id])
 	for i in lines.size():
-		var row := UI.card(_body, Rect2(0, i * 54, 572, 48))
-		UI.label(row, Rect2(14, 0, 62, 48), lines[i][0], 11, UI.SEA)
-		UI.label(row, Rect2(80, 0, 166, 48), lines[i][1], 13)
-		UI.label(row, Rect2(260, 0, 300, 48), lines[i][2], 11, UI.MUTED)
+		var row := UI.card(_body, Rect2(0, i * 31, 572, 28))
+		UI.label(row, Rect2(14, 0, 62, 28), lines[i][0], 11, UI.SEA)
+		if lines[i].size() > 3 and lines[i][3] in GameState.REEF_SET:
+			UI.icon(row, Rect2(61, 1, 25, 25), Art.equipment_icon(lines[i][3]))
+		UI.label(row, Rect2(93, 0, 152, 28), lines[i][1], 12)
+		UI.label(row, Rect2(250, 0, 312, 28), lines[i][2], 11, UI.MUTED)
 	_hint.text = "潮露果可在药草堂购买，或在安澜居的农田种植。商店可免费补球至 %d 个。" % GameState.FREE_SUPPLY
 
 
@@ -342,16 +352,17 @@ func _dex_page() -> void:
 		var found := GameState.pokedex.has(family.id)
 		if found:
 			count += 1
-		var row := UI.card(_body, Rect2(0, i * 37, 572, 33))
+		var row := UI.card(_body, Rect2(0, i * 28, 572, 26))
 		var line: Array[String] = []
 		for form in family.forms:
 			line.append(form.name)
-		_portrait(row, {"family_id": family.id}, Rect2(8, 3, 27, 27))
-		UI.label(row, Rect2(43, 0, 63, 33), "已结识" if found else "未捕捉", 11, UI.SEA if found else UI.MUTED)
-		UI.label(row, Rect2(110, 0, 28, 33), PetData.ELEMENT_NAMES.get(family.element, ""), 11, UI.GOLD)
-		UI.label(row, Rect2(138, 0, 299, 33), "  →  ".join(line), 12)
-		UI.label(row, Rect2(428, 0, 128, 33), HABITATS.get(family.id, ""), 11, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
-	UI.label(_body, Rect2(0, 185, 572, 24), "已结识 %d / %d 族    ·    水 → 火 → 草 → 岩 → 水    克制 ×1.5，逆向 ×0.67" % [
+		for j in family.forms.size():
+			_portrait(row, {"family_id": family.id, "form_id": family.forms[j].id}, Rect2(6 + 29 * j, 1, 24, 24))
+		UI.label(row, Rect2(100, 0, 58, 26), "已结识" if found else "未捕捉", 10, UI.SEA if found else UI.MUTED)
+		UI.label(row, Rect2(155, 0, 24, 26), PetData.ELEMENT_NAMES.get(family.element, ""), 11, UI.GOLD)
+		UI.label(row, Rect2(185, 0, 270, 26), "  →  ".join(line), 11)
+		UI.label(row, Rect2(455, 0, 100, 26), HABITATS.get(family.id, ""), 11, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.label(_body, Rect2(0, 196, 572, 24), "已结识 %d / %d 族    ·    水 → 火 → 草 → 岩 → 水    克制 ×1.5，逆向 ×0.67" % [
 		count, families.size()
 	], 12, UI.SEA)
 	_hint.text = "%s 标记后伙伴会留血，%s 朝鼠标投球。湿润让捕捉率额外增加 10 个百分点。" % [

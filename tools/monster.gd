@@ -8,6 +8,8 @@ const TYPES := [
 	{"family": "grass", "hp": 140, "atk": 9, "ai": "charge", "range": 82},
 	{"family": "rock", "hp": 180, "atk": 11, "ai": "slam", "range": 44},
 	{"family": "treant", "hp": 150, "atk": 10, "ai": "treant", "range": 55},
+	{"family": "jelly", "hp": 105, "atk": 6, "ai": "shoot", "range": 136},
+	{"family": "sandcrab", "hp": 165, "atk": 12, "ai": "slam", "range": 48},
 ]
 const SPIKE_FRAME := 23  # 素材 atk_24，从 0 开始计数。
 signal resolved
@@ -41,6 +43,8 @@ var _alert: Label
 var _spotted := false
 var _alert_time := 0.0
 var _is_treant := false
+var _body_sprite: Sprite2D
+var _heal_cd := 3.0
 var _anim2: AnimatedSprite2D
 var _attack_playing := false
 var _attack_hit_done := false
@@ -89,6 +93,7 @@ func _ready() -> void:
 		_build_treant_anim()
 	else:
 		var sprite := Sprite2D.new()
+		_body_sprite = sprite
 		if affix.is_empty():
 			Art.set_companion(sprite, family_id, 0, 29.0)
 		else:
@@ -119,6 +124,14 @@ func _ready() -> void:
 	_status_label.position = Vector2(17, -14)
 	_status_label.visible = false
 	_atk_cd = rng.randf_range(0.5, 1.3)
+
+
+func _process(_delta: float) -> void:
+	if family_id == "jelly":
+		_body_sprite.offset.y = roundf(2.0 * sin(Time.get_ticks_msec() * 0.003)) / _body_sprite.scale.y
+	elif family_id == "sandcrab":
+		_body_sprite.modulate.a = 1.0 if _spotted else 0.55
+		_body_sprite.offset.y = 0.0 if _spotted else 6.0 / _body_sprite.scale.y
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:
@@ -350,6 +363,9 @@ func _update_status_ui() -> void:
 	if has_status("armor_break"):
 		parts.append("破")
 		col = Color(1.0, 0.80, 0.45)
+	if has_status("blind"):
+		parts.append("盲")
+		col = Color("dfc2ff")
 	_status_label.text = " ".join(parts)
 	_status_label.add_theme_color_override("font_color", col)
 	_status_label.visible = not parts.is_empty()
@@ -372,6 +388,13 @@ func _physics_process(delta: float) -> void:
 	if has_status("root"):
 		velocity = Vector2.ZERO
 		return
+	if family_id == "sandcrab" and not _spotted:
+		velocity = Vector2.ZERO
+		return
+	if family_id == "jelly" and _spotted:
+		_heal_cd = maxf(0.0, _heal_cd - delta)
+		if _heal_cd <= 0.0 and _attack_t <= 0.0:
+			_heal_ally()
 	if _attack_playing:
 		_tick_treant_attack()
 		return
@@ -401,6 +424,27 @@ func _physics_process(delta: float) -> void:
 		_anim2.play("walk" if velocity.length_squared() > 0.0 else "idle")
 
 
+func _heal_ally() -> void:
+	var ally: Node2D
+	var lowest := 0.8
+	for other in get_tree().get_nodes_in_group("monsters"):
+		if other.is_queued_for_deletion() or other.hp <= 0 or position.distance_to(other.position) > 150.0:
+			continue
+		var ratio: float = other.hp / other.max_hp
+		if ratio < lowest:
+			lowest = ratio
+			ally = other
+	if not ally:
+		_heal_cd = 0.25
+		return
+	_heal_cd = 9.0
+	var amount := minf(30.0, ally.max_hp * 0.12)
+	ally.hp += amount
+	ally._fill.size.x = 26.0 * ally.hp / ally.max_hp
+	Combat.popup_text(get_parent(), position + Vector2(0, -38), "潮愈", Color("98ffde"), 11)
+	Combat.damage_number(get_parent(), ally.position + Vector2(0, -20), amount, "heal")
+
+
 func _follow_path(delta: float) -> void:
 	if _spotted:
 		_chase_t -= delta
@@ -426,6 +470,8 @@ func _get_target() -> Node2D:
 	var nearest: Node2D
 	for actor in _targets():
 		if not actor or not actor.visible or (Lan.active and actor.hp <= 0.0):
+			continue
+		if actor.has_method("concealed") and actor.concealed():
 			continue
 		if not nearest or position.distance_squared_to(actor.position) < position.distance_squared_to(nearest.position):
 			nearest = actor
@@ -521,6 +567,9 @@ func _hit_target(t: Node2D) -> void:
 		t.on_perfect_dodge()
 		return
 	if t.has_method("take_damage"):
+		if has_status("blind") and rng.randf() < 0.3:
+			Combat.popup_text(get_parent(), t.position + Vector2(0, -20), "未命中", Color("dfc2ff"), 10)
+			return
 		var damage := atk
 		if t.has_method("get_element"):
 			damage *= PetData.multiplier(element, t.get_element())
@@ -576,7 +625,8 @@ func _spot_check() -> void:
 			for ally in get_tree().get_nodes_in_group("lan_allies"):
 				if ally.is_in_group("player") and ally.hp > 0.0:
 					dist = minf(dist, position.distance_to(ally.position))
-		if not _spotted and dist < 140.0:
+		var notice_range := 94.0 if family_id == "sandcrab" else 140.0
+		if not _spotted and dist < notice_range:
 			_spotted = true
 		elif _spotted and dist > 220.0 and taunt_t <= 0.0 and _alert_time <= 0.0:
 			_spotted = false

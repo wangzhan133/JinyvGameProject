@@ -175,8 +175,11 @@ func _update_partner() -> void:
 	var command: String = _hero.PET_CMDS[_hero.pet_cmd]
 	var action: String = _pet.role
 	if not _pet.skill_ids.is_empty():
-		var skill: Dictionary = SkillData.get_skill(_pet.skill_ids[0])
+		var id: String = "water_veil" if _pet.style == "support" and _hero.pet_cmd == 1 else _pet.skill_ids[0]
+		var skill: Dictionary = SkillData.get_skill(id)
 		action = "%s %s" % [skill.get("name", ""), _ready_in(_pet._skill_cd)]
+		if _pet.concealed():
+			action = "潜沙中"
 	_cmd.text = "%s %s  ·  %s" % [_keys.pet_cmd, command, action]
 
 

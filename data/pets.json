@@ -104,6 +104,48 @@
         {"id": "treant_3", "name": "古树王", "evolve_level": 0,
          "base": {"hp": 165, "atk": 32, "def": 36, "spd": 13}}
       ]
+    },
+    {
+      "id": "jelly",
+      "name": "灯水母",
+      "element": "water",
+      "combat": {
+        "style": "support",
+        "role": "续航辅助",
+        "preferred_dist": 90,
+        "skills": ["tide_heal", "water_veil", "glow_bubble"],
+        "passive": "tide_guard",
+        "tide_ult": "whale_light"
+      },
+      "forms": [
+        {"id": "jelly_1", "name": "灯水母", "evolve_level": 12,
+         "base": {"hp": 75, "atk": 8, "def": 14, "spd": 18}},
+        {"id": "jelly_2", "name": "月潮水母", "evolve_level": 24,
+         "base": {"hp": 108, "atk": 14, "def": 21, "spd": 23}},
+        {"id": "jelly_3", "name": "鲸灯母", "evolve_level": 0,
+         "base": {"hp": 152, "atk": 21, "def": 29, "spd": 29}}
+      ]
+    },
+    {
+      "id": "sandcrab",
+      "name": "沙蟹",
+      "element": "rock",
+      "combat": {
+        "style": "ambush",
+        "role": "潜沙伏击",
+        "preferred_dist": 24,
+        "skills": ["sand_ambush", "pincer"],
+        "passive": "camouflage",
+        "tide_ult": "sandstorm"
+      },
+      "forms": [
+        {"id": "sandcrab_1", "name": "沙蟹", "evolve_level": 12,
+         "base": {"hp": 90, "atk": 14, "def": 20, "spd": 12}},
+        {"id": "sandcrab_2", "name": "沙隐蟹", "evolve_level": 24,
+         "base": {"hp": 120, "atk": 22, "def": 28, "spd": 16}},
+        {"id": "sandcrab_3", "name": "沙暴蟹王", "evolve_level": 0,
+         "base": {"hp": 156, "atk": 31, "def": 37, "spd": 20}}
+      ]
     }
   ]
 }
