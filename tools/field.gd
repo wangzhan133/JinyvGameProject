@@ -138,7 +138,7 @@ func _on_resolved() -> void:
 		return
 	monsters_left -= 1
 	if monsters_left == 0:
-		GameState.reward(60, 4, "探索完成")
+		GameState.complete_outing(60, 4, "探索完成")
 
 
 func _floor_tile(x: int, y: int, noise: float) -> Vector2i:

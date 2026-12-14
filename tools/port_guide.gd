@@ -1,0 +1,182 @@
+extends CanvasLayer
+## 城门、商店和快捷入口使用主城同一套交互。
+
+const UI := preload("res://tools/harbor_ui.gd")
+const Rules := preload("res://tools/combat/trial_rules.gd")
+const Art := preload("res://tools/tide_art.gd")
+const WHALE = preload("res://assets/tide/whale_spirit.png")
+const DESTINATIONS := [
+	["plain", "南门 · 平原", "小火狐 / 岩壳虫 / 水滴猫"],
+	["forest", "北门 · 树林", "树妖 / 草芽兔 / 水滴猫"],
+	["home", "安澜居", "建造与种植"],
+	["herb", "药草堂", "购买潮露果"],
+	["pc", "精灵仓库", "存入或取出伙伴"],
+	["shop", "潮汐商店", "捕捉球与木甲"]
+]
+
+var _panel: Panel
+var _items: Control
+var _page := ""
+var _from_guide := false
+var _busy := false
+
+
+func _ready() -> void:
+	_panel = UI.modal(self, Vector2(578, 282))
+	_items = Control.new()
+	_panel.add_child(_items)
+
+
+func open(page: String, from_guide := false, notice := "") -> void:
+	if not _panel.visible and not GameState.open_panel(self):
+		return
+	_panel.show()
+	_page = page
+	_from_guide = from_guide
+	UI.clear(_items)
+	var name_text := "鲸落港 · 港口指南"
+	match page:
+		"arena":
+			name_text = "涨潮竞技场"
+			_trial()
+		"herb":
+			name_text = "药草堂"
+			_clinic(notice)
+		_:
+			_destinations()
+	UI.label(_items, Rect2(16, 10, 250, 27), name_text, 16)
+	UI.label(_items, Rect2(226, 12, 239, 23), "能量币 %d    潮露果 %d" % [
+		GameState.gold, GameState.dewfruit], 11, UI.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.button(_items, Rect2(478, 11, 84, 25), "返回  Esc" if _from_guide else "关闭  Esc", _escape, false, 11)
+
+
+func _destinations() -> void:
+	var arena := UI.button(_items, Rect2(16, 49, 186, 184), "", open.bind("arena", true), true)
+	var art := TextureRect.new()
+	art.texture = Art.region(WHALE, Rect2(28, 80, 720, 362))
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.position = Vector2(12, 8)
+	art.size = Vector2(162, 90)
+	arena.add_child(art)
+	UI.label(arena, Rect2(3, 98, 180, 24), "涨潮竞技场", 16, UI.SEA, HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(arena, Rect2(3, 127, 180, 19), "五波挑战 · 潮汐鲸影", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(arena, Rect2(3, 150, 180, 19), "按 1 选择难度", 10, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	for i in DESTINATIONS.size():
+		var data: Array = DESTINATIONS[i]
+		var at := Vector2(213 + (i % 2) * 179, 49 + floori(i / 2.0) * 64)
+		var b := UI.button(_items, Rect2(at, Vector2(170, 56)), "", _visit.bind(data[0]))
+		UI.label(b, Rect2(12, 6, 148, 22), data[1], 13)
+		UI.label(b, Rect2(12, 28, 148, 20), data[2], 10, UI.MUTED)
+	var growing := 0
+	var ripe := 0
+	for plot in GameState.home_buildings:
+		if plot.get("crop") == "growing":
+			growing += 1
+		elif plot.get("crop") == "ripe":
+			ripe += 1
+	var tip := "按 %s 整理行囊，选择一只伙伴出战。" % InputConfig.primary_text("bag")
+	if not GameState.pet_inst.is_empty():
+		tip = "出战   %s   Lv.%d" % [GameState.pet_inst.form_name, GameState.pet_inst.level]
+	if growing + ripe > 0:
+		tip += "     ·     农田   %d 块生长中，%d 块可收获" % [growing, ripe]
+	UI.label(_items, Rect2(16, 241, 546, 26), tip, 11, UI.MUTED)
+
+
+func _visit(action: String) -> void:
+	if action == "herb":
+		open(action, true)
+		return
+	var city := get_parent()
+	_close()
+	city.call("_do_action", action, {})
+
+
+func _trial() -> void:
+	for i in Rules.MODES.size():
+		var mode: Dictionary = Rules.MODES[i]
+		var prev: Dictionary = GameState.trial_records.get(mode.id, {})
+		var b := UI.button(_items, Rect2(16 + 184 * i, 49, 178, 164), "", _enter.bind(i))
+		var color: Color = [UI.SEA, UI.GOLD, UI.CORAL][i]
+		UI.label(b, Rect2(13, 9, 152, 27), "%d   %s" % [i + 1, mode.name], 16, color)
+		UI.label(b, Rect2(13, 39, 152, 20), "建议伙伴 Lv.%d" % mode.level, 11)
+		UI.rect(b, Rect2(13, 66, 150, 1), UI.EDGE)
+		UI.label(b, Rect2(13, 73, 152, 37), "经验 +%d\n能量币 +%d  ·  球 +%d" % [
+			mode.exp, mode.coins, mode.balls], 11, UI.TEXT)
+		var record := "等待首次通关"
+		if not prev.is_empty():
+			record = "最高 %d 分 · 通关 %d 次\n最快 %s" % [prev.score, prev.wins, Rules.clock_text(prev.time)]
+		UI.label(b, Rect2(13, 116, 158, 38), record, 10, UI.MUTED)
+	UI.label(_items, Rect2(16, 221, 546, 19), "点击难度或按 1–3 直接参赛  ·  免费入场  ·  五波全胜后领取奖励", 11, UI.SEA)
+	var partner := "单人出战" if GameState.pet_inst.is_empty() else "%s Lv.%d" % [
+		GameState.pet_inst.form_name, GameState.pet_inst.level]
+	UI.label(_items, Rect2(16, 244, 546, 21), "%s    ·    场内标记改为集火，捕捉暂停。每波结束可选一项强化。" % partner, 11, UI.MUTED)
+
+
+func _enter(index: int) -> void:
+	if _busy or index < 0 or index >= Rules.MODES.size():
+		return
+	_busy = true
+	GameState.trial_tier = index
+	_close()
+	var error := get_tree().change_scene_to_file("res://scenes/arena.tscn")
+	if error != OK:
+		_busy = false
+		open("arena")
+
+
+func _clinic(notice := "") -> void:
+	var card := UI.card(_items, Rect2(16, 50, 546, 123))
+	var fruit := TextureRect.new()
+	fruit.texture = Art.home_icon("fruit")
+	fruit.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fruit.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fruit.position = Vector2(13, 23)
+	fruit.size = Vector2(62, 70)
+	card.add_child(fruit)
+	UI.label(card, Rect2(86, 11, 261, 28), "潮露果", 16, UI.SEA)
+	UI.label(card, Rect2(86, 44, 264, 55), "野外或竞技场按 %s 恢复 %d 生命。\n每次出港或挑战限 1 个，满血时不消耗。" % [
+		InputConfig.primary_text("heal"), GameState.FRUIT_HEAL], 11)
+	var buy := UI.button(card, Rect2(368, 40, 161, 39), "购买 1 个 · %d 币" % GameState.FRUIT_PRICE, _buy, true)
+	buy.disabled = GameState.gold < GameState.FRUIT_PRICE
+	UI.label(_items, Rect2(17, 184, 544, 22), "也可以去安澜居放置农田，花 %d 能量币播种。" % GameState.SEED_PRICE, 12, UI.TEXT)
+	UI.label(_items, Rect2(17, 208, 544, 21), "完成一次野外探索或赢下竞技场后即可收获。", 11, UI.MUTED)
+	if buy.disabled and notice.is_empty():
+		notice = "能量币不足"
+	UI.label(_items, Rect2(17, 238, 351, 26), notice, 11, UI.GOLD)
+	UI.button(_items, Rect2(414, 235, 148, 30), "前往安澜居", _visit.bind("home"), false, 11)
+
+
+func _buy() -> void:
+	if GameState.buy_fruit():
+		open("herb", _from_guide, "已购买潮露果 ×1")
+
+
+func _escape() -> void:
+	if _from_guide:
+		open("guide")
+	else:
+		_close()
+
+
+func _close() -> void:
+	_panel.hide()
+	_page = ""
+	GameState.close_panel(self)
+
+
+func _input(event: InputEvent) -> void:
+	if not _panel.visible:
+		return
+	if InputConfig.pressed_event(event, "map_return") or InputConfig.pressed_event(event, "interact"):
+		get_viewport().set_input_as_handled()
+		_close()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var k: int = event.physical_keycode if event.physical_keycode else event.keycode
+		if k == KEY_1 and _page == "guide":
+			get_viewport().set_input_as_handled()
+			open("arena", true)
+		elif k >= KEY_1 and k <= KEY_3 and _page == "arena":
+			get_viewport().set_input_as_handled()
+			_enter(k - KEY_1)

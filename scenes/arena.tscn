@@ -1,0 +1,51 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools/arena.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/tide/tide_arena.png" id="2"]
+[ext_resource type="Script" path="res://tools/hero.gd" id="3"]
+[ext_resource type="Script" path="res://tools/pet.gd" id="4"]
+[ext_resource type="Script" path="res://tools/hud.gd" id="5"]
+[ext_resource type="PackedScene" path="res://scenes/bag_ui.tscn" id="6"]
+[ext_resource type="Script" path="res://tools/trial_ui.gd" id="7"]
+
+[sub_resource type="RectangleShape2D" id="body"]
+size = Vector2(10, 6)
+
+[node name="Arena" type="Node2D" groups=["trial"]]
+y_sort_enabled = true
+script = ExtResource("1")
+
+[node name="Stage" type="Sprite2D" parent="."]
+z_index = -10
+position = Vector2(320, 180)
+texture = ExtResource("2")
+
+[node name="Player" type="CharacterBody2D" parent="."]
+position = Vector2(320, 210)
+script = ExtResource("3")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="Player"]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Player"]
+position = Vector2(0, 8)
+shape = SubResource("body")
+
+[node name="Camera2D" type="Camera2D" parent="Player"]
+top_level = true
+position = Vector2(320, 180)
+
+[node name="Pet" type="CharacterBody2D" parent="."]
+position = Vector2(290, 220)
+collision_layer = 0
+collision_mask = 0
+script = ExtResource("4")
+
+[node name="Sprite2D" type="Sprite2D" parent="Pet"]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("5")
+
+[node name="Bag" parent="." instance=ExtResource("6")]
+
+[node name="TrialUI" type="CanvasLayer" parent="."]
+script = ExtResource("7")

@@ -14,7 +14,7 @@ func _physics_process(delta: float) -> void:
 		return
 	position += dir * speed * delta
 	for m in get_tree().get_nodes_in_group("monsters"):
-		if is_instance_valid(m) and not m.is_queued_for_deletion() and position.distance_to(m.position) < 14.0:
+		if is_instance_valid(m) and not m.is_queued_for_deletion() and position.distance_to(m.position) < float(m.hit_radius):
 			m.take_hit(damage, global_position)
 			var par := get_parent()
 			if par:

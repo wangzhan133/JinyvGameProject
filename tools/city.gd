@@ -1,8 +1,9 @@
 extends Node2D
 ## 主城：鲸落港（Whale-Fall Harbor）
-## 60x40 tile；12 栋建筑 + 钟楼 + 鲸骨喷泉 + 进化祭坛 + 南北两门。
+## 60 × 40 格，14 栋建筑、钟楼、鲸骨喷泉、进化祭坛和南北两门。
 ## 布局见 游戏策划/鲸域-主城鲸落港规划v1.0.md
 
+const Art := preload("res://tools/tide_art.gd")
 const UI := preload("res://tools/harbor_ui.gd")
 const T := 16
 const MAP_W := 60
@@ -14,6 +15,7 @@ var _toast: Label
 var _btn: Button
 var _pc_ui: Node
 var _shop_ui: Node
+var _guide: CanvasLayer
 var _font: Font
 var _route: Label
 var _toast_t := 0.0
@@ -21,35 +23,21 @@ var _spots: Array = []
 var _spawn := SPAWN
 
 # 建筑：tile = 左上角，size = 宽高（tile）
-var BUILDINGS := [
-	{"id": "council", "name": "航路公所", "tile": Vector2i(17, 3), "size": Vector2i(9, 5),
-		"roof": Color(0.28, 0.38, 0.56), "wall": Color(0.88, 0.85, 0.76)},
-	{"id": "watch", "name": "守潮哨站", "tile": Vector2i(32, 4), "size": Vector2i(7, 4),
-		"roof": Color(0.22, 0.42, 0.44), "wall": Color(0.86, 0.83, 0.74)},
-	{"id": "house1", "name": "渔火小院", "tile": Vector2i(4, 4), "size": Vector2i(6, 4),
-		"roof": Color(0.54, 0.35, 0.26), "wall": Color(0.90, 0.86, 0.78)},
-	{"id": "house2", "name": "晒网人家", "tile": Vector2i(45, 4), "size": Vector2i(6, 4),
-		"roof": Color(0.58, 0.40, 0.30), "wall": Color(0.90, 0.86, 0.78)},
-	{"id": "lab", "name": "潮生研究所", "tile": Vector2i(4, 11), "size": Vector2i(10, 6),
-		"roof": Color(0.34, 0.34, 0.60), "wall": Color(0.90, 0.90, 0.92)},
-	{"id": "ear", "name": "听潮居", "tile": Vector2i(16, 12), "size": Vector2i(6, 5),
-		"roof": Color(0.42, 0.32, 0.52), "wall": Color(0.88, 0.84, 0.80)},
-	{"id": "shop", "name": "潮汐杂货", "tile": Vector2i(35, 11), "size": Vector2i(8, 6),
-		"roof": Color(0.78, 0.50, 0.24), "wall": Color(0.92, 0.86, 0.74)},
-	{"id": "smith", "name": "铁砧铺", "tile": Vector2i(47, 11), "size": Vector2i(8, 6),
-		"roof": Color(0.50, 0.30, 0.24), "wall": Color(0.82, 0.78, 0.72)},
-	{"id": "home", "name": "安澜居", "tile": Vector2i(4, 20), "size": Vector2i(8, 6),
-		"roof": Color(0.72, 0.60, 0.36), "wall": Color(0.92, 0.88, 0.80)},
-	{"id": "herb", "name": "药草堂", "tile": Vector2i(16, 21), "size": Vector2i(6, 5),
-		"roof": Color(0.36, 0.54, 0.34), "wall": Color(0.88, 0.86, 0.78)},
-	{"id": "dock", "name": "深潜坞", "tile": Vector2i(34, 21), "size": Vector2i(9, 6),
-		"roof": Color(0.24, 0.46, 0.52), "wall": Color(0.80, 0.78, 0.70)},
-	{"id": "arena", "name": "涨潮竞技场", "tile": Vector2i(46, 20), "size": Vector2i(10, 7),
-		"roof": Color(0.66, 0.28, 0.26), "wall": Color(0.84, 0.80, 0.72)},
-	{"id": "house3", "name": "潮声小筑", "tile": Vector2i(4, 30), "size": Vector2i(6, 5),
-		"roof": Color(0.56, 0.38, 0.28), "wall": Color(0.90, 0.86, 0.78)},
-	{"id": "house4", "name": "盐工家", "tile": Vector2i(45, 30), "size": Vector2i(6, 5),
-		"roof": Color(0.52, 0.36, 0.28), "wall": Color(0.90, 0.86, 0.78)},
+const BUILDINGS := [
+	{"id": "council", "name": "航路公所", "tile": Vector2i(17, 3), "size": Vector2i(9, 5)},
+	{"id": "watch", "name": "守潮哨站", "tile": Vector2i(32, 4), "size": Vector2i(7, 4)},
+	{"id": "house1", "name": "渔火小院", "tile": Vector2i(4, 4), "size": Vector2i(6, 4)},
+	{"id": "house2", "name": "晒网人家", "tile": Vector2i(45, 4), "size": Vector2i(6, 4)},
+	{"id": "lab", "name": "潮生研究所", "tile": Vector2i(4, 11), "size": Vector2i(10, 6)},
+	{"id": "ear", "name": "听潮居", "tile": Vector2i(16, 12), "size": Vector2i(6, 5)},
+	{"id": "shop", "name": "潮汐杂货", "tile": Vector2i(35, 11), "size": Vector2i(8, 6)},
+	{"id": "smith", "name": "铁砧铺", "tile": Vector2i(47, 11), "size": Vector2i(8, 6)},
+	{"id": "home", "name": "安澜居", "tile": Vector2i(4, 20), "size": Vector2i(8, 6)},
+	{"id": "herb", "name": "药草堂", "tile": Vector2i(16, 21), "size": Vector2i(6, 5)},
+	{"id": "dock", "name": "深潜坞", "tile": Vector2i(34, 21), "size": Vector2i(9, 6)},
+	{"id": "arena", "name": "涨潮竞技场", "tile": Vector2i(46, 20), "size": Vector2i(10, 7)},
+	{"id": "house3", "name": "潮声小筑", "tile": Vector2i(4, 30), "size": Vector2i(6, 5)},
+	{"id": "house4", "name": "盐工家", "tile": Vector2i(45, 30), "size": Vector2i(6, 5)},
 ]
 
 
@@ -68,6 +56,8 @@ func _ready() -> void:
 	if not GameState.return_message.is_empty():
 		_show_toast(GameState.return_message, 5.5)
 		GameState.return_message = ""
+	else:
+		_show_toast("按 %s 打开港口指南  ·  挑战潮汐鲸影，或回安澜居种植潮露果" % InputConfig.primary_text("map_return"), 4.0)
 
 
 # ---------------------------------------------------------------- 地形
@@ -219,17 +209,6 @@ func _rect(pos: Vector2, size: Vector2, color: Color) -> Polygon2D:
 	return p
 
 
-func _circle(center: Vector2, radius: float, color: Color, segs: int = 20) -> Polygon2D:
-	var p := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for i in segs:
-		var a := TAU * float(i) / float(segs)
-		pts.append(center + Vector2(cos(a), sin(a)) * radius)
-	p.polygon = pts
-	p.color = color
-	return p
-
-
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -243,297 +222,92 @@ func _label(text: String, size: int, color: Color) -> Label:
 	return l
 
 
+func _art(id: String, base: Vector2, size: Vector2) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.texture = Art.harbor_icon(id)
+	sprite.scale = size / sprite.texture.get_size()
+	sprite.position = base - Vector2(0, size.y * 0.5)
+	return sprite
+
+
+func _plate(text: String, pos: Vector2, color := Color("fff4d4")) -> Label:
+	var label := _label(text, 10, color)
+	label.position = pos - Vector2(52, 16)
+	label.size = Vector2(104, 15)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return label
+
+
 func _make_building(b: Dictionary) -> Node2D:
-	var root := Node2D.new()
-	root.name = String(b["id"])
-	var tile: Vector2i = b["tile"]
-	var size: Vector2i = b["size"]
-	var w := float(size.x * T)
-	var h := float(size.y * T)
-	root.position = Vector2(float(tile.x * T), float((tile.y + size.y) * T))
-
-	var roof: Color = b["roof"]
-	var wall: Color = b["wall"]
-
-	# 落影
-	root.add_child(_rect(Vector2(5, -h + 8), Vector2(w, h - 14), Color(0, 0, 0, 0.16)))
-
-	# 墙身（下半 20px）
-	var wall_h := 20.0
-	root.add_child(_rect(Vector2(0, -wall_h), Vector2(w, wall_h), wall))
-	root.add_child(_rect(Vector2(0, -3), Vector2(w, 3), Color(0, 0, 0, 0.16)))
-
-	# 屋顶
-	var roof_h := h - wall_h
-	root.add_child(_rect(Vector2(0, -h), Vector2(w, roof_h), roof))
-	root.add_child(_rect(Vector2(0, -h), Vector2(w, 4), roof.lightened(0.25)))
-	root.add_child(_rect(Vector2(0, -h + roof_h - 3), Vector2(w, 3), roof.darkened(0.28)))
-
-	# 瓦纹
-	var wy := -h + 13.0
-	while wy < -h + roof_h - 10.0:
-		root.add_child(_rect(Vector2(4, wy), Vector2(w - 8, 1), roof.darkened(0.10)))
-		wy += 9.0
-
-	# 烟囱
-	if w >= 90.0:
-		var cx := w - 26.0
-		root.add_child(_rect(Vector2(cx, -h + 5), Vector2(9, 15), Color(0.42, 0.32, 0.28)))
-		root.add_child(_rect(Vector2(cx - 1, -h + 3), Vector2(11, 4), Color(0.30, 0.22, 0.20)))
-
-	# 门
-	var door_w := 18.0
-	var dx := w * 0.5 - door_w * 0.5
-	root.add_child(_rect(Vector2(dx - 2, -17), Vector2(door_w + 4, 17), Color(0.24, 0.18, 0.14)))
-	root.add_child(_rect(Vector2(dx, -15), Vector2(door_w, 15), Color(0.40, 0.28, 0.18)))
-	root.add_child(_rect(Vector2(dx + door_w - 4, -9), Vector2(2, 2), Color(0.88, 0.76, 0.40)))
-
-	# 窗
-	var win_color := Color(0.55, 0.76, 0.92)
-	if w >= 110.0:
-		root.add_child(_rect(Vector2(dx - 26, -16), Vector2(9, 8), Color(0.26, 0.20, 0.16)))
-		root.add_child(_rect(Vector2(dx - 25, -15), Vector2(7, 6), win_color))
-		root.add_child(_rect(Vector2(dx + door_w + 17, -16), Vector2(9, 8), Color(0.26, 0.20, 0.16)))
-		root.add_child(_rect(Vector2(dx + door_w + 18, -15), Vector2(7, 6), win_color))
-	elif w >= 80.0:
-		root.add_child(_rect(Vector2(dx - 24, -16), Vector2(8, 8), Color(0.26, 0.20, 0.16)))
-		root.add_child(_rect(Vector2(dx - 23, -15), Vector2(6, 6), win_color))
-
-	# 门牌（名字，挂在屋顶上方）
-	var plate := _label(String(b["name"]), 11, Color(0.98, 0.96, 0.90))
-	plate.position = Vector2(0, -h - 17)
-	plate.size = Vector2(w, 14)
-	plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(plate)
-
-	# 碰撞
+	var building := Node2D.new()
+	building.name = b.id
+	var id: String = b.id
+	if id in ["house1", "house3"]:
+		id = "fish"
+	elif id in ["house2", "house4"]:
+		id = "guest"
+	var w := float(b.size.x * T)
+	var h := float(b.size.y * T)
+	building.position = Vector2(b.tile.x * T + w / 2.0, b.tile.y * T + h)
+	var region: Rect2 = Art.FACADES[id]
+	var height := clampf(region.size.y * (w + 6) / region.size.x, h * 0.77, h + 5)
+	var shadow := _rect(Vector2(-w * 0.43, -10), Vector2(w * 0.90, 13), Color("16333d4b"))
+	building.add_child(shadow)
+	building.add_child(_art(id, Vector2(0, 2), Vector2(w + 6, height)))
+	var active := id in ["arena", "home", "lab", "shop", "herb", "smith", "watch"]
+	building.add_child(_plate(str(b.name), Vector2(0, -height), Color("fff1c6") if active else Color("d4e2ec")))
 	var body := StaticBody2D.new()
-	body.position = Vector2(w * 0.5, -h * 0.5)
 	var cs := CollisionShape2D.new()
-	var rs := RectangleShape2D.new()
-	rs.size = Vector2(w - 6, h + 2)
-	cs.shape = rs
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(w - 7, height - 9)
+	body.position = Vector2(0, -shape.size.y * 0.5)
+	cs.shape = shape
 	body.add_child(cs)
-	root.add_child(body)
-
-	return root
-
-
-# ---------------------------------------------------------------- 地标
-
-func _make_tower() -> Node2D:
-	var root := Node2D.new()
-	root.name = "Tower"
-	var w := 4 * T
-	var h := 4 * T
-	root.position = Vector2(24 * T + w * 0.5, (14 + 4) * T)
-
-	root.add_child(_circle(Vector2(3, -2), w * 0.52, Color(0, 0, 0, 0.16), 18))
-	root.add_child(_rect(Vector2(-w * 0.5, -16), Vector2(w, 16), Color(0.62, 0.60, 0.56)))
-	root.add_child(_rect(Vector2(-w * 0.34, -h + 6), Vector2(w * 0.68, h - 22), Color(0.82, 0.79, 0.72)))
-	# 钟面
-	root.add_child(_circle(Vector2(0, -h + 30), 11, Color(0.30, 0.26, 0.22), 16))
-	root.add_child(_circle(Vector2(0, -h + 30), 9, Color(0.96, 0.92, 0.78), 16))
-	root.add_child(_rect(Vector2(-1, -h + 21), Vector2(2, 10), Color(0.30, 0.26, 0.22)))
-	root.add_child(_rect(Vector2(0, -h + 26), Vector2(6, 2), Color(0.30, 0.26, 0.22)))
-	# 尖顶
-	var spire := Polygon2D.new()
-	spire.polygon = PackedVector2Array([
-		Vector2(-w * 0.42, -h + 4), Vector2(w * 0.42, -h + 4), Vector2(0, -h - 18)
-	])
-	spire.color = Color(0.34, 0.44, 0.60)
-	root.add_child(spire)
-	# 鲸尾风向标
-	root.add_child(_rect(Vector2(-2, -h - 24), Vector2(4, 8), Color(0.72, 0.70, 0.64)))
-
-	var plate := _label("潮汐钟楼", 11, Color(1.0, 0.94, 0.70))
-	plate.position = Vector2(-w * 0.5 - 6, -h - 48)
-	plate.size = Vector2(w + 12, 14)
-	plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(plate)
-	return root
+	building.add_child(body)
+	return building
 
 
-func _make_fountain() -> Node2D:
-	var root := Node2D.new()
-	root.name = "Fountain"
-	var w := 4 * T
-	root.position = Vector2(30 * T + w * 0.5, (20 + 4) * T)
-	root.add_child(_circle(Vector2(2, 0), 31, Color(0, 0, 0, 0.16), 20))
-	root.add_child(_circle(Vector2(0, -8), 31, Color(0.70, 0.68, 0.63), 20))
-	root.add_child(_circle(Vector2(0, -8), 25, Color(0.32, 0.62, 0.82), 20))
-	root.add_child(_circle(Vector2(-6, -14), 12, Color(0.50, 0.78, 0.94), 16))
-	# 鲸尾雕塑
-	var bone := Color(0.96, 0.94, 0.86)
-	root.add_child(_rect(Vector2(-2, -40), Vector2(4, 32), bone))
-	var fin_l := Polygon2D.new()
-	fin_l.polygon = PackedVector2Array([
-		Vector2(0, -40), Vector2(0, -22), Vector2(-15, -17), Vector2(-12, -34)
-	])
-	fin_l.color = bone
-	root.add_child(fin_l)
-	var fin_r := Polygon2D.new()
-	fin_r.polygon = PackedVector2Array([
-		Vector2(0, -40), Vector2(0, -22), Vector2(15, -17), Vector2(12, -34)
-	])
-	fin_r.color = bone
-	root.add_child(fin_r)
-	root.add_child(_circle(Vector2(-9, -45), 3, Color(0.70, 0.90, 1.0, 0.75), 8))
-	root.add_child(_circle(Vector2(10, -43), 2, Color(0.70, 0.90, 1.0, 0.75), 8))
+func _landmark(id: String, pos: Vector2, size: Vector2, title: String, radius: float) -> Node2D:
+	var marker := Node2D.new()
+	marker.name = id
+	marker.position = pos
+	var foot := Vector2(0, maxf(0.0, radius - 8.0))
+	marker.add_child(_art(id, foot, size))
+	marker.add_child(_plate(title, foot - Vector2(0, size.y), Color("bcefff")))
+	if radius > 0:
+		var body := StaticBody2D.new()
+		body.position.y = -8
+		var cs := CollisionShape2D.new()
+		var shape := CircleShape2D.new()
+		shape.radius = radius
+		cs.shape = shape
+		body.add_child(cs)
+		marker.add_child(body)
+	return marker
 
-	var plate := _label("鲸骨喷泉", 10, Color(0.92, 0.96, 1.0))
-	plate.position = Vector2(-31, -58)
-	plate.size = Vector2(62, 13)
-	plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(plate)
-
-	var body := StaticBody2D.new()
-	body.position = Vector2(0, -8)
-	var cs := CollisionShape2D.new()
-	var circle := CircleShape2D.new()
-	circle.radius = 27.0
-	cs.shape = circle
-	body.add_child(cs)
-	root.add_child(body)
-	return root
-
-
-func _make_altar() -> Node2D:
-	var root := Node2D.new()
-	root.name = "Altar"
-	var w := 5 * T
-	var h := 5 * T
-	root.position = Vector2(16 * T + w * 0.5, (29 + 5) * T)
-	root.add_child(_circle(Vector2(2, 0), w * 0.5, Color(0, 0, 0, 0.16), 20))
-	root.add_child(_circle(Vector2(0, -8), w * 0.5, Color(0.66, 0.64, 0.60), 20))
-	root.add_child(_circle(Vector2(0, -8), w * 0.36, Color(0.30, 0.32, 0.44), 20))
-	root.add_child(_circle(Vector2(0, -10), w * 0.24, Color(0.44, 0.62, 0.86, 0.7), 18))
-	# 中央晶石
-	var gem := Polygon2D.new()
-	gem.polygon = PackedVector2Array([
-		Vector2(0, -46), Vector2(8, -34), Vector2(0, -22), Vector2(-8, -34)
-	])
-	gem.color = Color(0.62, 0.88, 1.0)
-	root.add_child(gem)
-
-	var plate := _label("进化祭坛", 11, Color(0.78, 0.92, 1.0))
-	plate.position = Vector2(-w * 0.5, -h - 26)
-	plate.size = Vector2(w, 14)
-	plate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(plate)
-
-	var body := StaticBody2D.new()
-	body.position = Vector2(0, -8)
-	var cs := CollisionShape2D.new()
-	var circle := CircleShape2D.new()
-	circle.radius = 36.0
-	cs.shape = circle
-	body.add_child(cs)
-	root.add_child(body)
-	return root
-
-
-# ---------------------------------------------------------------- 城门
 
 func _make_gate(x_center: float, y_base: float, gate_name: String) -> Node2D:
-	var root := Node2D.new()
-	root.name = "Gate_" + gate_name
-	root.position = Vector2(x_center, y_base)
-	var pw := 10.0
-	var ph := 46.0
-	for side in [-1, 1]:
-		root.add_child(_rect(Vector2(side * 22 - pw * 0.5, -ph), Vector2(pw, ph), Color(0.58, 0.56, 0.52)))
-		root.add_child(_rect(Vector2(side * 22 - pw * 0.5 - 1, -ph - 3), Vector2(pw + 2, 4), Color(0.46, 0.44, 0.41)))
-	root.add_child(_rect(Vector2(-30, -ph - 16), Vector2(60, 18), Color(0.40, 0.34, 0.30)))
-	root.add_child(_rect(Vector2(-28, -ph - 14), Vector2(56, 3), Color(0.56, 0.48, 0.40)))
-
-	var city := _label("鲸 落 港", 11, Color(1.0, 0.92, 0.62))
-	city.position = Vector2(-30, -ph - 15)
-	city.size = Vector2(60, 12)
-	city.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(city)
-
-	var tag := _label(gate_name, 10, Color(0.94, 0.92, 0.84))
-	tag.position = Vector2(-30, -ph + 2)
-	tag.size = Vector2(60, 12)
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(tag)
-	return root
-
-
-# ---------------------------------------------------------------- 道具
-
-func _make_lamp(pos: Vector2) -> Node2D:
-	var root := Node2D.new()
-	root.position = pos
-	root.add_child(_rect(Vector2(-1, -20), Vector2(2, 20), Color(0.30, 0.28, 0.26)))
-	root.add_child(_circle(Vector2(0, -22), 4, Color(1.0, 0.90, 0.55, 0.35), 10))
-	root.add_child(_circle(Vector2(0, -22), 2, Color(1.0, 0.94, 0.72), 8))
-	return root
-
-
-func _make_bench(pos: Vector2) -> Node2D:
-	var root := Node2D.new()
-	root.position = pos
-	root.add_child(_rect(Vector2(-11, -8), Vector2(22, 4), Color(0.52, 0.36, 0.24)))
-	root.add_child(_rect(Vector2(-10, -11), Vector2(20, 3), Color(0.62, 0.44, 0.30)))
-	root.add_child(_rect(Vector2(-10, -4), Vector2(2, 4), Color(0.34, 0.26, 0.20)))
-	root.add_child(_rect(Vector2(8, -4), Vector2(2, 4), Color(0.34, 0.26, 0.20)))
-	return root
-
-
-func _make_signpost(pos: Vector2) -> Node2D:
-	var root := Node2D.new()
-	root.name = "Signpost"
-	root.position = pos
-	root.add_child(_rect(Vector2(-1, -22), Vector2(3, 22), Color(0.42, 0.30, 0.20)))
-	root.add_child(_rect(Vector2(-16, -30), Vector2(32, 12), Color(0.66, 0.50, 0.32)))
-	root.add_child(_rect(Vector2(-16, -30), Vector2(32, 2), Color(0.78, 0.62, 0.42)))
-	var l := _label("城 图", 8, Color(0.26, 0.16, 0.08))
-	l.position = Vector2(-16, -30)
-	l.size = Vector2(32, 12)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(l)
-	return root
-
-
-func _make_npc(pos: Vector2, npc_name: String, body_color: Color) -> Node2D:
-	var root := Node2D.new()
-	root.position = pos
-	root.add_child(_rect(Vector2(-2, -15), Vector2(5, 10), body_color))
-	root.add_child(_rect(Vector2(-2, -19), Vector2(2, 4), Color(0.94, 0.82, 0.70)))
-	root.add_child(_rect(Vector2(-5, -25), Vector2(10, 8), Color(0.94, 0.82, 0.70)))
-	root.add_child(_rect(Vector2(-5, -27), Vector2(10, 3), Color(0.26, 0.22, 0.20)))
-	var l := _label(npc_name, 8, Color(0.98, 0.95, 0.84))
-	l.position = Vector2(-32, -42)
-	l.size = Vector2(64, 11)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(l)
-	return root
+	var gate := Node2D.new()
+	gate.position = Vector2(x_center, y_base)
+	gate.add_child(_art("gate", Vector2(0, 2), Vector2(91, 74)))
+	gate.add_child(_plate(gate_name, Vector2(0, -35)))
+	return gate
 
 
 func _make_tree(tx: int, ty: int) -> Node2D:
-	var root := Node2D.new()
-	root.name = "Tree"
-	root.position = Vector2(tx * T, ty * T)
-	var crown := Sprite2D.new()
-	var tex: Texture2D = load("res://assets/pixels/tiles3.png")
-	var at := AtlasTexture.new()
-	at.atlas = tex
-	at.region = Rect2(0, 4 * T, 2 * T, 2 * T)
-	crown.texture = at
-	crown.position = Vector2(T, 0)
-	root.add_child(crown)
-	root.add_child(_rect(Vector2(-3, 1), Vector2(6, 12), Color(0.44, 0.32, 0.20)))
 	var body := StaticBody2D.new()
-	body.position = Vector2(0, 10)
+	body.position = Vector2(tx * T, ty * T + 10)
+	var crown := Sprite2D.new()
+	crown.texture = Art.home_icon("tree")
+	crown.position.y = -14
+	crown.scale = Vector2(42, 44) / crown.texture.get_size()
+	body.add_child(crown)
 	var cs := CollisionShape2D.new()
-	var rs := RectangleShape2D.new()
-	rs.size = Vector2(14, 10)
-	cs.shape = rs
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(14, 10)
+	cs.shape = shape
 	body.add_child(cs)
-	root.add_child(body)
-	return root
+	return body
 
 
 # ---------------------------------------------------------------- 场景装配
@@ -563,25 +337,25 @@ func _build_props() -> void:
 	for b in BUILDINGS:
 		add_child(_make_building(b))
 
-	add_child(_make_tower())
-	add_child(_make_fountain())
-	add_child(_make_altar())
+	add_child(_landmark("tower", Vector2(26 * T, 18 * T), Vector2(55, 94), "潮汐钟楼", 0))
+	add_child(_landmark("fountain", Vector2(32 * T, 24 * T), Vector2(68, 65), "鲸骨喷泉", 27))
+	add_child(_landmark("altar", Vector2(18.5 * T, 34 * T), Vector2(70, 86), "进化祭坛", 36))
 	add_child(_make_gate(28.5 * T + 8, 38.0 * T, "落潮门"))
 	add_child(_make_gate(28.5 * T + 8, 5.0 * T, "望林门"))
 
 	for p in [Vector2(25 * T, 15 * T), Vector2(32.5 * T, 15 * T),
 			Vector2(25 * T, 22.5 * T), Vector2(32.5 * T, 22.5 * T)]:
-		add_child(_make_lamp(p))
-	add_child(_make_bench(Vector2(26 * T, 19.5 * T)))
-	add_child(_make_bench(Vector2(31.5 * T, 19.5 * T)))
-	add_child(_make_signpost(Vector2(23.5 * T, 21 * T)))
+		add_child(_art("lamp", p, Vector2(15, 28)))
+	add_child(_art("bench", Vector2(26 * T, 19.5 * T), Vector2(28, 19)))
+	add_child(_art("bench", Vector2(31.5 * T, 19.5 * T), Vector2(28, 19)))
+	add_child(_landmark("map", Vector2(23.5 * T, 21 * T), Vector2(32, 30), "港口指南", 0))
 
 	for t in [Vector2i(11, 3), Vector2i(40, 3), Vector2i(54, 3),
 			Vector2i(11, 30), Vector2i(23, 31), Vector2i(52, 30)]:
 		add_child(_make_tree(t.x, t.y))
 
-	add_child(_make_npc(Vector2(600, 286), "潮汐商人", Color(0.90, 0.70, 0.22)))
-	add_child(_make_npc(Vector2(184, 286), "精灵仓库", Color(0.42, 0.56, 0.82)))
+	add_child(_landmark("seller", Vector2(582, 299), Vector2(33, 36), "潮汐商人", 0))
+	add_child(_landmark("keeper", Vector2(184, 299), Vector2(26, 40), "精灵仓库", 0))
 
 	_build_spots()
 	_build_uis()
@@ -603,6 +377,10 @@ func _build_spots() -> void:
 				_spots.append({"pos": door, "label": "精灵仓库", "action": "pc"})
 			"home":
 				_spots.append({"pos": door, "label": "进入安澜居", "action": "home"})
+			"arena":
+				_spots.append({"pos": door, "label": "参加涨潮竞技场", "action": "arena"})
+			"herb":
+				_spots.append({"pos": door, "label": "药草堂 · 潮露果", "action": "herb"})
 			"watch":
 				_spots.append({"pos": door, "label": "查看出港告示", "action": "notice"})
 			_:
@@ -615,6 +393,10 @@ func _build_spots() -> void:
 
 
 func _build_uis() -> void:
+	_guide = preload("res://tools/port_guide.gd").new()
+	_guide.name = "PortGuide"
+	add_child(_guide)
+
 	var pc := CanvasLayer.new()
 	pc.name = "PcUI"
 	pc.set_script(load("res://tools/pc_ui.gd"))
@@ -653,7 +435,7 @@ func _build_hud() -> void:
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint = UI.label(top, Rect2(10, 0, 305, 24), "", 11, UI.GOLD)
 	_route = UI.label(top, Rect2(275, 0, 339, 24), "", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
-	_toast = UI.label(hud, Rect2(36, 267, 568, 44), "", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_toast = UI.label(hud, Rect2(78, 272, 484, 41), "", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_toast.add_theme_stylebox_override("normal", UI.box(Color("0c2234f5"), UI.EDGE))
 	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_toast.hide()
@@ -673,11 +455,16 @@ func _physics_process(delta: float) -> void:
 	_hint.text = "鲸落港    能量币 %d    捕捉球 %d    图鉴 %d/%d" % [
 		GameState.gold, GameState.balls, GameState.dex_count(), PetData.families().size()
 	]
-	_route.text = "↑ 树林    ↓ 平原     %s 交互    %s 行囊    Esc 菜单" % [key, InputConfig.primary_text("bag")]
+	_route.text = "↑ 树林  ↓ 平原    %s 交互    %s 行囊    %s 港口指南" % [
+		key, InputConfig.primary_text("bag"), InputConfig.primary_text("map_return")
+	]
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if InputConfig.pressed_event(event, "interact"):
+	if InputConfig.pressed_event(event, "map_return"):
+		get_viewport().set_input_as_handled()
+		_guide.open("guide")
+	elif InputConfig.pressed_event(event, "interact"):
 		get_viewport().set_input_as_handled()
 		_on_button()
 
@@ -708,7 +495,9 @@ func _do_action(action: String, _spot: Dictionary) -> void:
 		"home":
 			get_tree().change_scene_to_file("res://scenes/home.tscn")
 		"map":
-			_show_toast("北门通往树林，南门通往平原。\n西边的潮生研究所可存取精灵，东边的潮汐商店可补给。", 6.0)
+			_guide.open("guide")
+		"herb", "arena":
+			_guide.open(action)
 		"notice":
 			_show_toast("每片野外有 6 只精灵，全部击败或捕捉即可领取探索奖励。\n%s 标记目标让伙伴留血，%s 朝鼠标方向投球。" % [
 				InputConfig.primary_text("mark"), InputConfig.primary_text("catch")], 6.0)
@@ -739,6 +528,8 @@ func _show_toast(text: String, dur: float) -> void:
 	if _toast == null:
 		return
 	_toast.text = text
+	_toast.size.y = 41 if text.contains("\n") else 27
+	_toast.position.y = 314 - _toast.size.y
 	_toast_t = dur
 	_toast.visible = true
 

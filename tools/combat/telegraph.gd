@@ -29,6 +29,8 @@ func setup(p_kind: String, p_dir: Vector2, p_radius: float, p_length: float, p_d
 func covers(world_pos: Vector2) -> bool:
 	var local := to_local(world_pos)
 	match kind:
+		"outer":
+			return local.length() > radius
 		"line":
 			return local.x >= 0.0 and local.x <= length and absf(local.y) <= width * 0.5
 		"fan":
@@ -49,6 +51,17 @@ func _draw() -> void:
 	var fill := Color(color, 0.16 + 0.22 * progress)
 	var edge := Color(color, 0.9)
 	match kind:
+		"outer":
+			# 从危险区向内缩的亮环是倒计时，青色内圈始终为安全区。
+			var safe := Color("75ffdc")
+			draw_circle(Vector2.ZERO, radius, Color(safe, 0.09))
+			draw_arc(Vector2.ZERO, radius, 0, TAU, 64, safe, 2.0)
+			var segments := 64
+			for i in segments:
+				var a := Vector2.from_angle(TAU * i / segments)
+				var b := Vector2.from_angle(TAU * (i + 1) / segments)
+				draw_colored_polygon(PackedVector2Array([a * radius, b * radius, b * 480.0, a * 480.0]), fill)
+			draw_arc(Vector2.ZERO, lerpf(340, radius, progress), 0, TAU, 80, edge, 3.0)
 		"line":
 			var rect := Rect2(0, -width * 0.5, length, width)
 			draw_rect(rect, fill)

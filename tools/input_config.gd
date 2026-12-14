@@ -8,7 +8,7 @@ const SAVE_PATH := "user://controls.json"
 const ACTION_ORDER := [
 	"move_up", "move_down", "move_left", "move_right",
 	"attack", "dash", "skill", "pet_cmd", "mark", "catch",
-	"interact", "bag", "map_return",
+	"interact", "bag", "map_return", "heal",
 ]
 
 const DEFAULTS := {
@@ -24,7 +24,8 @@ const DEFAULTS := {
 	"catch": {"name": "投球", "keys": [KEY_Q], "mouse": -1},
 	"interact": {"name": "交互", "keys": [KEY_F], "mouse": -1},
 	"bag": {"name": "背包", "keys": [KEY_TAB], "mouse": -1},
-	"map_return": {"name": "回城（野外）", "keys": [KEY_M], "mouse": -1},
+	"heal": {"name": "使用潮露果", "keys": [KEY_C], "mouse": -1},
+	"map_return": {"name": "港口指南 / 回港", "keys": [KEY_M], "mouse": -1},
 }
 
 var bindings: Dictionary = {}
@@ -188,6 +189,13 @@ func _load() -> void:
 			if kk > 0:
 				keys.append(kk)
 		bindings[id] = {"keys": keys, "mouse": int(s.get("mouse", -1))}
+	# 旧档可能把 C 分配给了其他操作，优先保留旧配置。
+	if not saved.has("heal") and find_conflict("heal", KEY_C, -1) != "":
+		for alternate in [KEY_V, KEY_H, KEY_G, KEY_X, KEY_Z]:
+			if find_conflict("heal", alternate, -1).is_empty():
+				bindings["heal"]["keys"] = [alternate]
+				return
+		bindings["heal"]["keys"] = []
 
 
 func _key_name(k: int) -> String:

@@ -1,6 +1,7 @@
 extends CharacterBody2D
 ## M1：怪物（冲锋 / 远程 / 拍地三种预警；树妖保留原动画）
 
+const Art := preload("res://tools/tide_art.gd")
 const TYPES := [
 	{"family": "emberfox", "hp": 120, "atk": 8, "ai": "charge", "range": 88},
 	{"family": "watercat", "hp": 100, "atk": 7, "ai": "shoot", "range": 132},
@@ -14,6 +15,12 @@ signal resolved
 var family_id := ""
 var element := ""
 var type_index := 0
+var hit_radius := 14.0
+var in_trial := false
+var affix := ""
+var barrier := 0.0
+var _barrier_fill: ColorRect
+var _barrier_max := 0.0
 var monster_name := ""
 var speed := 40.0
 var max_hp := 60.0
@@ -25,6 +32,7 @@ var rng := RandomNumberGenerator.new()
 var _patrol_t := 0.0
 var _patrol_cell := Vector2i.ZERO
 var _chase_t := 0.0
+var _nameplate: Node2D
 var _fill: ColorRect
 var _mark: Label
 var _catch_hint: Label
@@ -53,6 +61,8 @@ var taunt_t := 0.0
 func _draw() -> void:
 	draw_set_transform(Vector2(0, 7), 0.0, Vector2(1.0, 0.36))
 	draw_circle(Vector2.ZERO, 17.0 if _is_treant else 11.0, Color("0f1b2a50"))
+	if not affix.is_empty():
+		draw_arc(Vector2.ZERO, 22.0, 0.0, TAU, 32, Color("ffcc78"), 2.0)
 
 
 func _ready() -> void:
@@ -73,15 +83,22 @@ func _ready() -> void:
 		_build_treant_anim()
 	else:
 		var sprite := Sprite2D.new()
-		sprite.texture = load("res://assets/pixels/pets/%s.png" % family_id)
-		sprite.scale = Vector2(1.35, 1.35)
-		sprite.position.y = -3
+		if affix.is_empty():
+			Art.set_companion(sprite, family_id, 0, 29.0)
+		else:
+			Art.set_companion(sprite, family_id, 1, 43.0)
+			hit_radius = 19.0
 		add_child(sprite)
+	_nameplate = Node2D.new()
+	add_child(_nameplate)
 	_make_bar()
-	var top := -50.0 if _is_treant else -21.0
-	var nm := _label("%s · %s" % [monster_name, PetData.ELEMENT_NAMES.get(element, "")], 10, Color("fff5dc"))
-	nm.position = Vector2(-55, top - 15)
-	nm.size.x = 110
+	var top := _bar_height()
+	var title := "%s · %s" % [monster_name, PetData.ELEMENT_NAMES.get(element, "")]
+	if not affix.is_empty():
+		title = affix + "  " + title
+	var nm := _label(title, 10, Color("ffdb87") if not affix.is_empty() else Color("fff5dc"))
+	nm.position = Vector2(-58, top - 16)
+	nm.size.x = 116
 	_catch_hint = _label("", 10, Color("ffe48d"))
 	_catch_hint.size.x = 120
 	_catch_hint.position = Vector2(-60, top - 29)
@@ -108,7 +125,10 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	label.add_theme_constant_override("outline_size", 3)
 	label.add_theme_font_size_override("font_size", font_size)
 	label.z_index = 8
-	add_child(label)
+	if _nameplate:
+		_nameplate.add_child(label)
+	else:
+		add_child(label)
 	return label
 
 
@@ -120,6 +140,12 @@ func _build_treant_anim() -> void:
 	_anim2.scale = Vector2(0.8, 0.8)
 	add_child(_anim2)
 	_anim2.play("idle")
+
+
+func _bar_height() -> float:
+	if _is_treant:
+		return -50.0
+	return -37.0 if not affix.is_empty() else -25.0
 
 
 func _make_bar() -> void:
@@ -136,7 +162,27 @@ func _make_bar() -> void:
 	_fill.color = Color(0.92, 0.25, 0.25)
 	_fill.size = Vector2(26, 3)
 	holder.add_child(_fill)
-	add_child(holder)
+	if affix == "潮甲":
+		_barrier_fill = ColorRect.new()
+		_barrier_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_barrier_fill.color = Color("8beaff")
+		_barrier_fill.size = Vector2(26, 2)
+		_barrier_fill.position.y = 3
+		holder.add_child(_barrier_fill)
+	_nameplate.add_child(holder)
+
+
+func prepare_trial(mode: Dictionary) -> void:
+	max_hp = roundf(max_hp * float(mode.hp) * (1.80 if not affix.is_empty() else 1.0))
+	hp = max_hp
+	atk *= float(mode.power)
+	speed *= float(mode.speed)
+	if affix == "疾风":
+		speed *= 1.45
+	elif affix == "潮甲":
+		_barrier_max = ceilf(max_hp * 0.30)
+		barrier = _barrier_max
+	_spotted = true
 
 
 func capture_chance() -> float:
@@ -168,12 +214,21 @@ func take_hit(dmg: float, from_pos: Vector2 = Vector2.INF, assist: bool = false)
 
 func _apply_damage(amount: float, assist: bool) -> bool:
 	# 标记后同伴、灼烧和自动涨潮至少留 1 HP，玩家仍然可以主动补刀。
-	if assist and GameState.marked_monster == self:
+	if assist and not in_trial and GameState.marked_monster == self:
 		amount = minf(amount, hp - 1.0)
 	if amount <= 0.0 or is_queued_for_deletion():
 		return false
+	if barrier > 0.0:
+		var blocked := minf(barrier, amount)
+		barrier -= blocked
+		amount -= blocked
+		_barrier_fill.size.x = 26.0 * barrier / _barrier_max
+		Combat.popup_text(get_parent(), global_position + Vector2(0, -16), "护盾 -%d" % ceili(blocked), Color("8beaff"), 10)
+		if amount <= 0.0:
+			return true
 	hp = maxf(hp - amount, 0.0)
-	_fill.size.x = 26.0 * hp / max_hp
+	if _fill:
+		_fill.size.x = 26.0 * hp / max_hp
 	Combat.damage_number(get_parent(), global_position + Vector2(0, -18), amount)
 	if hp <= 0.0:
 		_die()
@@ -183,7 +238,8 @@ func _apply_damage(amount: float, assist: bool) -> bool:
 func _die() -> void:
 	if is_queued_for_deletion():
 		return
-	GameState.reward(36, 2)
+	if not in_trial:
+		GameState.reward(36, 2)
 	retire()
 	var player := get_parent().get_node_or_null("Player")
 	if player and player.has_method("on_monster_killed"):
@@ -424,6 +480,9 @@ func _resolve_attack() -> void:
 		var target := get_parent().get_node_or_null(actor) as Node2D
 		if target and target.visible and _tele.covers(target.global_position):
 			_hit_target(target)
+			# 受击或完美闪避可能触发涨潮，反过来击败当前攻击者。
+			if is_queued_for_deletion() or not is_instance_valid(_tele):
+				return
 	match _ai:
 		"charge":
 			move_and_collide(_attack_dir * float(_tele.get("length")))
@@ -433,7 +492,7 @@ func _resolve_attack() -> void:
 		"slam":
 			_spawn_impact(position, Color(0.75, 0.65, 0.45))
 	_clear_tele()
-	_atk_cd = 1.0
+	_atk_cd = 0.62 if affix == "疾风" else 1.0
 
 
 func _hit_target(t: Node2D) -> void:
@@ -444,7 +503,14 @@ func _hit_target(t: Node2D) -> void:
 		var damage := atk
 		if t.has_method("get_element"):
 			damage *= PetData.multiplier(element, t.get_element())
+		var old_hp := float(t.get("hp"))
 		t.take_damage(damage)
+		if affix == "汲取" and hp > 0.0 and not is_queued_for_deletion():
+			var regained := minf(max_hp - hp, (old_hp - float(t.get("hp"))) * 0.65)
+			if regained > 0.0:
+				hp += regained
+				_fill.size.x = 26.0 * hp / max_hp
+				Combat.damage_number(get_parent(), global_position + Vector2(0, -25), regained, "heal")
 
 
 func _spawn_impact(pos: Vector2, color: Color) -> void:
@@ -465,15 +531,20 @@ func _spawn_impact(pos: Vector2, color: Color) -> void:
 
 
 func _update_labels() -> void:
+	if in_trial:
+		_nameplate.position.y = 32.0 - _bar_height() if position.y + _bar_height() < 75.0 else 0.0
 	var marked: bool = GameState.marked_monster == self
 	_mark.visible = marked
-	_catch_hint.visible = marked or hp <= max_hp / 3.0
+	_catch_hint.visible = not in_trial and (marked or hp <= max_hp / 3.0)
 	if _catch_hint.visible:
 		var rate := roundi(capture_chance() * 100.0)
 		_catch_hint.text = ("留血 · %d%%" if marked else "捕捉 %d%%") % rate
 
 
 func _spot_check() -> void:
+	if in_trial:
+		_spotted = true
+		return
 	var par := get_parent()
 	var pl := par.get_node_or_null("Player") as Node2D if par else null
 	if pl:

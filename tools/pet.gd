@@ -2,6 +2,8 @@ extends CharacterBody2D
 ## 五种战斗风格：风筝 / 突进 / 坦克 / 阵地 / 孢子陷阱。
 ## 三档指令：跟随 / 进攻 / 驻守；技能从 data/skills.json 取。
 
+const Art := preload("res://tools/tide_art.gd")
+
 @export var follow_speed: float = 70.0
 @export var keep_dist: float = 30.0
 @export var atk: float = 20.0
@@ -31,9 +33,11 @@ var _sprite: Sprite2D
 var _anim: AnimatedSprite2D
 var _is_treant := false
 var _last_level := 0
+var _stage := 0
 var _element := ""
 var _deploy_id := 0
 var _field_time := 0.0
+var power_scale := 1.0
 var _bench: Array[Dictionary] = []
 var _move_speed := 70.0
 var _cmd := 0
@@ -55,6 +59,9 @@ func _ready() -> void:
 		if child is Sprite2D:
 			_sprite = child
 			break
+	if not _sprite:
+		_sprite = Sprite2D.new()
+		add_child(_sprite)
 	_anim = AnimatedSprite2D.new()
 	_anim.name = "PetAnim"
 	_anim.visible = false
@@ -112,6 +119,24 @@ func get_element() -> String:
 	return _element
 
 
+func reset_position_for_wave() -> void:
+	_deploy_id += 1  # 丢弃上一波尚未落地的地刺、孢子与追踪弹。
+	_rooted = false
+	_still_t = 0
+	_cmd_prev = -1
+	position = target.position + Vector2(-32, 8)
+	velocity = Vector2.ZERO
+
+
+func restore_for_wave() -> void:
+	if instance.is_empty():
+		return
+	if _downed:
+		_revive()
+	_downed_t = 0.0
+	hp = max_hp
+
+
 func _refresh_stats() -> void:
 	var st: Dictionary = instance.get("stats", {})
 	_last_level = int(instance.get("level", 1))
@@ -139,25 +164,19 @@ func _refresh_combat() -> void:
 
 
 func _apply_skin() -> void:
-	var fam := str(instance.get("family_id", "watercat"))
-	_is_treant = fam == "treant"
+	var family := str(instance.get("family_id", "watercat"))
+	_stage = PetData.form_index(instance)
+	_is_treant = family == "treant" and _stage == 0
+	_anim.visible = _is_treant
+	_sprite.visible = not _is_treant
 	if _is_treant:
 		_anim.sprite_frames = PetData.treant_frames()
-		_anim.position = Vector2(0, -12)
-		_anim.scale = Vector2(0.75, 0.75)
+		_anim.position = Vector2(0, -11)
+		_anim.scale = Vector2(0.72, 0.72)
 		_anim.play("idle")
-		_anim.visible = true
-		if _sprite:
-			_sprite.visible = false
-		return
-	if _sprite:
-		var path := "res://assets/pixels/pets/%s.png" % fam
-		if ResourceLoader.exists(path):
-			_sprite.texture = load(path) as Texture2D
-		_sprite.modulate = Color(1, 1, 1)
-		_sprite.visible = true
-	if _anim:
-		_anim.visible = false
+	else:
+		_anim.stop()
+		Art.set_companion(_sprite, family, _stage, 26.0 + _stage * 7.0)
 
 
 # ---------------------------------------------------------------- 主循环
@@ -170,6 +189,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if _last_level != int(instance.get("level", 1)):
 		_refresh_stats()
+		if _stage != PetData.form_index(instance):
+			_apply_skin()
+			_spawn_ring_fx(position, 33.0, Color("ffe3a4"))
+			Combat.popup_text(get_parent(), position + Vector2(0, -38), "进化 · " + str(instance.form_name), Color("ffe3a4"))
 	_atk_cd = maxf(_atk_cd - delta, 0.0)
 	_skill_cd = maxf(_skill_cd - delta, 0.0)
 	_hurt_cd = maxf(_hurt_cd - delta, 0.0)
@@ -349,6 +372,7 @@ func _plant_spore(tgt: Node2D) -> void:
 		pos = _guard_pos.move_toward(tgt.position, 24.0)
 	var trap := Node2D.new()
 	trap.set_script(preload("res://tools/skills/spore_trap.gd"))
+	trap.add_to_group("wave_effects")
 	trap.set("caster", self)
 	trap.set("deploy_id", _deploy_id)
 	trap.set("damage", _atk_val() * float(skill["power"]))
@@ -467,7 +491,7 @@ func _siege_range() -> float:
 func _pet_hit(t: Node2D, dmg: float, status: String, chance: float, duration: float) -> void:
 	if not is_instance_valid(t) or t.is_queued_for_deletion() or not visible:
 		return
-	var real := dmg * PetData.multiplier(_element, str(t.get("element")))
+	var real := dmg * power_scale * PetData.multiplier(_element, str(t.get("element")))
 	if passive == "wet_crit" and t.has_method("has_status") and t.has_status("wet") \
 			and randf() < 0.25:
 		real *= 1.5
@@ -486,6 +510,7 @@ func _pet_hit(t: Node2D, dmg: float, status: String, chance: float, duration: fl
 func _fire_bolt(tgt: Node2D, skill_id: String) -> void:
 	var bolt := Node2D.new()
 	bolt.set_script(load("res://tools/skills/water_bolt.gd"))
+	bolt.add_to_group("wave_effects")
 	bolt.set("target", tgt)
 	bolt.set("skill_id", skill_id)
 	bolt.set("damage", _atk_val() * float(SkillData.get_skill(skill_id)["power"]))
@@ -579,6 +604,7 @@ func _cast_earth_spikes(tgt: Node2D) -> void:
 	var pos := tgt.position
 	var tele := Node2D.new()
 	tele.set_script(load("res://tools/combat/telegraph.gd"))
+	tele.add_to_group("wave_effects")
 	get_parent().add_child(tele)
 	tele.global_position = pos
 	tele.set("color", Color("76dca1"))
@@ -644,8 +670,10 @@ func _stop() -> void:
 
 
 func _anim_walk(moving: bool) -> void:
-	if _is_treant and _anim:
+	if _is_treant:
 		_anim.play("walk" if moving else "idle")
+	elif moving and absf(velocity.x) > 5.0:
+		_sprite.flip_h = velocity.x > 0
 
 
 func _pick_target() -> Node2D:
@@ -654,7 +682,7 @@ func _pick_target() -> Node2D:
 		var m: Node2D = gs.marked_monster
 		var md := m.global_position.distance_to(position)
 		if md < 300.0 and (_cmd != 2 or md < _attack_range()):
-			if float(m.get("hp")) <= 1.0 or m.is_queued_for_deletion():
+			if (not m.in_trial and float(m.get("hp")) <= 1.0) or m.is_queued_for_deletion():
 				return null
 			return m
 	return _nearest_monster(_target_limit())

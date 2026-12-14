@@ -2,6 +2,7 @@ extends CanvasLayer
 ## 左侧选中精灵、右侧查看成长和操作。只有槽号决定出战与放生对象。
 
 const UI := preload("res://tools/harbor_ui.gd")
+const Art := preload("res://tools/tide_art.gd")
 const TABS := ["精灵", "人物", "物品", "图鉴"]
 const HABITATS := {
 	"watercat": "平原、树林", "emberfox": "平原", "grass": "树林", "rock": "平原", "treant": "树林"
@@ -152,20 +153,8 @@ func _pet_page() -> void:
 
 func _portrait(parent: Node, inst: Dictionary, area: Rect2) -> void:
 	var family := str(inst.get("family_id", ""))
-	var path := "res://assets/pixels/pets/%s.png" % family
-	if family == "treant":
-		path = "res://assets/pixels/tree/idle_01.png"
-	if not ResourceLoader.exists(path):
-		return
 	var picture := TextureRect.new()
-	var texture := load(path) as Texture2D
-	if family == "treant":
-		var crop := AtlasTexture.new()
-		crop.atlas = texture
-		var side := texture.get_height()
-		crop.region = Rect2((texture.get_width() - side) * 0.5, 0, side, side)
-		texture = crop
-	picture.texture = texture
+	picture.texture = Art.portrait(family, PetData.form_index(inst))
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.position = area.position
@@ -223,7 +212,7 @@ func _character_page() -> void:
 	var locked := hero != null and bool(hero.call("in_combat"))
 	var left := UI.card(_body, Rect2(0, 0, 253, 212))
 	var portrait := TextureRect.new()
-	portrait.texture = preload("res://assets/pixels/hero_v4.png")
+	portrait.texture = Art.hero_frame(0, 1)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.position = Vector2(18, 23)
@@ -260,7 +249,7 @@ func _character_page() -> void:
 		if not can_equip:
 			text = "可在潮汐商店购买"
 	if locked:
-		text = "脱战后可换装"
+		text = "挑战结束后可换装" if hero.in_trial else "脱战后可换装"
 	UI.button(_body, Rect2(265, 179, 307, 33), text, _do_equip, true).disabled = locked or not can_equip
 	_hint.text = "点选装备槽查看操作。卸下木弓后切换为近战。"
 
@@ -288,15 +277,17 @@ func _items_page() -> void:
 	var equipment := ["木弓", "简易的木制防具" if GameState.armor_owned else "尚未获得防具"]
 	var lines := [
 		["道具", "捕捉球 ×%d" % GameState.available_balls(), "投空会飞回，命中才消耗。"],
+		["补给", "潮露果 ×%d" % GameState.dewfruit, "按 %s 回复 %d 生命 · 每次出港或挑战限用 1 个" % [
+			InputConfig.primary_text("heal"), GameState.FRUIT_HEAL]],
 		["武器", equipment[0], "远程普攻 18 点，战技为箭雨。"],
 		["胸甲", equipment[1], "防御 +5，受到的伤害降低 20%。"]
 	]
 	for i in lines.size():
-		var row := UI.card(_body, Rect2(0, i * 70, 572, 60))
-		UI.label(row, Rect2(14, 0, 62, 60), lines[i][0], 11, UI.SEA)
-		UI.label(row, Rect2(80, 0, 166, 60), lines[i][1], 13)
-		UI.label(row, Rect2(260, 0, 300, 60), lines[i][2], 11, UI.MUTED)
-	_hint.text = "在人物页穿脱装备。捕捉球少于 %d 个时，可在商店免费补足。" % GameState.FREE_SUPPLY
+		var row := UI.card(_body, Rect2(0, i * 54, 572, 48))
+		UI.label(row, Rect2(14, 0, 62, 48), lines[i][0], 11, UI.SEA)
+		UI.label(row, Rect2(80, 0, 166, 48), lines[i][1], 13)
+		UI.label(row, Rect2(260, 0, 300, 48), lines[i][2], 11, UI.MUTED)
+	_hint.text = "潮露果可在药草堂购买，或在安澜居的农田种植。商店可免费补球至 %d 个。" % GameState.FREE_SUPPLY
 
 
 func _dex_page() -> void:

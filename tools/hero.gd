@@ -1,6 +1,8 @@
 extends CharacterBody2D
 ## M1：8 向移动 + 普攻 + 闪避 + E 战技 + 潮汐 + 宠物指令
 
+signal defeated
+
 @export var peaceful := false
 @export var speed: float = 80.0
 @export var max_hp: float = 100.0
@@ -21,6 +23,13 @@ var _dash_dir := Vector2.ZERO
 var _skill_cd: float = 0.0
 var _combat_t: float = 0.0
 var _returning := false
+var in_trial := false
+var damage_taken := 0.0
+var used_fruit := false
+var attack_scale := 1.0
+var tide_scale := 1.0
+var skill_interval := 5.5
+var flood_shield := 0.0
 
 var tide: float = 0.0
 var flood_t: float = 0.0
@@ -34,7 +43,8 @@ var external_aim := Vector2.INF
 
 @onready var anim: AnimatedSprite2D = $AnimatedSprite2D
 
-const DIR_NAMES := ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
+const Art := preload("res://tools/tide_art.gd")
+const DIR_NAMES := Art.DIRECTIONS
 const PET_CMDS := ["跟随", "进攻", "驻守"]
 
 
@@ -50,26 +60,17 @@ func _draw() -> void:
 
 
 func _set_player_sprite() -> void:
-	var tex := load("res://assets/pixels/hero_v4.png") as Texture2D
-	if tex == null:
-		return
-	var sf := SpriteFrames.new()
-	sf.remove_animation("default")
-	for d in DIR_NAMES:
-		var idle_name: String = "idle_" + d
-		var walk_name: String = "walk_" + d
-		sf.add_animation(idle_name)
-		sf.set_animation_speed(idle_name, 1.0)
-		sf.set_animation_loop(idle_name, true)
-		sf.add_frame(idle_name, tex)
-		sf.add_animation(walk_name)
-		sf.set_animation_speed(walk_name, 8.0)
-		sf.set_animation_loop(walk_name, true)
-		sf.add_frame(walk_name, tex)
-	anim.position = Vector2(0, -11)
-	anim.sprite_frames = sf
-	anim.animation = "idle_S"
+	anim.sprite_frames = Art.hero_frames()
+	anim.scale = Vector2.ONE * 0.20
+	anim.position = Vector2(0, -13)
 	anim.play("idle_S")
+	anim.frame_changed.connect(_face_direction)
+
+
+func _face_direction() -> void:
+	anim.flip_h = _last_dir > 4
+	if _last_dir == 0 or _last_dir == 4:
+		anim.flip_h = anim.frame >= 2
 
 
 # ---------------------------------------------------------------- 受击 / 潮汐
@@ -88,14 +89,18 @@ func take_damage(dmg: float) -> void:
 			Combat.popup_text(get_parent(), global_position + Vector2(0, -30),
 				"格挡", Color(0.75, 0.9, 1.0), 11)
 	if real > 0.0:
+		damage_taken += real
 		hp = maxf(hp - real, 0.0)
 		Combat.damage_number(get_parent(), global_position + Vector2(0, -18), real, "player")
 	Combat.flash(self, Color(2.6, 0.8, 0.8), 0.1)
 	Combat.shake(_camera(), 3.0, 0.14)
-	add_tide(5.0)
-	_combat_t = 6.0
-	if hp <= 0.0:
-		if gs and not gs.sandbox and get_tree().current_scene == get_parent():
+	if hp > 0.0:
+		add_tide(5.0)
+	else:
+		if in_trial:
+			_returning = true
+			defeated.emit()
+		elif not gs.sandbox and get_tree().current_scene == get_parent():
 			_returning = true
 			gs.return_message = "体力耗尽，已回鲸落港休整。探索所得已保留。"
 			get_tree().call_deferred("change_scene_to_file", "res://scenes/city.tscn")
@@ -105,6 +110,30 @@ func take_damage(dmg: float) -> void:
 			hp = max_hp
 			tide = 0.0
 			flood_t = 0.0
+
+
+func heal(amount: float) -> void:
+	if hp <= 0.0 or amount <= 0.0:
+		return
+	var recovered := minf(max_hp - hp, amount)
+	if recovered > 0.0:
+		hp += recovered
+		Combat.damage_number(get_parent(), global_position + Vector2(0, -32), recovered, "heal")
+
+
+func _use_fruit() -> void:
+	var notice := ""
+	if used_fruit:
+		notice = "本次已用过潮露果"
+	elif hp >= max_hp:
+		notice = "生命已满"
+	elif GameState.use_fruit():
+		used_fruit = true
+		heal(GameState.FRUIT_HEAL)
+		return
+	else:
+		notice = "暂无潮露果 · 药草堂可购买"
+	Combat.popup_text(get_parent(), position + Vector2(-28, -36), notice, Color("ffda98"), 11)
 
 
 func is_dodging() -> bool:
@@ -133,13 +162,14 @@ func add_tide(n: float) -> void:
 	_combat_t = 6.0
 	if flood_t > 0.0:
 		return
-	tide = clampf(tide + n, 0.0, 100.0)
+	tide = clampf(tide + n * tide_scale, 0.0, 100.0)
 	if tide >= 100.0:
 		_start_flood()
 
 
 func _start_flood() -> void:
 	flood_t = 8.0
+	add_shield(flood_shield, flood_t)
 	_skill_cd = minf(_skill_cd, 1.0)
 	tide = 100.0
 	Combat.shake(_camera(), 4.0, 0.3)
@@ -155,7 +185,7 @@ func on_monster_killed() -> void:
 
 
 func in_combat() -> bool:
-	return _combat_t > 0.0
+	return in_trial or _combat_t > 0.0
 
 
 # ---------------------------------------------------------------- 主循环
@@ -206,6 +236,7 @@ func _physics_process(delta: float) -> void:
 		anim.play("walk_" + DIR_NAMES[dir])
 	else:
 		anim.play("idle_" + DIR_NAMES[_last_dir])
+	_face_direction()
 
 	velocity = input * spd
 	move_and_slide()
@@ -236,6 +267,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_mark(point)
 	elif InputConfig.pressed_event(event, "catch") and _catch_cd <= 0.0:
 		_catch()
+	elif InputConfig.pressed_event(event, "heal"):
+		_use_fruit()
 
 
 ## 闪避：0.16 秒位移 + 0.18 秒无敌，0.7 秒冷却。
@@ -262,6 +295,8 @@ func _spawn_afterimage() -> void:
 		return
 	var s := Sprite2D.new()
 	s.texture = tex
+	s.scale = anim.scale
+	s.flip_h = anim.flip_h
 	s.z_index = -1
 	s.modulate = Color(0.45, 0.85, 1.0, 0.55)
 	get_parent().add_child(s)
@@ -296,7 +331,7 @@ func _attack_at(dir: Vector2) -> void:
 	if dir == Vector2.ZERO:
 		dir = facing_vec
 	var gs := get_node_or_null("/root/GameState")
-	var mult := 1.25 if flood_t > 0.0 else 1.0
+	var mult := attack_scale * (1.25 if flood_t > 0.0 else 1.0)
 	_combat_t = 6.0
 	if gs and gs.equipped_weapon == "wood_bow":
 		_spawn_arrow(dir, 18.0 * mult)
@@ -305,7 +340,7 @@ func _attack_at(dir: Vector2) -> void:
 	_spawn_slash(hit, dir)
 	var dmg := atk * mult
 	for m in get_tree().get_nodes_in_group("monsters"):
-		if is_instance_valid(m) and m.global_position.distance_to(hit) < 28.0:
+		if is_instance_valid(m) and m.global_position.distance_to(hit) < 14.0 + float(m.hit_radius):
 			m.take_hit(dmg, global_position)
 			add_tide(4.0)
 
@@ -313,6 +348,7 @@ func _attack_at(dir: Vector2) -> void:
 func _spawn_arrow(dir: Vector2, dmg: float) -> void:
 	var arrow := Node2D.new()
 	arrow.set_script(load("res://tools/arrow.gd"))
+	arrow.add_to_group("wave_effects")
 	arrow.set("dir", dir)
 	arrow.set("damage", dmg)
 	arrow.position = global_position + dir * 12.0
@@ -330,8 +366,8 @@ func _spawn_arrow(dir: Vector2, dmg: float) -> void:
 
 func _use_skill() -> void:
 	var gs := get_node_or_null("/root/GameState")
-	var mult := 1.25 if flood_t > 0.0 else 1.0
-	_skill_cd = 1.0 if flood_t > 0.0 else 5.5
+	var mult := attack_scale * (1.25 if flood_t > 0.0 else 1.0)
+	_skill_cd = 1.0 if flood_t > 0.0 else skill_interval
 	_combat_t = 6.0
 	Combat.shake(_camera(), 2.5, 0.12)
 	if gs and gs.equipped_weapon == "wood_bow":
@@ -359,7 +395,7 @@ func _use_skill() -> void:
 	tw.tween_callback(fx.queue_free)
 	var dmg := atk * 1.2 * mult
 	for m in get_tree().get_nodes_in_group("monsters"):
-		if is_instance_valid(m) and m.global_position.distance_to(global_position) < 48.0:
+		if is_instance_valid(m) and m.global_position.distance_to(global_position) < 34.0 + float(m.hit_radius):
 			m.take_hit(dmg, global_position)
 			add_tide(4.0)
 
@@ -397,7 +433,7 @@ func _toggle_mark(mp: Vector2) -> void:
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if not is_instance_valid(m) or m.is_queued_for_deletion():
 			continue
-		var d: float = m.global_position.distance_to(mp)
+		var d: float = m.global_position.distance_to(mp) - maxf(0.0, float(m.hit_radius) - 14.0)
 		if d < bd:
 			bd = d
 			best = m
@@ -408,6 +444,9 @@ func _toggle_mark(mp: Vector2) -> void:
 
 
 func _catch() -> void:
+	if in_trial:
+		Combat.popup_text(get_parent(), position + Vector2(-24, -36), "竞技场仅可集火", Color("ffda98"), 11)
+		return
 	if GameState.available_balls() <= 0:
 		Combat.popup_text(get_parent(), global_position + Vector2(-20, -28),
 			"球用完了 · 回港补给", Color(1.0, 0.84, 0.5), 11)

@@ -75,7 +75,7 @@ func _physics_process(delta: float) -> void:
 	var closest: Node2D
 	var distance := INF
 	for m in get_tree().get_nodes_in_group("monsters"):
-		if not is_instance_valid(m) or m.is_queued_for_deletion() or m.hp <= 0.0:
+		if not is_instance_valid(m) or m.is_queued_for_deletion() or m.hp <= 0.0 or m.in_trial:
 			continue
 		var point := Geometry2D.get_closest_point_to_segment(m.global_position, start, global_position)
 		var d := start.distance_squared_to(point)
@@ -87,7 +87,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _hit_monster(m: Node2D) -> void:
-	if not _reserved or not is_instance_valid(m) or m.is_queued_for_deletion() or m.hp <= 0.0:
+	if not _reserved or not is_instance_valid(m) or m.is_queued_for_deletion() or m.hp <= 0.0 or m.in_trial:
 		return
 	var rate: float = m.capture_chance()
 	var success := rate >= 1.0 or randf() < rate

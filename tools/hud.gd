@@ -2,12 +2,18 @@ extends CanvasLayer
 ## 野外战况与方向提示。城内沿用主城自己的导航条。
 
 const UI := preload("res://tools/harbor_ui.gd")
+const Rules := preload("res://tools/combat/trial_rules.gd")
 const DIRECTIONS := ["东", "东南", "南", "西南", "西", "西北", "北", "东北"]
 const BAR_WIDTH := 117.0
 
 var _hero: Node
 var _pet: Node
 var _field: Node
+var _in_trial := false
+var _wave: Label
+var _cue: Label
+var _whale_bg: ColorRect
+var _whale_hp: ColorRect
 var _health: ColorRect
 var _tide: ColorRect
 var _partner: ColorRect
@@ -31,6 +37,7 @@ func _ready() -> void:
 	var old := get_node_or_null("Label")
 	if old:
 		old.hide()
+	_in_trial = get_parent().is_in_group("trial")
 	_hero = get_parent().get_node_or_null("Player")
 	if _hero == null or _hero.get("peaceful"):
 		return
@@ -44,7 +51,7 @@ func _ready() -> void:
 
 
 func _cache_keys() -> void:
-	for action in ["attack", "dash", "skill", "mark", "catch", "map_return", "pet_cmd", "bag"]:
+	for action in ["attack", "dash", "skill", "mark", "catch", "map_return", "pet_cmd", "bag", "heal"]:
 		_keys[action] = InputConfig.primary_text(action)
 
 
@@ -76,6 +83,8 @@ func _build() -> void:
 		_travel = UI.label(navigation, Rect2(6, 22, 129, 18), "", 10, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		var bottom := _panel(Rect2(8, 329, 624, 24))
 		_controls = UI.label(bottom, Rect2(5, 0, 614, 24), "", 10, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		if _in_trial:
+			_trial_layout(vitals, navigation)
 	_reward = UI.label(self, Rect2(72, 283, 496, 40), "", 11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_reward.add_theme_color_override("font_outline_color", Color("081724"))
 	_reward.add_theme_constant_override("outline_size", 4)
@@ -83,6 +92,33 @@ func _build() -> void:
 	_flood = UI.label(self, Rect2(254, 8, 132, 30), "", 15, Color("a4e7ff"), HORIZONTAL_ALIGNMENT_CENTER)
 	_flood.add_theme_stylebox_override("normal", UI.box(Color("123454ed"), Color("58c6ed")))
 	_flood.hide()
+
+
+func _trial_layout(vitals: Panel, navigation: Panel) -> void:
+	vitals.position.y = 4
+	vitals.size.y = 53
+	_hp_text.position.y = 0
+	_pet_text.position.y = 29
+	_tide_text.position.y = 12
+	# 两条细条为生命和潮汐，底部为伙伴生命。
+	for bar in vitals.get_children():
+		if bar is ColorRect:
+			bar.position.y -= 7 if bar.position.y == 52 else 4
+	navigation.position = Vector2(450, 4)
+	navigation.size = Vector2(182, 53)
+	_remaining.position = Vector2(3, 1)
+	_remaining.size = Vector2(176, 16)
+	_travel.position = Vector2(3, 17)
+	_travel.size = Vector2(176, 16)
+	_cmd.reparent(navigation, false)
+	_cmd.position = Vector2(3, 33)
+	_cmd.size = Vector2(176, 16)
+	_cmd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var info := _panel(Rect2(199, 4, 245, 53))
+	_wave = UI.label(info, Rect2(4, 1, 237, 19), "", 11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_whale_bg = UI.rect(info, Rect2(12, 22, 221, 5), Color("051822"))
+	_whale_hp = UI.rect(info, Rect2(12, 22, 221, 5), UI.CORAL)
+	_cue = UI.label(info, Rect2(4, 28, 237, 21), "", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _process(delta: float) -> void:
@@ -97,12 +133,16 @@ func _process(delta: float) -> void:
 		_hp_text.text += "   护盾 %d" % ceili(_hero.shield)
 	_tide.size.x = BAR_WIDTH * _hero.tide / 100.0
 	_tide_text.text = "潮汐 %d" % int(_hero.tide)
-	_flood.visible = _hero.flood_t > 0.0
-	_wash.visible = _flood.visible
+	_wash.visible = _hero.flood_t > 0.0
+	_flood.visible = _wash.visible and not _in_trial
+	if _in_trial and _wash.visible:
+		_tide_text.text = "涨潮 %.1f" % _hero.flood_t
 	if _flood.visible:
 		_flood.text = "涨潮   %.1f s" % _hero.flood_t
 	_update_partner()
-	if _field:
+	if _in_trial:
+		_update_trial()
+	elif _field:
 		_update_field(delta)
 	_reward_time = maxf(0.0, _reward_time - delta)
 	_reward.visible = _reward_time > 0
@@ -132,6 +172,35 @@ func _update_partner() -> void:
 	_cmd.text = "%s %s  ·  %s" % [_keys.pet_cmd, command, action]
 
 
+func _supply_text() -> String:
+	if _hero.used_fruit:
+		return "果实已用"
+	return "%s 潮露果 ×%d" % [_keys.heal, GameState.dewfruit]
+
+
+func _update_trial() -> void:
+	var active: bool = is_instance_valid(_field.whale) and not _field.whale.is_queued_for_deletion()
+	_whale_bg.visible = active
+	_whale_hp.visible = active
+	_remaining.text = "%s   第 %d / 5 波    %s" % [
+		_field.field_name, _field.wave, Rules.clock_text(_field.elapsed)]
+	_travel.text = "已通过 %d 波   ·   %d 分" % [_field.cleared, _field.score]
+	if active:
+		var boss: Node = _field.whale
+		_wave.text = "潮汐鲸影 · 水    %d / %d" % [ceili(boss.hp), ceili(boss.max_hp)]
+		_whale_hp.size.x = 221.0 * boss.hp / boss.max_hp
+		_cue.text = boss.move_hint
+		if not boss.cores.is_empty():
+			_wave.text = "鲸影减伤 65%%  ·  优先击破潮核 ×%d" % boss.cores.size()
+	else:
+		_wave.text = Rules.WAVE_NAMES[_field.wave - 1]
+		_cue.text = "剩余 %d 只  ·  %s 集火" % [_field.monsters_left, _keys.mark] if _field.monsters_left > 0 else "准备迎战"
+	_controls.text = "%s 普攻    %s 战技 %s    %s 闪避 %s    %s 集火    %s    %s 行囊    %s 撤退" % [
+		_keys.attack, _keys.skill, _ready_in(_hero._skill_cd), _keys.dash, _ready_in(_hero._dash_cd),
+		_keys.mark, _supply_text(), _keys.bag, _keys.map_return
+	]
+
+
 func _update_field(delta: float) -> void:
 	_nav_time -= delta
 	if _nav_time <= 0.0:
@@ -148,9 +217,9 @@ func _update_field(delta: float) -> void:
 	var balls := "%s 投球 ×%d" % [_keys.catch, GameState.available_balls()]
 	if _hero._catch_cd > 0:
 		balls += " (%.1fs)" % _hero._catch_cd
-	_controls.text = "%s 普攻     %s 战技 %s     %s 闪避 %s     %s     %s     %s 行囊" % [
+	_controls.text = "%s 普攻    %s 战技 %s    %s 闪避 %s    %s    %s    %s    %s 行囊" % [
 		_keys.attack, _keys.skill, _ready_in(_hero._skill_cd), _keys.dash, _ready_in(_hero._dash_cd),
-		capture, balls, _keys.bag
+		capture, balls, _supply_text(), _keys.bag
 	]
 
 

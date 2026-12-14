@@ -10,8 +10,14 @@ const ARMOR_PRICE := 24
 const WOOD_DEFENSE := 5
 const FREE_SUPPLY := 3
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
+const SEED_PRICE := 8
+const FRUIT_PRICE := 18
+const FRUIT_HEAL := 35
 
+var trial_tier := 0  # 仅用于本次跨场景传递，战斗强化由场景持有。
+var trial_records: Dictionary = {}
+var dewfruit := 0
 var gold := 0
 var balls := 5
 var pokedex: Dictionary = {}
@@ -230,10 +236,81 @@ func buy_armor() -> bool:
 	return true
 
 
+func buy_fruit() -> bool:
+	if gold < FRUIT_PRICE:
+		return false
+	gold -= FRUIT_PRICE
+	dewfruit += 1
+	save()
+	return true
+
+
+func use_fruit() -> bool:
+	if dewfruit < 1:
+		return false
+	dewfruit -= 1
+	save()
+	return true
+
+
+## 作物由完整的野外探索或竞技场胜利推进，回港、读档和更改系统时间均不会催熟。
+func tend_farm(index: int) -> String:
+	if index < 0 or index >= home_buildings.size():
+		return ""
+	var plot: Dictionary = home_buildings[index]
+	if plot.get("id") != "farm":
+		return ""
+	match plot.get("crop", ""):
+		"growing":
+			return "生长中 · 完成一次野外探索或竞技场挑战后成熟"
+		"ripe":
+			plot.erase("crop")
+			dewfruit += 1
+			save()
+			return "收获潮露果 ×1"
+		_:
+			if gold < SEED_PRICE:
+				return "播种需要 %d 能量币" % SEED_PRICE
+			gold -= SEED_PRICE
+			plot["crop"] = "growing"
+			save()
+			return "播种成功 · 完成一次野外探索或竞技场挑战后成熟"
+
+
+func complete_outing(experience: int, coins: int, title: String) -> int:
+	var ripened := 0
+	for plot in home_buildings:
+		if plot.get("id") == "farm" and plot.get("crop") == "growing":
+			plot["crop"] = "ripe"
+			ripened += 1
+	if ripened > 0:
+		title += "  ·  潮露果成熟 ×%d" % ripened
+	reward(experience, coins, title)
+	return ripened
+
+
+func record_victory(mode: Dictionary, score: int, seconds: float) -> Dictionary:
+	var best: Dictionary = trial_records.get(mode.id, {})
+	var first := best.is_empty()
+	var record := score > int(best.get("score", 0))
+	var speed_record := seconds < float(best.get("time", INF))
+	trial_records[mode.id] = {
+		"wins": int(best.get("wins", 0)) + 1,
+		"score": maxi(score, int(best.get("score", 0))),
+		"time": minf(seconds, float(best.get("time", INF)))
+	}
+	var level_before := int(pet_inst.get("level", 0))
+	balls += int(mode.balls)
+	var harvest := complete_outing(mode.exp, mode.coins, "竞技场胜利")
+	return {"first": first, "record": record, "faster": speed_record, "harvest": harvest,
+		"level_before": level_before, "level_after": int(pet_inst.get("level", 0))}
+
+
 func _snapshot() -> Dictionary:
 	var state := _extra_fields.duplicate()
 	state.merge({
 		"version": SAVE_VERSION, "gold": gold, "balls": balls, "pokedex": pokedex,
+		"trial_records": trial_records, "dewfruit": dewfruit,
 		"caught": caught, "storage": storage, "pet_index": pet_index,
 		"equipped_weapon": equipped_weapon, "equipped_armor": equipped_armor,
 		"armor_owned": armor_owned, "home_buildings": home_buildings
@@ -322,7 +399,15 @@ func _valid_save(data: Variant) -> bool:
 				return false
 	if not data.get("pet_inst", {}) is Dictionary or not data.get("pokedex", {}) is Dictionary:
 		return false
-	for key in ["gold", "balls", "pet_index", "version"]:
+	if not data.get("trial_records", {}) is Dictionary:
+		return false
+	for result in data.get("trial_records", {}).values():
+		if not result is Dictionary:
+			return false
+		for stat in ["wins", "score", "time"]:
+			if typeof(result.get(stat, 0)) not in [TYPE_FLOAT, TYPE_INT]:
+				return false
+	for key in ["gold", "balls", "pet_index", "version", "dewfruit"]:
 		if data.has(key) and typeof(data[key]) not in [TYPE_INT, TYPE_FLOAT, TYPE_STRING]:
 			return false
 	var team: Array = data.get("caught", []) + data.get("storage", [])
@@ -341,6 +426,8 @@ func _restore(data: Dictionary) -> void:
 	gold = int(data.get("gold", 0))
 	balls = int(data.get("balls", 5))
 	_reserved_balls = 0
+	dewfruit = maxi(0, int(data.get("dewfruit", 0)))
+	trial_records = data.get("trial_records", {})
 	pokedex = data.get("pokedex", {})
 	caught = data.get("caught", [])
 	storage = data.get("storage", [])
@@ -350,7 +437,7 @@ func _restore(data: Dictionary) -> void:
 	home_buildings = data.get("home_buildings", [])
 	_extra_fields = data.duplicate()
 	for key in ["version", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
-			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "home_buildings"]:
+			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "home_buildings", "trial_records", "dewfruit"]:
 		_extra_fields.erase(key)
 
 	var active := int(data.get("pet_index", -1))
@@ -359,7 +446,7 @@ func _restore(data: Dictionary) -> void:
 	var old_pet: Dictionary = data.get("pet_inst", {})
 	if not old_pet.is_empty():
 		active = _merge_active(old_pet, active)
-	elif data.has("pet_inst") and int(data.get("version", 0)) < SAVE_VERSION:
+	elif data.has("pet_inst") and int(data.get("version", 0)) < 2:
 		active = -1
 	if active >= BAG_LIMIT:
 		caught.insert(BAG_LIMIT - 1, caught.pop_at(active))
