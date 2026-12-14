@@ -179,7 +179,7 @@ func _mail_recipe(notice: String) -> void:
 
 func _forge_mail() -> void:
 	if GameState.forge_reef_mail():
-		open("smith", _from_guide, "已打造「潮鳞甲」，可在这里装备，也可在行囊的人物页换装。")
+		open("smith", _from_guide, "已打造「潮鳞甲」，可在这里装备，也可在行囊的装备页换装。")
 	else:
 		open("smith", _from_guide, "打造未完成，材料已保留。")
 
@@ -222,7 +222,7 @@ func _charms(notice: String) -> void:
 		var callback := _wear.bind(id) if owned else _forge.bind(id)
 		UI.button(row, Rect2(378, 13, 154, 32), text, callback, enabled, 12).disabled = not enabled
 	if notice.is_empty():
-		notice = "每件饰品只需打造一次。可在行囊的人物页切换，同时佩戴一件。"
+		notice = "每件饰品只需打造一次。可在行囊的装备页切换，同时佩戴一件。"
 	UI.label(_items, Rect2(16, 238, 546, 28), notice, 11, UI.SEA)
 
 

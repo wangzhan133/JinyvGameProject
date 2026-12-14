@@ -126,7 +126,7 @@ func _visit_smith() -> void:
 
 func _buy_gear(id: String) -> void:
 	if GameState.buy_gear(id):
-		_msg.text = "获得%s，按 %s 在行囊「人物」页穿戴。" % [GameState.GEAR[id].name, InputConfig.primary_text("bag")]
+		_msg.text = "获得%s，按 %s 在行囊「装备」页穿戴。" % [GameState.GEAR[id].name, InputConfig.primary_text("bag")]
 	else:
 		_msg.text = "购买未完成，余额已保留。"
 	_refresh()

@@ -143,11 +143,24 @@ func _city() -> void:
 	_press(KEY_TAB)
 	await process_frame
 	_check(paused and gs.active_panel == bag and bag._panel.visible, "Tab 暂停并打开行囊")
+	_check(bag._cells.has("wood_bow") and bag._cells.has("wood_armor") and bag._cells.has("ball"), "全部页展示已持有的装备和道具")
+	_check(not bag._cells.has("reef_mail") and not bag._cells.has("jelly") and not bag._cells.has("fruit"),
+		"未获得的装备、材料和补给不占格")
+	bag._pick_equip("helmet")
+	_check(bag._item.is_empty() and not bag._equip_button and not bag._cells.has("reef_helm"), "空穿戴槽不预览未获得物品")
+	bag._skills.pressed.emit()
+	_check(bag._cur == bag.Page.SKILLS and bag._skills.position.y < bag._body.position.y, "物品栏上方可打开技能")
+	bag._tabs[2].pressed.emit()
+	_check(bag._cells.keys() == ["ball"], "道具页只显示有库存的物品")
+	gs.reserve_ball()
+	bag._refresh()
+	_check(bag._cells.is_empty() and bag._item.is_empty(), "没有可用物品时保留空格")
+	gs.finish_throw(false)
 	_press(KEY_1)
 	_check(gs.pet_index == 0 and is_same(gs.pet_inst, gs.caught[0]), "数字切换使用同一记录")
 	bag._on_tab(1)
-	bag._pick_equip("chest")
-	bag._do_equip()
+	bag._cells["wood_armor"].pressed.emit()
+	bag._equip_button.pressed.emit()
 	_check(gs.equipped_armor == "wood_armor", "已购防具可穿戴")
 	bag._do_equip()
 	_check(gs.equipped_armor == "" and gs.armor_owned, "拥有与装备分离")
@@ -366,7 +379,10 @@ func _charms() -> void:
 	var partner := scene.get_node("Pet")
 	hero.add_tide(10.0)
 	_check(is_equal_approx(hero.tide, 12.0), "潮纹坠加成")
-	scene.get_node("Bag")._wear_charm("")
+	var bag := scene.get_node("Bag")
+	bag._pick_equip("accessory")
+	_check(bag._item == "calm" and bag._equip_button.disabled, "饰品槽定位当前佩戴物，战斗时按钮锁定")
+	bag._do_equip("calm")
 	_check(gs.equipped_charm == "calm", "战斗中禁止卸下")
 	gs.trial_records.rising = {"wins": 1}
 	gs.trial_records.spring = {"wins": 1}
@@ -537,10 +553,11 @@ func _reef_gear() -> void:
 	bag._do_equip("reef_helm")
 	bag._on_tab(2)
 	await process_frame
-	for row in bag._body.get_children():
+	_check(bag._cells.has("jelly") and bag._cells.has("sandcrab"), "获得的两种材料都在道具格中")
+	for row in bag._cells.values():
 		for icon in row.get_children():
 			if icon is TextureRect:
-				_check(icon.size.x <= 25 and icon.size.y <= row.size.y, "物品图标保持在行内")
+				_check(Rect2(Vector2.ZERO, row.size).encloses(icon.get_rect()), "物品图标保持在格内")
 	_press(KEY_ESCAPE)
 	hero.try_dash(Vector2.RIGHT)
 	hero.on_perfect_dodge()
