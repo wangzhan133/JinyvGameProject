@@ -29,6 +29,8 @@ var _occupied: Dictionary = {}
 var _hint: Label
 var _tool_btns: Array = []
 var _player: CharacterBody2D
+var _farm_menu: CanvasLayer
+var _manage: Button
 
 
 func _ready() -> void:
@@ -85,6 +87,9 @@ func _make_player() -> void:
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
+	_farm_menu = preload("res://tools/farm_menu.gd").new()
+	_farm_menu.name = "FarmMenu"
+	add_child(_farm_menu)
 	layer.name = "HomeUI"
 	add_child(layer)
 	var top := UI.card(layer, Rect2(7, 5, 626, 26), Color("112635ed"))
@@ -102,7 +107,8 @@ func _build_ui() -> void:
 		b.add_theme_constant_override("icon_max_width", 25)
 		b.add_theme_constant_override("h_separation", 7)
 		_tool_btns.append(b)
-	_notice = UI.label(layer, Rect2(87, 322, 466, 28), "", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_manage = UI.button(layer, Rect2(502, 322, 131, 28), "", _farm_menu.open, true, 11)
+	_notice = UI.label(layer, Rect2(7, 322, 488, 28), "", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_notice.add_theme_stylebox_override("normal", UI.box(Color("102335ea"), UI.EDGE))
 	_ghost = Polygon2D.new()
 	_ghost.polygon = PackedVector2Array([Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)])
@@ -116,6 +122,8 @@ func _build_ui() -> void:
 
 
 func _update_hint() -> void:
+	_manage.visible = not _build_mode
+	_manage.text = "农田管理  " + InputConfig.primary_text("bag")
 	_balance.text = "安澜居    能量币 %d    潮露果 %d" % [GameState.gold, GameState.dewfruit]
 	_ghost.visible = _build_mode
 	_bar.visible = _build_mode
@@ -141,6 +149,10 @@ func _select(i: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if InputConfig.pressed_event(event, "bag"):
+		get_viewport().set_input_as_handled()
+		_farm_menu.open()
+		return
 	if InputConfig.pressed_event(event, "map_return"):
 		get_tree().change_scene_to_file("res://scenes/city.tscn")
 		return
@@ -248,6 +260,14 @@ func _tend(cell: Vector2i) -> void:
 	var index := GameState.home_buildings.find(entry)
 	_notify(GameState.tend_farm(index))
 	_style_building(sprite, "farm", str(entry.get("crop", "")))
+	_update_hint()
+
+
+func refresh_farms() -> void:
+	for sprite in _buildings_root.get_children():
+		var entry: Dictionary = sprite.get_meta("building")
+		if entry.get("id") == "farm":
+			_style_building(sprite, "farm", str(entry.get("crop", "")))
 	_update_hint()
 
 

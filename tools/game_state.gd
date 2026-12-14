@@ -292,27 +292,67 @@ func use_fruit() -> bool:
 
 
 ## 作物由完整的野外探索或竞技场胜利推进，回港、读档和更改系统时间均不会催熟。
+func farm_plots(crop: String) -> Array[Dictionary]:
+	var plots: Array[Dictionary] = []
+	for entry in home_buildings:
+		if entry.get("id") == "farm" and entry.get("crop", "") == crop:
+			plots.append(entry)
+	return plots
+
+
+func sow_plots(count: int) -> bool:
+	var plots := farm_plots("")
+	if count <= 0 or count > plots.size() or count * SEED_PRICE > gold:
+		return false
+	return _farm_transaction(plots.slice(0, count), false)
+
+
+func harvest_all() -> int:
+	var ripe := farm_plots("ripe")
+	if ripe.is_empty() or not _farm_transaction(ripe, true):
+		return 0
+	return ripe.size()
+
+
+func _farm_transaction(plots: Array[Dictionary], harvest: bool) -> bool:
+	var cost := 0 if harvest else plots.size() * SEED_PRICE
+	var yield_count := plots.size() if harvest else 0
+	if gold < cost:
+		return false
+	gold -= cost
+	dewfruit += yield_count
+	for plot in plots:
+		if harvest:
+			plot.erase("crop")
+		else:
+			plot["crop"] = "growing"
+	if save():
+		return true
+	gold += cost
+	dewfruit -= yield_count
+	for plot in plots:
+		if harvest:
+			plot["crop"] = "ripe"
+		else:
+			plot.erase("crop")
+	return false
+
+
 func tend_farm(index: int) -> String:
 	if index < 0 or index >= home_buildings.size():
 		return ""
 	var plot: Dictionary = home_buildings[index]
 	if plot.get("id") != "farm":
 		return ""
-	match plot.get("crop", ""):
-		"growing":
-			return "生长中 · 完成一次野外探索或竞技场挑战后成熟"
-		"ripe":
-			plot.erase("crop")
-			dewfruit += 1
-			save()
-			return "收获潮露果 ×1"
-		_:
-			if gold < SEED_PRICE:
-				return "播种需要 %d 能量币" % SEED_PRICE
-			gold -= SEED_PRICE
-			plot["crop"] = "growing"
-			save()
-			return "播种成功 · 完成一次野外探索或竞技场挑战后成熟"
+	var status := str(plot.get("crop", ""))
+	if status == "growing":
+		return "生长中 · 完成一次野外探索或赢下竞技场后成熟"
+	var harvest := status == "ripe"
+	if not harvest and gold < SEED_PRICE:
+		return "播种需要 %d 能量币" % SEED_PRICE
+	if not _farm_transaction([plot], harvest):
+		return "未能保存农田操作"
+	return "收获潮露果 ×1" if harvest else "播种成功 · 完成一次野外探索或赢下竞技场后成熟"
 
 
 func complete_outing(experience: int, coins: int, title: String) -> int:

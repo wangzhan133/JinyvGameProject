@@ -317,6 +317,30 @@ func _home() -> void:
 	click.button_index = MOUSE_BUTTON_RIGHT
 	root.push_input(click, true)
 	_check(gs.home_buildings.is_empty(), "按点击位置删除")
+	gs.gold = 17
+	gs.dewfruit = 0
+	_press(KEY_5)
+	for i in 3:
+		scene._place(Vector2i(5 + i, 8))
+	_press(KEY_B)
+	_press(KEY_TAB)
+	var menu := scene.get_node("FarmMenu")
+	_check(paused and gs.active_panel == menu, "家园行囊键打开农田面板")
+	menu._change(100)
+	_check(menu._amount == 2 and not gs.sow_plots(3) and gs.gold == 17, "超出预算不部分扣款")
+	menu._sow()
+	_check(gs.gold == 1 and gs.farm_plots("growing").size() == 2, "批量播种准确扣费")
+	_check(gs.harvest_all() == 0, "未成熟作物无法收获")
+	gs.complete_outing(0, 0, "")
+	gs.gold = 8
+	gs.sow_plots(1)
+	menu._harvest()
+	_check(gs.dewfruit == 2 and gs.farm_plots("growing").size() == 1, "仅收成熟作物")
+	_check(gs.harvest_all() == 0 and gs.dewfruit == 2, "重复收获无效")
+	_press(KEY_ESCAPE)
+	_check(not paused and not gs.bag_open, "离开农田面板恢复")
+	gs._restore(JSON.parse_string(JSON.stringify(gs._snapshot())))
+	_check(gs.farm_plots("").size() == 2 and gs.dewfruit == 2 and gs.gold == 0, "农田和收成读档一致")
 	scene.queue_free()
 	await process_frame
 
