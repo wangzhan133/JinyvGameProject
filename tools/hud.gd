@@ -71,6 +71,7 @@ func _build() -> void:
 	_wash = UI.rect(self, Rect2(0, 0, 640, 360), Color(0.22, 0.64, 1.0, 0.08))
 	_wash.hide()
 	var vitals := _panel(Rect2(8, 7, 185, 78))
+	DisplayConfig.adapt(vitals, Vector2.ZERO)
 	_hp_text = UI.label(vitals, Rect2(8, 1, 170, 18), "", 10)
 	_health = _bar(vitals, 19, Color("71e09c"))
 	_tide_text = UI.label(vitals, Rect2(130, 16, 50, 12), "", 9, UI.SEA, HORIZONTAL_ALIGNMENT_CENTER)
@@ -80,14 +81,17 @@ func _build() -> void:
 	_cmd = UI.label(vitals, Rect2(8, 59, 174, 16), "", 9, UI.MUTED)
 	if _field:
 		var navigation := _panel(Rect2(491, 7, 141, 44))
+		DisplayConfig.adapt(navigation, Vector2(1, 0))
 		_remaining = UI.label(navigation, Rect2(6, 3, 129, 18), "", 11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		_travel = UI.label(navigation, Rect2(6, 22, 129, 18), "", 10, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		var bottom := _panel(Rect2(8, 329, 624, 24))
+		DisplayConfig.adapt(bottom, Vector2(0.5, 1))
 		_controls = UI.label(bottom, Rect2(5, 0, 614, 24), "", 10, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		if _in_trial:
 			_trial_layout(vitals, navigation)
 		else:
 			_hunt_banner = UI.label(self, Rect2(205, 7, 274, 44), "", 11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+			DisplayConfig.adapt(_hunt_banner, Vector2(0.5, 0))
 			_hunt_banner.add_theme_stylebox_override("normal", UI.box(Color("102335f5"), Color("c7a778")))
 			_hunt_banner.hide()
 	_reward = UI.label(self, Rect2(72, 283, 496, 40), "", 11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
@@ -97,8 +101,10 @@ func _build() -> void:
 		_reward.add_theme_font_size_override("font_size", 10)
 	_reward.add_theme_color_override("font_outline_color", Color("081724"))
 	_reward.add_theme_constant_override("outline_size", 4)
+	DisplayConfig.adapt(_reward, Vector2(0.5, 0 if Lan.active else 1))
 	_reward.hide()
 	_flood = UI.label(self, Rect2(254, 8, 132, 30), "", 15, Color("a4e7ff"), HORIZONTAL_ALIGNMENT_CENTER)
+	DisplayConfig.adapt(_flood, Vector2(0.5, 0))
 	_flood.add_theme_stylebox_override("normal", UI.box(Color("123454ed"), Color("58c6ed")))
 	_flood.hide()
 
@@ -124,6 +130,7 @@ func _trial_layout(vitals: Panel, navigation: Panel) -> void:
 	_cmd.size = Vector2(176, 16)
 	_cmd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var info := _panel(Rect2(199, 4, 245, 53))
+	DisplayConfig.adapt(info, Vector2(0.5, 0))
 	_wave = UI.label(info, Rect2(4, 1, 237, 19), "", 11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_whale_bg = UI.rect(info, Rect2(12, 22, 221, 5), Color("051822"))
 	_whale_hp = UI.rect(info, Rect2(12, 22, 221, 5), UI.CORAL)

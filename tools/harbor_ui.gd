@@ -53,10 +53,12 @@ static func card(parent: Node, area: Rect2, fill := CARD, edge := EDGE) -> Panel
 static func modal(layer: CanvasLayer, size: Vector2) -> Panel:
 	layer.layer = 20
 	var pos := ((Vector2(640, 360) - size) / 2.0).floor()
-	var panel := card(layer, Rect2(pos, size), INK, Color("558497"))
-	var dim := rect(panel, Rect2(-pos, Vector2(640, 360)), Color(0.02, 0.06, 0.11, 0.65))
-	dim.show_behind_parent = true
+	# 遮罩独立覆盖整幅画面，只有内容面板围绕中心缩放。
+	var dim := rect(layer, Rect2(0, 0, 640, 360), Color(0.02, 0.06, 0.11, 0.65))
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	var panel := card(layer, Rect2(pos, size), INK, Color("558497"))
+	DisplayConfig.adapt(panel)
+	panel.visibility_changed.connect(func(): dim.visible = panel.visible)
 	panel.hide()
 	return panel
 
@@ -101,6 +103,7 @@ static func button(parent: Node, area: Rect2, text: String, callback: Callable,
 
 static func icon(parent: Node, area: Rect2, texture: Texture2D) -> void:
 	var picture := TextureRect.new()
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.texture = texture

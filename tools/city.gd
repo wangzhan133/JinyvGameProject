@@ -171,6 +171,7 @@ func _plate(text: String, pos: Vector2, color := Color("fff4d4")) -> Label:
 	label.position = pos - Vector2(52, 16)
 	label.size = Vector2(104, 15)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DisplayConfig.adapt(label, Vector2(0.5, 1))
 	return label
 
 
@@ -370,14 +371,17 @@ func _build_hud() -> void:
 	hud.name = "HUD"
 	hud.set_script(preload("res://tools/hud.gd"))
 	var top := UI.card(hud, Rect2(8, 6, 624, 24), Color("102335ee"), UI.EDGE)
+	DisplayConfig.adapt(top, Vector2(0.5, 0))
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint = UI.label(top, Rect2(10, 0, 305, 24), "", 11, UI.GOLD)
 	_route = UI.label(top, Rect2(275, 0, 339, 24), "", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 	_toast = UI.label(hud, Rect2(78, 272, 484, 41), "", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	DisplayConfig.adapt(_toast, Vector2(0.5, 1))
 	_toast.add_theme_stylebox_override("normal", UI.box(Color("0c2234f5"), UI.EDGE))
 	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_toast.hide()
 	_btn = UI.button(hud, Rect2(222, 320, 196, 30), "", _on_button, true)
+	DisplayConfig.adapt(_btn, Vector2(0.5, 1))
 	_btn.hide()
 	add_child(hud)
 

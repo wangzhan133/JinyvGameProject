@@ -93,11 +93,15 @@ func _build_ui() -> void:
 	layer.name = "HomeUI"
 	add_child(layer)
 	var top := UI.card(layer, Rect2(7, 5, 626, 26), Color("112635ed"))
+	DisplayConfig.adapt(top, Vector2(0.5, 0))
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_balance = UI.label(top, Rect2(8, 0, 255, 26), "", 11, UI.GOLD)
 	_hint = UI.label(top, Rect2(240, 0, 376, 26), "", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 	_bar = Control.new()
 	_bar.position = Vector2(7, 36)
+	_bar.size = Vector2(626, 33)
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	DisplayConfig.adapt(_bar, Vector2(0.5, 0))
 	layer.add_child(_bar)
 	for i in BUILD_TYPES.size():
 		var b := UI.button(_bar, Rect2(126 * i, 0, 120, 33),
@@ -108,7 +112,9 @@ func _build_ui() -> void:
 		b.add_theme_constant_override("h_separation", 7)
 		_tool_btns.append(b)
 	_manage = UI.button(layer, Rect2(502, 322, 131, 28), "", _farm_menu.open, true, 11)
+	DisplayConfig.adapt(_manage, Vector2.ONE)
 	_notice = UI.label(layer, Rect2(7, 322, 488, 28), "", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	DisplayConfig.adapt(_notice, Vector2(0, 1))
 	_notice.add_theme_stylebox_override("normal", UI.box(Color("102335ea"), UI.EDGE))
 	_ghost = Polygon2D.new()
 	_ghost.polygon = PackedVector2Array([Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)])

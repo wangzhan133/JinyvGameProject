@@ -19,15 +19,20 @@ var _send_after := 0
 
 func _ready() -> void:
 	layer = 12
-	_open = UI.button(self, Rect2(8, 301, 86, 23), "Enter  聊天", open_editor, false, 10)
+	var group := Control.new()
+	group.size = Vector2(640, 360)
+	group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(group)
+	DisplayConfig.adapt(group, Vector2(0, 1))
+	_open = UI.button(group, Rect2(8, 301, 86, 23), "Enter  聊天", open_editor, false, 10)
 	_open.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	for i in 3:
-		var line := UI.label(self, Rect2(8, 279 - 21 * i, 278, 20), "", 11)
+		var line := UI.label(group, Rect2(8, 279 - 21 * i, 278, 20), "", 11)
 		line.add_theme_stylebox_override("normal", UI.box(Color("0a1c2ee6"), Color("17364a99"), 2))
 		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		line.hide()
 		_preview.append(line)
-	_editor = UI.card(self, Rect2(8, 148, 291, 176), Color("0d2132f5"), UI.EDGE)
+	_editor = UI.card(group, Rect2(8, 148, 291, 176), Color("0d2132f5"), UI.EDGE)
 	UI.label(_editor, Rect2(12, 5, 95, 22), "队伍聊天", 13, UI.SEA)
 	_hint = UI.label(_editor, Rect2(76, 5, 203, 22), "", 10, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
 	UI.rect(_editor, Rect2(10, 29, 271, 1), UI.EDGE)

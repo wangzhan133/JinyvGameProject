@@ -45,12 +45,14 @@ func _add_tag(id: int) -> void:
 	var hero: Node = heroes[id]
 	var color := UI.SEA if id == Lan.local_id else UI.GOLD if id == 1 else Color("b5d9ff")
 	var label := UI.label(hero, Rect2(-72, -61, 144, 17), "", 10, color, HORIZONTAL_ALIGNMENT_CENTER)
+	DisplayConfig.adapt(label, Vector2(0.5, 1))
 	label.z_index = 15
 	label.add_theme_color_override("font_outline_color", Color("0b1828"))
 	label.add_theme_constant_override("outline_size", 3)
 	_tags[id] = label
 	if id != Lan.local_id:
 		var marker := UI.label(_directions, Rect2(8, 0, 181, 17), "", 10, color)
+		DisplayConfig.adapt(marker, Vector2.ZERO)
 		marker.add_theme_stylebox_override("normal", UI.box(Color("0b2132e6"), UI.EDGE, 2))
 		marker.hide()
 		_markers[id] = marker

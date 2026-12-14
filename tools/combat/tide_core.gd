@@ -14,8 +14,6 @@ func _ready() -> void:
 	collision_mask = 0
 	_spotted = true
 	add_to_group("monsters")
-	_nameplate = Node2D.new()
-	add_child(_nameplate)
 	_make_bar()
 	var title := _label("潮核", 11, Color("ffe5a3"))
 	title.position = Vector2(-26, -41)

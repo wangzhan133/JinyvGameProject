@@ -21,6 +21,7 @@ func _ready() -> void:
 	_items = Control.new()
 	_panel.add_child(_items)
 	_banner = UI.label(self, Rect2(195, 98, 250, 34), "", 14, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	DisplayConfig.adapt(_banner)
 	_banner.add_theme_stylebox_override("normal", UI.box(Color("0c2333e8"), Color("8ca591")))
 	_banner.hide()
 

@@ -35,7 +35,7 @@ var rng := RandomNumberGenerator.new()
 var _patrol_t := 0.0
 var _patrol_cell := Vector2i.ZERO
 var _chase_t := 0.0
-var _nameplate: Node2D
+var _nameplate: Control
 var _fill: ColorRect
 var _mark: Label
 var _catch_hint: Label
@@ -100,8 +100,6 @@ func _ready() -> void:
 			Art.set_companion(sprite, family_id, 1, 43.0)
 			hit_radius = 19.0
 		add_child(sprite)
-	_nameplate = Node2D.new()
-	add_child(_nameplate)
 	_make_bar()
 	var top := _bar_height()
 	var title := "%s · %s" % [monster_name, PetData.ELEMENT_NAMES.get(element, "")]
@@ -147,6 +145,7 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	if _nameplate:
 		_nameplate.add_child(label)
 	else:
+		DisplayConfig.adapt(label)
 		add_child(label)
 	return label
 
@@ -168,6 +167,12 @@ func _bar_height() -> float:
 
 
 func _make_bar() -> void:
+	# 围绕血条中心缩放整组名字和状态，保持与精灵的距离。
+	_nameplate = Control.new()
+	_nameplate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_nameplate.pivot_offset = Vector2(0, _bar_height())
+	DisplayConfig.adapt(_nameplate, Vector2.ZERO)
+	add_child(_nameplate)
 	var holder := Node2D.new()
 	holder.position = Vector2(-13, _bar_height())
 	holder.z_index = 8
