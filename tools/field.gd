@@ -62,11 +62,7 @@ func _populate(grid: PackedByteArray, groups: Array) -> void:
 		cam.limit_bottom = map_h * 16
 
 	# 寻路网格
-	astar = AStarGrid2D.new()
-	astar.region = Rect2i(0, 0, map_w, map_h)
-	astar.cell_size = Vector2i(16, 16)
-	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
-	astar.update()
+	astar = _new_grid()
 	for y in map_h:
 		for x in map_w:
 			if grid[y * map_w + x] == 0:
@@ -83,7 +79,7 @@ func _populate(grid: PackedByteArray, groups: Array) -> void:
 	var remaining := groups.duplicate()
 	while not remaining.is_empty():
 		var kinds: Array = remaining.pop_at(_spawn_rng.randi_range(0, remaining.size() - 1))
-		var pair := _find_pair(anchor_cells, player.position)
+		var pair := _find_pair(anchor_cells, player.position, kinds)
 		if pair.is_empty():
 			push_warning("没有找到可达的精灵刷新点")
 			continue
@@ -98,20 +94,44 @@ func _populate(grid: PackedByteArray, groups: Array) -> void:
 			monsters_left += 1
 
 
-func _find_pair(used: Array[Vector2i], center: Vector2) -> Array[Vector2i]:
+func _new_grid() -> AStarGrid2D:
+	var nav := AStarGrid2D.new()
+	nav.region = Rect2i(0, 0, map_w, map_h)
+	nav.cell_size = Vector2i(16, 16)
+	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	nav.update()
+	return nav
+
+
+func _suits_habitat(_cell: Vector2i, _kind: int) -> bool:
+	return true
+
+
+func _find_pair(used: Array[Vector2i], center: Vector2, kinds: Array) -> Array[Vector2i]:
 	var origin := Vector2i(center / 16.0)
-	for attempt in 250:
-		var cell := Vector2i(_spawn_rng.randi_range(3, map_w - 4), _spawn_rng.randi_range(4, map_h - 4))
-		var offset := Vector2(cell) * 16.0 + Vector2(8, 8) - center
-		if used.is_empty() and attempt < 140 and (absf(offset.x) > 265.0 or absf(offset.y) > 115.0):
-			continue
-		if not _spawn_valid(cell, origin, used):
-			continue
-		var step := 4 if _spawn_rng.randi_range(0, 1) else -4
-		for diff in [Vector2i(step, 1), Vector2i(-1, step), Vector2i(-step, -1), Vector2i(1, -step)]:
-			var second: Vector2i = cell + diff
-			if _spawn_valid(second, origin, used):
-				return [cell, second]
+	# 河岸只有少量合法的配对位置。无放回地抽取，避免因随机重试耗尽而少刷。
+	var nearby: Array[Vector2i] = []
+	var distant: Array[Vector2i] = []
+	for y in range(4, map_h - 3):
+		for x in range(3, map_w - 3):
+			var cell := Vector2i(x, y)
+			if not _suits_habitat(cell, kinds[0]):
+				continue
+			var offset := Vector2(cell * 16) + Vector2(8, 8) - center
+			if used.is_empty() and absf(offset.x) <= 265.0 and absf(offset.y) <= 115.0:
+				nearby.append(cell)
+			else:
+				distant.append(cell)
+	for pool in [nearby, distant]:
+		while not pool.is_empty():
+			var cell: Vector2i = pool.pop_at(_spawn_rng.randi_range(0, pool.size() - 1))
+			if not _spawn_valid(cell, origin, used):
+				continue
+			var step := 4 if _spawn_rng.randi_range(0, 1) else -4
+			for diff in [Vector2i(step, 1), Vector2i(-1, step), Vector2i(-step, -1), Vector2i(1, -step)]:
+				var second: Vector2i = cell + diff
+				if _suits_habitat(second, kinds[1]) and _spawn_valid(second, origin, used):
+					return [cell, second]
 	return []
 
 
@@ -156,18 +176,34 @@ func _hunt_spawn() -> Vector2:
 		for step in 24:
 			var pos: Vector2 = $Player.position + Vector2.from_angle(start_angle + step * TAU / 24.0) * radius
 			var cell := Vector2i((pos / 16.0).floor())
-			if not astar.region.grow(-2).has_point(cell) or astar.is_point_solid(cell):
+			if not astar.region.grow(-2).has_point(cell) or cell.y < 4 or astar.is_point_solid(cell):
 				continue
-			if not astar.get_id_path(origin, cell).is_empty():
+			if _suits_habitat(cell, _hunt_type) and not astar.get_id_path(origin, cell).is_empty():
 				return Vector2(cell * 16) + Vector2(8, 8)
-	return Vector2(origin * 16)
+	# 距栖息地较远时，优先选靠近玩家的合适地点，不能在草地保底生成水生精灵。
+	var best := Vector2.INF
+	var best_distance := INF
+	for y in range(4, map_h - 2):
+		for x in range(2, map_w - 2):
+			var cell := Vector2i(x, y)
+			if not _suits_habitat(cell, _hunt_type) or astar.is_point_solid(cell):
+				continue
+			var pos := Vector2(cell * 16) + Vector2(8, 8)
+			var distance := absf(pos.distance_to($Player.position) - 165.0)
+			if distance < best_distance and not astar.get_id_path(origin, cell).is_empty():
+				best = pos
+				best_distance = distance
+	return best
 
 
 func _start_hunt() -> void:
-	if hunt_started or _hunt_type < 0 or monsters_left != 0 or $Player.hp <= 0:
+	if hunt_started or _hunt_type not in _habitat or monsters_left != 0 or $Player.hp <= 0:
+		return
+	var point := _hunt_spawn()
+	if point == Vector2.INF:
 		return
 	hunt_started = true
-	var opponent := _make_monster(_hunt_spawn(), _hunt_type)
+	var opponent := _make_monster(point, _hunt_type)
 	_hunt_type = -1
 	opponent.is_hunt = true
 	opponent.affix = _hunt_effect

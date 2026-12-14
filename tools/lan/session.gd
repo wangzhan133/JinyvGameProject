@@ -6,7 +6,8 @@ signal message(text: String)
 
 const PORT := 24870
 const BEACON_PORT := 24871
-const PROTOCOL := "WhaleRealm/3"
+# 各端本地生成地形，旧版没有平原河道和对应的刷新点。
+const PROTOCOL := "WhaleRealm/4"
 const CAPACITY := 4
 const MAPS := ["city", "plain", "forest"]
 const TIMEOUT_MS := 8000

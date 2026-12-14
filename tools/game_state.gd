@@ -14,8 +14,8 @@ const SAVE_VERSION := 6
 const REEF_SET := ["reef_helm", "reef_mail", "reef_boots"]
 # 以精灵族为键，普通野怪和同族追猎精英掉落相同的材料。
 const REEF_RECIPE := {
-	"jelly": {"name": "水母凝珠", "area": "树林", "need": 1},
-	"sandcrab": {"name": "沙蟹甲片", "area": "平原", "need": 1}
+	"jelly": {"name": "水母凝珠", "area": "平原河流", "need": 1},
+	"sandcrab": {"name": "沙蟹甲片", "area": "平原沙滩", "need": 1}
 }
 const GEAR := {
 	"wood_armor": {"slot": "chest", "name": "简易的木制防具", "price": ARMOR_PRICE,

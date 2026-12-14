@@ -435,17 +435,19 @@ func _reef_drops() -> void:
 	# 和联机测试相同，正常结算击败奖励，但只使用内存存档。
 	gs.guest_inventory = true
 	gs.sandbox = false
-	for area in ["plain", "forest"]:
-		var family := "sandcrab" if area == "plain" else "jelly"
-		var scene := await _open_scene(area)
+	for family in ["sandcrab", "jelly"]:
+		var scene := await _open_scene("plain")
 		var target: Node
 		var before: Dictionary = gs.reef_materials.duplicate()
 		for wild in get_nodes_in_group("monsters"):
 			if wild.family_id == family:
 				target = wild
+			elif wild.family_id in gs.REEF_RECIPE:
+				# 本轮单独验证一种材料，另一只直接移出场景。
+				wild.retire()
 			else:
 				wild.take_hit(99999)
-		_check(gs.reef_materials == before, "其他精灵不掉专属材料 " + area)
+		_check(gs.reef_materials == before, "草地精灵不掉专属材料 " + family)
 		var kind: int = target.type_index
 		var trial: Node = scene._make_monster(target.position, kind)
 		trial.in_trial = true
@@ -468,7 +470,7 @@ func _reef_drops() -> void:
 		_check(gs._valid_save(saved), "材料存档格式可读 " + family)
 		gs._restore(saved)
 		_check(gs.material_count(family) == 2, "材料跨地图读档保留 " + family)
-		if area == "plain":
+		if family == "sandcrab":
 			_check(not gs.forge_reef_mail() and gs.material_count(family) == 2, "缺少水母凝珠时不扣甲片")
 	gs.sandbox = true
 	gs.guest_inventory = false
@@ -486,7 +488,7 @@ func _reef_gear() -> void:
 	_check(not blocked.forge_reef_mail() and blocked.owned_gear.is_empty()
 		and blocked.material_count("jelly") == 1 and blocked.material_count("sandcrab") == 1, "保存失败退回全部材料并撤销打造")
 	blocked.free()
-	gs._restore({"version": 4, "caught": [], "equipped_armor": "wood_armor", "gold": 8, "hunts_unlocked": true})
+	gs._restore({"version": 4, "caught": [], "equipped_armor": "wood_armor", "gold": 12, "hunts_unlocked": true})
 	_check(gs.armor_owned and gs.player_defense() == 5, "旧木甲存档保留所有权与穿戴状态")
 	_check(not gs.gear_unlocked("reef_mail") and not gs.forge_reef_mail(), "旧档无材料不能打造")
 	_check(not gs.toggle_gear("reef_helm") and not gs.buy_gear("invalid"), "拒绝未拥有和无效装备")
@@ -565,9 +567,8 @@ func _new_catches() -> void:
 	gs._restore({"caught": [], "balls": 4, "gold": 100, "hunts_unlocked": true})
 	gs.guest_inventory = true
 	gs.sandbox = false
-	for area in ["plain", "forest"]:
-		var family := "sandcrab" if area == "plain" else "jelly"
-		var scene := await _open_scene(area)
+	for family in ["sandcrab", "jelly"]:
+		var scene := await _open_scene("plain")
 		var kind := -1
 		for wild in get_nodes_in_group("monsters"):
 			if wild.family_id != family:
