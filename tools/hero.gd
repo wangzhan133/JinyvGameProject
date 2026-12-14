@@ -89,6 +89,7 @@ func take_damage(dmg: float) -> void:
 			Combat.popup_text(get_parent(), global_position + Vector2(0, -30),
 				"格挡", Color(0.75, 0.9, 1.0), 11)
 	if real > 0.0:
+		Combat.cue("hurt")
 		damage_taken += real
 		hp = maxf(hp - real, 0.0)
 		Combat.damage_number(get_parent(), global_position + Vector2(0, -18), real, "player")
@@ -148,6 +149,7 @@ func add_shield(amount: float, duration: float) -> void:
 
 
 func on_perfect_dodge() -> void:
+	Combat.cue("dodge")
 	add_tide(15.0)
 	_combat_t = 6.0
 	Combat.popup_text(get_parent(), global_position + Vector2(0, -26),
@@ -169,6 +171,7 @@ func add_tide(n: float) -> void:
 
 
 func _start_flood() -> void:
+	Combat.cue("tide")
 	flood_t = 8.0
 	add_shield(flood_shield, flood_t)
 	_skill_cd = minf(_skill_cd, 1.0)
@@ -285,6 +288,7 @@ func try_dash(dir: Vector2) -> void:
 	_dash_t = dash_time
 	_dash_cd = dash_cd_max
 	_invuln = maxf(_invuln, 0.18)
+	Combat.cue("dash")
 	_spawn_afterimage()
 
 

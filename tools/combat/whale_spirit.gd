@@ -152,6 +152,7 @@ func _prepare_move(target: Node2D) -> void:
 				var pos: Vector2 = center + direction.orthogonal() * (75.0 * i)
 				_zone("circle", pos, Vector2.RIGHT, 38.0)
 		"song":
+			Combat.cue("whale")
 			_state(State.WARNING, 2.65, "鲸歌 · 进入青色内圈")
 			var safe := Rules.CENTER
 			if tier > 0:

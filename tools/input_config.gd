@@ -29,6 +29,7 @@ const DEFAULTS := {
 }
 
 var bindings: Dictionary = {}
+var sound_level := 45
 var sandbox := false
 
 
@@ -154,7 +155,7 @@ func save() -> void:
 		out[id] = bindings[id]
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"bindings": out}))
+		f.store_string(JSON.stringify({"bindings": out, "sound_level": sound_level}))
 		f.close()
 
 
@@ -176,6 +177,8 @@ func _load() -> void:
 	f.close()
 	if not (d is Dictionary):
 		return
+	if typeof(d.get("sound_level")) in [TYPE_INT, TYPE_FLOAT]:
+		sound_level = clampi(int(d.sound_level), 0, 100)
 	var saved: Variant = d.get("bindings", {})
 	if not (saved is Dictionary):
 		return

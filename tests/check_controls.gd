@@ -39,11 +39,16 @@ func _initialize() -> void:
 
 	pm.call("open_menu")
 	_check(bool(paused), "打开菜单会暂停游戏")
+	pm.call("_on_settings")
+	pm._volume.value = 0
+	_check(ic.sound_level == 0, "音量滑块可静音")
+	pm._volume.value = 35
 	pm.call("_on_rebind", "skill")
 	pm.call("_apply_capture", KEY_T, -1)
 	_check(str(ic.call("primary_text", "skill")) == "T", "菜单改键路径生效")
 	pm.call("_on_reset")
 	_check(str(ic.call("primary_text", "skill")) == "E", "菜单恢复默认路径生效")
+	_check(ic.sound_level == 35, "恢复键位保留音量设置")
 	pm.call("close_menu")
 	_check(not bool(paused), "关闭菜单会恢复游戏")
 	ic.set("sandbox", false)

@@ -146,6 +146,7 @@ func _finish_wave() -> void:
 	if wave == Rules.WAVE_NAMES.size():
 		stage = Stage.WON
 		outcome = GameState.record_victory(mode, score, elapsed)
+		Combat.cue("win")
 		ui.show_result(true)
 		return
 	stage = Stage.SELECT
@@ -169,6 +170,7 @@ func select_boon(index: int) -> bool:
 	selected.append(id)
 	choices.clear()
 	Rules.apply_boon(id, hero, partner)
+	Combat.cue("boon")
 	ui.close()
 	wave += 1
 	_prepare_wave()
@@ -181,6 +183,7 @@ func _defeat() -> void:
 	stage = Stage.LOST
 	hero.peaceful = true
 	score = 100 * cleared + 40 * perfect
+	Combat.cue("lose")
 	ui.show_result(false)
 
 
