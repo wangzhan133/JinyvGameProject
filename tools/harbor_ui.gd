@@ -99,6 +99,17 @@ static func button(parent: Node, area: Rect2, text: String, callback: Callable,
 	return b
 
 
+static func icon(parent: Node, area: Rect2, texture: Texture2D) -> void:
+	var picture := TextureRect.new()
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.texture = texture
+	picture.position = area.position
+	picture.size = area.size
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(picture)
+
+
 static func clear(parent: Node) -> void:
 	for child in parent.get_children():
 		child.hide()

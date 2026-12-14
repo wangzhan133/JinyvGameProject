@@ -47,7 +47,7 @@ func _ground(world_seed: int) -> PackedByteArray:
 	return grid
 
 
-func _populate(grid: PackedByteArray, habitat: Array) -> void:
+func _populate(grid: PackedByteArray, groups: Array) -> void:
 	# 玩家 / 宠物 / 相机
 	var player: Node2D = $Player
 	player.position = Vector2(map_w / 2 * 16, map_h / 2 * 16)
@@ -79,17 +79,20 @@ func _populate(grid: PackedByteArray, habitat: Array) -> void:
 	else:
 		_spawn_rng.seed = encounter_seed
 	var anchor_cells: Array[Vector2i] = []
-	_habitat = habitat.duplicate()
-	var remaining := habitat.duplicate()
+	_habitat.clear()
+	var remaining := groups.duplicate()
 	while not remaining.is_empty():
-		var kind: int = remaining.pop_at(_spawn_rng.randi_range(0, remaining.size() - 1))
+		var kinds: Array = remaining.pop_at(_spawn_rng.randi_range(0, remaining.size() - 1))
 		var pair := _find_pair(anchor_cells, player.position)
 		if pair.is_empty():
 			push_warning("没有找到可达的精灵刷新点")
 			continue
 		anchor_cells.append_array(pair)
-		for cell in pair:
-			var monster := _make_monster(Vector2(cell) * 16.0 + Vector2(8, 8), kind)
+		for i in pair.size():
+			var kind: int = kinds[i]
+			if kind not in _habitat:
+				_habitat.append(kind)
+			var monster := _make_monster(Vector2(pair[i]) * 16.0 + Vector2(8, 8), kind)
 			monster.connect("resolved", _on_resolved)
 			add_child(monster)
 			monsters_left += 1

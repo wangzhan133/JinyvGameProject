@@ -1,5 +1,5 @@
 extends CharacterBody2D
-## 五种战斗风格：风筝 / 突进 / 坦克 / 阵地 / 孢子陷阱。
+## 战斗风格：风筝 / 突进 / 坦克 / 阵地 / 孢子陷阱 / 续航 / 潜沙。
 ## 三档指令：跟随 / 进攻 / 驻守；技能从 data/skills.json 取。
 
 const Art := preload("res://tools/tide_art.gd")
@@ -29,6 +29,10 @@ var _hurt_cd: float = 0.0
 var _armor_stacks := 0
 var _rooted := false
 var _still_t := 0.0
+var _guard_cd := 0.0
+var _dive_time := 0.0
+var _dive_goal := Vector2.ZERO
+var _buried := false
 
 var _sprite: Sprite2D
 var _anim: AnimatedSprite2D
@@ -59,6 +63,8 @@ func _ready() -> void:
 		target = get_parent().get_node_or_null("Player")
 	if not inventory:
 		inventory = GameState
+	if target and target.has_signal("flooded"):
+		target.connect("flooded", _on_flood)
 	for child in get_children():
 		if child is Sprite2D:
 			_sprite = child
@@ -77,12 +83,14 @@ func _deploy(record: Dictionary) -> void:
 	if not instance.is_empty() and get_parent().get("field_name") != null:
 		_bench.append({"record": instance, "hp": hp, "downed": _downed,
 			"revive": _field_time + _downed_t, "skill": _field_time + _skill_cd,
-			"attack": _field_time + _atk_cd})
+			"attack": _field_time + _atk_cd, "guard": _field_time + _guard_cd})
 		for enemy in get_tree().get_nodes_in_group("monsters"):
 			if enemy.taunt_target == self:
 				enemy.taunt_target = null
 				enemy.taunt_t = 0.0
 	_deploy_id += 1
+	_reset_sand()
+	_guard_cd = 0.0
 	instance = record
 	_downed = false
 	_downed_t = 0.0
@@ -108,6 +116,7 @@ func _deploy(record: Dictionary) -> void:
 			continue
 		_skill_cd = maxf(0.0, saved.skill - _field_time)
 		_atk_cd = maxf(0.0, saved.attack - _field_time)
+		_guard_cd = maxf(0.0, saved.guard - _field_time)
 		hp = saved.hp
 		if saved.downed:
 			_downed_t = maxf(0.0, saved.revive - _field_time)
@@ -125,8 +134,8 @@ func get_element() -> String:
 
 func reset_position_for_wave() -> void:
 	_deploy_id += 1  # 丢弃上一波尚未落地的地刺、孢子与追踪弹。
+	_reset_sand()
 	_rooted = false
-	_still_t = 0
 	_cmd_prev = -1
 	position = target.position + Vector2(-32, 8)
 	velocity = Vector2.ZERO
@@ -185,6 +194,11 @@ func _apply_skin() -> void:
 
 # ---------------------------------------------------------------- 主循环
 
+func _process(_delta: float) -> void:
+	if visible and style == "support":
+		_sprite.offset.y = roundf(2.0 * sin(Time.get_ticks_msec() * 0.003)) / _sprite.scale.y
+
+
 func _physics_process(delta: float) -> void:
 	_field_time += delta
 	if not has_meta("demo_instance") and not is_same(instance, inventory.pet_inst):
@@ -200,6 +214,7 @@ func _physics_process(delta: float) -> void:
 	_atk_cd = maxf(_atk_cd - delta, 0.0)
 	_skill_cd = maxf(_skill_cd - delta, 0.0)
 	_hurt_cd = maxf(_hurt_cd - delta, 0.0)
+	_guard_cd = maxf(_guard_cd - delta, 0.0)
 
 	if _downed:
 		_downed_t = maxf(_downed_t - delta, 0.0)
@@ -209,15 +224,15 @@ func _physics_process(delta: float) -> void:
 
 	_cmd = int(target.get("pet_cmd")) if target else 0
 	if _cmd != _cmd_prev:
+		_reset_sand()
 		_cmd_prev = _cmd
 		_rooted = false
-		_still_t = 0.0
 		if _cmd == 2:
 			_guard_pos = position
 
 	if target and _cmd != 2 and position.distance_to(target.position) > 250.0:
+		_reset_sand()
 		_rooted = false
-		_still_t = 0.0
 		_follow_player()
 		return
 	match style:
@@ -231,11 +246,156 @@ func _physics_process(delta: float) -> void:
 			_siege(delta)
 		"trapper":
 			_trapper()
+		"support":
+			_support()
+		"ambush":
+			_ambush(delta)
 		_:
 			_brawler()
 
 
 # ---------------------------------------------------------------- 各风格
+
+func _allied_heroes() -> Array:
+	return get_tree().get_nodes_in_group("player") if Lan.hosting else [target]
+
+
+func _support() -> void:
+	_follow_player()
+	if not target or target.peaceful:
+		return
+	var distance := position.distance_to(target.position)
+	if passive == "tide_guard" and _guard_cd <= 0 and target.hp > 0 and target.hp < target.max_hp * 0.4 and distance <= 150:
+		_guard_cd = 60.0
+		target.add_shield(20.0, 5.0)
+		_spawn_ring_fx(target.position, 27, Color("9cefff"))
+		Combat.popup_text(get_parent(), target.position + Vector2(0, -28), "潮护", Color("a6eaff"))
+	var foe := _pick_target()
+	if _skill_cd <= 0.0:
+		if _cmd == 1:
+			var veil := SkillData.get_skill("water_veil")
+			if foe and target.hp > 0 and target.shield <= 0 and distance <= veil.range:
+				target.add_shield(veil.shield, veil.duration)
+				_skill_cd = veil.cd
+				_spawn_ring_fx(target.position, 27, Color("99e7ff"))
+		else:
+			_tide_heal()
+	var bubble := SkillData.get_skill("glow_bubble")
+	if foe and _atk_cd <= 0.0 and position.distance_to(foe.position) <= bubble.range:
+		_fire_bolt(foe, "glow_bubble")
+		_atk_cd = bubble.cd
+
+
+func _tide_heal() -> void:
+	var skill := SkillData.get_skill("tide_heal")
+	var reach: float = skill.guard_radius if _cmd == 2 else skill.range
+	var patient: Node2D
+	var lowest := 1.0
+	for hero in _allied_heroes():
+		if hero.hp <= 0.0 or position.distance_to(hero.position) > reach:
+			continue
+		var ratio: float = hero.hp / hero.max_hp
+		if ratio < lowest:
+			lowest = ratio
+			patient = hero
+	if patient:
+		patient.heal(patient.max_hp * skill.ratio)
+		_skill_cd = skill.cd
+		_spawn_ring_fx(patient.position, 26, Color("6cf3ba"))
+		Combat.popup_text(get_parent(), position + Vector2(0, -26), skill.name, Color("8ff5bc"))
+
+
+func _on_flood() -> void:
+	if not visible or _downed or instance.is_empty():
+		return
+	var skill := SkillData.get_skill(tide_ult)
+	if tide_ult == "whale_light":
+		for hero in _allied_heroes():
+			if hero.hp <= 0.0 or position.distance_to(hero.position) > skill.radius:
+				continue
+			hero.heal(hero.max_hp * skill.ratio)
+			if _stage == 2:
+				hero.add_shield(skill.shield, skill.duration)
+		_spawn_ring_fx(position, skill.radius, Color("89f8ea"))
+		Combat.popup_text(get_parent(), position + Vector2(0, -28), skill.name, Color("8ff5bc"))
+	elif tide_ult == "sandstorm":
+		_sand_burst(skill.radius, skill.blind if _stage == 2 else 0.0)
+		Combat.popup_text(get_parent(), position + Vector2(0, -28), skill.name, Color("ffd783"))
+
+
+func _reset_sand() -> void:
+	_dive_time = 0.0
+	_still_t = 0.0
+	set_buried(false)
+	_sprite.offset = Vector2.ZERO
+
+
+func set_buried(value: bool) -> void:
+	if _buried == value:
+		return
+	_buried = value
+	_sprite.modulate.a = 0.42 if value else 1.0
+	_sprite.offset.y = 7.0 / _sprite.scale.y if value else 0.0
+
+
+func concealed() -> bool:
+	return _buried
+
+
+func _ambush(delta: float) -> void:
+	if not target or target.peaceful:
+		_follow_player()
+		return
+	var skill := SkillData.get_skill("sand_ambush")
+	if _dive_time > 0.0:
+		_dive_time = maxf(0.0, _dive_time - delta)
+		position = position.move_toward(_dive_goal, 175.0 * delta)
+		if _dive_time <= 0.0:
+			_reset_sand()
+			_sand_burst(skill.radius)
+		return
+	var foe := _pick_target()
+	if not foe:
+		_follow_player()
+		_still_t = _still_t + delta if velocity.is_zero_approx() else 0.0
+		set_buried(passive == "camouflage" and _still_t >= 2.0)
+		return
+	var distance := position.distance_to(foe.position)
+	var reach: float = skill.radius if _cmd == 2 else skill.range
+	if _skill_cd <= 0.0 and distance <= reach:
+		_stop()
+		_dive_goal = position if _cmd == 2 else foe.position
+		_dive_time = skill.delay
+		_skill_cd = skill.cd
+		set_buried(true)
+		return
+	var pinch := SkillData.get_skill("pincer")
+	var bonus := 1.5 if _buried else 1.0
+	_reset_sand()
+	if distance > pinch.range:
+		if _cmd == 2:
+			_follow_player()
+		else:
+			_move_to(foe.position)
+		return
+	_stop()
+	if _atk_cd <= 0:
+		_atk_cd = pinch.cd
+		_pet_hit(foe, _atk_val() * pinch.power * bonus, "", 0, 0)
+
+
+func _sand_burst(radius: float, blind := 0.0) -> void:
+	var skill := SkillData.get_skill("sand_ambush")
+	_spawn_ring_fx(position, radius, Color("ffc361"))
+	for enemy in get_tree().get_nodes_in_group("monsters"):
+		if enemy.is_queued_for_deletion() or enemy.position.distance_to(position) > radius:
+			continue
+		_pet_hit(enemy, _atk_val() * skill.power, "root", 1.0, skill.root)
+		if not enemy.is_queued_for_deletion():
+			enemy.apply_status("armor_break", skill.armor_break)
+			if blind > 0.0:
+				enemy.apply_status("blind", blind)
+
 
 func _kite() -> void:
 	var tgt := _pick_target()
@@ -474,6 +634,10 @@ func _auto_chance() -> float:
 
 func _attack_range() -> float:
 	match style:
+		"support":
+			return float(SkillData.get_skill("glow_bubble").range)
+		"ambush":
+			return float(SkillData.get_skill("sand_ambush").radius)
 		"kite":
 			return 130.0 * (1.3 if _cmd == 2 else 1.0)
 		"dive":
@@ -696,6 +860,10 @@ func _pick_target() -> Node2D:
 
 func _target_limit() -> float:
 	match style:
+		"support":
+			return _attack_range()
+		"ambush":
+			return _attack_range() if _cmd == 2 else (225.0 if _cmd == 1 else 110.0)
 		"kite":
 			return 240.0 if _cmd == 1 else (160.0 if _cmd == 0 else 200.0)
 		"dive":
@@ -720,7 +888,7 @@ func _atk_val() -> float:
 # ---------------------------------------------------------------- 受击 / 表现
 
 func take_damage(dmg: float) -> void:
-	if _downed or not visible or _hurt_cd > 0.0:
+	if _downed or not visible or _hurt_cd > 0.0 or _dive_time > 0.0:
 		return
 	_hurt_cd = 0.35
 	var d := def

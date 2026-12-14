@@ -19,6 +19,8 @@ func _ready() -> void:
 		pts.append(Vector2(cos(a), sin(a)) * 5.0)
 	ball.polygon = pts
 	ball.color = Color("72c7ff") if skill_id == "water_bolt" else Color("a7db52")
+	if skill_id == "glow_bubble":
+		ball.color = Color("8ef4f6")
 	add_child(ball)
 	var core := Polygon2D.new()
 	var pts2 := PackedVector2Array()
@@ -27,6 +29,8 @@ func _ready() -> void:
 		pts2.append(Vector2(cos(a), sin(a)) * 2.4)
 	core.polygon = pts2
 	core.color = Color("d6f5ff") if skill_id == "water_bolt" else Color("fff6a6")
+	if skill_id == "glow_bubble":
+		core.color = Color("ffaa43")
 	add_child(core)
 
 

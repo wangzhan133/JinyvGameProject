@@ -10,7 +10,18 @@ const ARMOR_PRICE := 24
 const WOOD_DEFENSE := 5
 const FREE_SUPPLY := 3
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5
+const REEF_SET := ["reef_helm", "reef_mail", "reef_boots"]
+const GEAR := {
+	"wood_armor": {"slot": "chest", "name": "简易的木制防具", "price": ARMOR_PRICE,
+		"defense": WOOD_DEFENSE, "effect": "防御 +5"},
+	"reef_helm": {"slot": "helmet", "name": "潮鳞冠", "price": 32,
+		"health": 20, "effect": "生命上限 +20"},
+	"reef_mail": {"slot": "chest", "name": "潮鳞甲", "price": 56,
+		"defense": 10, "effect": "防御 +10"},
+	"reef_boots": {"slot": "legs", "name": "潮鳞靴", "price": 28,
+		"speed": 12, "effect": "移动速度 +12"}
+}
 # 配方键沿用竞技场难度 ID，旧通关记录自动解锁。
 const CHARMS := {
 	"calm": {"name": "潮纹坠", "icon": "tide", "price": 60, "effect": "潮汐获取量 +20%"},
@@ -36,8 +47,20 @@ var pet_inst: Dictionary = {}
 var pet_index := -1
 var marked_monster: Node
 var equipped_weapon := "wood_bow"
-var equipped_armor := ""
-var armor_owned := false
+var owned_gear: Array[String] = []
+var worn_gear := {}
+# 旧存档与现有木甲操作仍通过这两个字段访问同一套装备。
+var equipped_armor: String:
+	get:
+		return worn_gear.get("chest", "")
+	set(value):
+		if value.is_empty():
+			worn_gear.erase("chest")
+		elif GEAR.get(value, {}).get("slot") == "chest":
+			worn_gear.chest = value
+var armor_owned: bool:
+	get:
+		return "wood_armor" in owned_gear
 var home_buildings: Array = []
 var sandbox := false
 ## 房主为每位队友保留一份仅本局使用的装备和消耗品记录。
@@ -87,7 +110,22 @@ func exp_need(record: Dictionary = {}) -> int:
 
 
 func player_defense() -> int:
-	return WOOD_DEFENSE if equipped_armor == "wood_armor" else 0
+	return gear_bonus("defense")
+
+
+func gear_bonus(stat: String) -> int:
+	var bonus := 0
+	for id in worn_gear.values():
+		bonus += int(GEAR[id].get(stat, 0))
+	return bonus
+
+
+func reef_count() -> int:
+	var count := 0
+	for id in REEF_SET:
+		if worn_gear.get(GEAR[id].slot) == id:
+			count += 1
+	return count
 
 
 func player_damage(amount: float) -> float:
@@ -187,6 +225,8 @@ func catch_pet(family_id: String, inst: Dictionary, elite := false) -> bool:
 	if new_family:
 		var total := PetData.families().size()
 		discovery = "图鉴集齐！" if dex_count() == total else "图鉴 %d / %d" % [dex_count(), total]
+		if family_id in ["jelly", "sandcrab"] and gear_unlocked("reef_mail"):
+			discovery += "  ·  潮汐商店已解锁潮鳞甲"
 	if elite:
 		reward(135, 13, discovery if new_family else "精英捕获")
 	else:
@@ -257,12 +297,52 @@ func restock() -> void:
 
 
 func buy_armor() -> bool:
-	if armor_owned or gold < ARMOR_PRICE:
+	return buy_gear("wood_armor")
+
+
+func gear_unlocked(id: String) -> bool:
+	if id == "reef_mail":
+		return pokedex.has("jelly") and pokedex.has("sandcrab")
+	return GEAR.has(id)
+
+
+func buy_gear(id: String) -> bool:
+	if not gear_unlocked(id) or id in owned_gear:
 		return false
-	gold -= ARMOR_PRICE
-	armor_owned = true
-	save()
-	return true
+	var cost: int = GEAR[id].price
+	if gold < cost:
+		return false
+	gold -= cost
+	owned_gear.append(id)
+	if save():
+		return true
+	owned_gear.erase(id)
+	gold += cost
+	return false
+
+
+func toggle_gear(id: String) -> bool:
+	if id not in owned_gear or not GEAR.has(id):
+		return false
+	var slot: String = GEAR[id].slot
+	var before := worn_gear.duplicate()
+	if worn_gear.get(slot) == id:
+		worn_gear.erase(slot)
+	else:
+		worn_gear[slot] = id
+	if save():
+		return true
+	worn_gear = before
+	return false
+
+
+## 存档与联机都只接受与装备槽对应的物品编号，数值由本地装备表决定。
+func restore_gear(slots: Dictionary) -> void:
+	worn_gear = {}
+	for id in GEAR:
+		var slot: String = GEAR[id].slot
+		if slots.get(slot) == id and (guest_inventory or id in owned_gear):
+			worn_gear[slot] = id
 
 
 func recipe_unlocked(id: String) -> bool:
@@ -413,6 +493,7 @@ func _snapshot() -> Dictionary:
 		"charms": charms, "equipped_charm": equipped_charm, "hunts_unlocked": hunts_unlocked,
 		"caught": caught, "storage": storage, "pet_index": pet_index,
 		"equipped_weapon": equipped_weapon, "equipped_armor": equipped_armor,
+		"owned_gear": owned_gear, "worn_gear": worn_gear,
 		"armor_owned": armor_owned, "home_buildings": home_buildings
 	}, true)
 	return state
@@ -501,6 +582,8 @@ func _valid_save(data: Variant) -> bool:
 		return false
 	if not data.get("charms", []) is Array or not data.get("equipped_charm", "") is String:
 		return false
+	if not data.get("owned_gear", []) is Array or not data.get("worn_gear", {}) is Dictionary:
+		return false
 	if not data.get("trial_records", {}) is Dictionary:
 		return false
 	for result in data.get("trial_records", {}).values():
@@ -541,12 +624,19 @@ func _restore(data: Dictionary) -> void:
 	caught = data.get("caught", [])
 	storage = data.get("storage", [])
 	equipped_weapon = str(data.get("equipped_weapon", "wood_bow"))
-	equipped_armor = str(data.get("equipped_armor", ""))
-	armor_owned = bool(data.get("armor_owned", false)) or equipped_armor == "wood_armor"
+	owned_gear = []
+	for id in data.get("owned_gear", []):
+		if id is String and GEAR.has(id) and id not in owned_gear:
+			owned_gear.append(id)
+	var old_armor := str(data.get("equipped_armor", ""))
+	if (bool(data.get("armor_owned", false)) or old_armor == "wood_armor") and not armor_owned:
+		owned_gear.append("wood_armor")
+	restore_gear(data.get("worn_gear", {"chest": old_armor}))
 	home_buildings = data.get("home_buildings", [])
 	_extra_fields = data.duplicate()
 	for key in ["version", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
-			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "home_buildings", "trial_records", "dewfruit",
+			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "owned_gear", "worn_gear",
+			"home_buildings", "trial_records", "dewfruit",
 			"charms", "equipped_charm", "hunts_unlocked"]:
 		_extra_fields.erase(key)
 

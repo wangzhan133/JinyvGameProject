@@ -6,7 +6,7 @@ signal message(text: String)
 
 const PORT := 24870
 const BEACON_PORT := 24871
-const PROTOCOL := "WhaleRealm/1"
+const PROTOCOL := "WhaleRealm/2"
 const CAPACITY := 4
 const MAPS := ["city", "plain", "forest"]
 const TIMEOUT_MS := 8000
@@ -390,7 +390,7 @@ func _send_profile() -> void:
 	var pet := GameState.pet_inst
 	var profile := [str(pet.get("family_id", "")), PetData.form_index(pet),
 		int(pet.get("level", 1)), int(pet.get("exp", 0)), str(pet.get("nature_id", "")),
-		GameState.equipped_weapon == "wood_bow", GameState.player_defense() > 0,
+		GameState.equipped_weapon == "wood_bow", GameState.worn_gear.duplicate(),
 		GameState.equipped_charm, GameState.balls, GameState.dewfruit]
 	if _last_profile == profile:
 		return
@@ -401,7 +401,7 @@ func _send_profile() -> void:
 
 @rpc("any_peer", "reliable")
 func _loadout(generation: int, family: String, stage: int, level: int, experience: int,
-		nature: String, bow: bool, armor: bool, charm: String, balls: int, fruit: int) -> void:
+		nature: String, bow: bool, gear: Dictionary, charm: String, balls: int, fruit: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not hosting or generation != _generation or not roster.has(id):
 		return
@@ -411,7 +411,7 @@ func _loadout(generation: int, family: String, stage: int, level: int, experienc
 	var pet := PetData.make_instance(family, stage, clampi(level, 1, 999), nature.left(32))
 	if not pet.is_empty():
 		pet.exp = clampi(experience, 0, 20 * int(pet.level) - 1)
-	var profile := {"pet": pet, "bow": bow, "armor": armor,
+	var profile := {"pet": pet, "bow": bow, "gear": gear,
 		"charm": charm if charm in GameState.CHARMS else "",
 		"balls": clampi(balls, 0, 999999), "fruit": clampi(fruit, 0, 999999)}
 	if world:
