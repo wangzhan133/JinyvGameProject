@@ -2,6 +2,8 @@ extends CanvasLayer
 ## 城门、商店和快捷入口使用主城同一套交互。
 
 const Capital := preload("res://tools/capital.gd")
+const Clock := preload("res://tools/sky_clock.gd")
+const Landscape := preload("res://tools/sky_landscape.gd")
 const UI := preload("res://tools/harbor_ui.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
 const Art := preload("res://tools/tide_art.gd")
@@ -41,6 +43,9 @@ func open(page: String, from_guide := false, notice := "") -> void:
 	UI.clear(_items)
 	var name_text := "鲸阙皇城"
 	match page:
+		"sky":
+			name_text = "鲸阙皇城 · 天时"
+			_forecast()
 		"map":
 			name_text = "鲸阙皇城 · 舆图"
 			_city_map()
@@ -93,7 +98,11 @@ func _city_map() -> void:
 
 
 func _destinations() -> void:
-	UI.button(_items, Rect2(125, 11, 86, 25), "查看舆图", open.bind("map", true), true, 11)
+	UI.button(_items, Rect2(101, 11, 82, 25), "查看舆图", open.bind("map", true), true, 11)
+	var sky := UI.button(_items, Rect2(191, 11, 82, 25), "天时", open.bind("sky", true), true, 11)
+	sky.disabled = Lan.active
+	if Lan.active:
+		sky.text = "房主授时"
 	var arena := UI.button(_items, Rect2(16, 49, 186, 184), "", open.bind("arena", true), true)
 	var art := TextureRect.new()
 	art.texture = Art.region(WHALE, Rect2(28, 80, 720, 362))
@@ -131,6 +140,38 @@ func _destinations() -> void:
 		tip += "     ·     农田   %d 块生长中，%d 块可收获" % [growing, ripe]
 	UI.label(_items, Rect2(16, 241, 398, 26), tip, 11, UI.MUTED)
 	UI.button(_items, Rect2(418, 241, 144, 28), "铁砧铺 · 潮鳞甲与饰品", open.bind("smith", true), false, 11)
+
+
+func _forecast() -> void:
+	var at := GameState.sky.minutes
+	var status := "此刻    %s   %s   ·   %s" % [
+		Clock.time_text(at), Clock.PERIODS[Clock.period(at)], Clock.NAMES[Clock.weather(at)]]
+	UI.label(_items, Rect2(17, 43, 280, 23), status, 12, UI.GOLD)
+	UI.label(_items, Rect2(294, 43, 266, 23), "一昼夜约 8 分钟    ·    选择时辰休息", 11, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in Clock.HOURS.size():
+		var when := GameState.sky.next_hour(Clock.HOURS[i])
+		var day := "明日" if fposmod(when, Clock.DAY) <= fposmod(at, Clock.DAY) else "今日"
+		var card := UI.card(_items, Rect2(16 + i * 139, 73, 129, 161))
+		var art := Landscape.new()
+		art.at = when
+		art.position = Vector2(6, 6)
+		art.size = Vector2(116, 70)
+		card.add_child(art)
+		UI.label(card, Rect2(7, 79, 115, 19), "%s  %s" % [day, Clock.time_text(when)],
+			12, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		UI.label(card, Rect2(7, 98, 115, 19), Clock.NAMES[Clock.weather(when)],
+			11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		UI.button(card, Rect2(7, 123, 115, 30), "%d  等到%s" % [i + 1, Clock.PERIODS[i]], _rest.bind(i), true, 11)
+	UI.label(_items, Rect2(16, 241, 546, 26), "按 1–4 或点击按钮休息。休息不消耗能量币，也不会加快农田生长。",
+		11, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _rest(index: int) -> void:
+	if _page != "sky" or Lan.active:
+		return
+	GameState.sky.local_minutes = GameState.sky.next_hour(Clock.HOURS[index])
+	_close()
+	GameState.save()
 
 
 func _visit(action: String) -> void:
@@ -315,7 +356,10 @@ func _input(event: InputEvent) -> void:
 		_close()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode if event.physical_keycode else event.keycode
-		if k == KEY_1 and _page == "guide":
+		if k >= KEY_1 and k <= KEY_4 and _page == "sky":
+			get_viewport().set_input_as_handled()
+			_rest(k - KEY_1)
+		elif k == KEY_1 and _page == "guide":
 			get_viewport().set_input_as_handled()
 			open("arena", true)
 		elif k >= KEY_1 and k <= KEY_3 and _page == "arena":

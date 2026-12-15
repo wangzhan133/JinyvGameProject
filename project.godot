@@ -19,6 +19,7 @@ InputConfig="*res://tools/input_config.gd"
 DisplayConfig="*res://tools/display_config.gd"
 Lan="*res://tools/lan/session.gd"
 PauseMenu="*res://tools/pause_menu.gd"
+Weather="*res://tools/weather.gd"
 
 [display]
 

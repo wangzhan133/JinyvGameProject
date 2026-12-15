@@ -47,6 +47,7 @@ const FRUIT_PRICE := 18
 const FRUIT_HEAL := 35
 
 var player_skills := PlayerSkills.new()
+var sky := preload("res://tools/sky_clock.gd").new()
 var hunts_unlocked := false
 var trial_tier := 0  # 仅用于本次跨场景传递，战斗强化由场景持有。
 var trial_records: Dictionary = {}
@@ -106,6 +107,11 @@ func _ready() -> void:
 		caught.append(starter)
 		pokedex["watercat"] = true
 		_select(0)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not guest_inventory:
+		save()
 
 
 func open_panel(panel: Node) -> bool:
@@ -587,6 +593,7 @@ func _snapshot() -> Dictionary:
 	var state := _extra_fields.duplicate()
 	state.merge({
 		"version": SAVE_VERSION, "player_skills": player_skills.snapshot(),
+		"sky_minutes": sky.local_minutes,
 		"gold": gold, "balls": balls, "pokedex": pokedex,
 		"trial_records": trial_records, "dewfruit": dewfruit,
 		"charms": charms, "equipped_charm": equipped_charm, "hunts_unlocked": hunts_unlocked,
@@ -719,6 +726,7 @@ func _valid_save(data: Variant) -> bool:
 
 func _restore(data: Dictionary) -> void:
 	player_skills.restore(data.get("player_skills"))
+	sky.restore(data.get("sky_minutes"))
 	gold = int(data.get("gold", 0))
 	balls = int(data.get("balls", 5))
 	_reserved_balls = 0
@@ -748,7 +756,7 @@ func _restore(data: Dictionary) -> void:
 		reef_materials[family] = int(data.get("reef_materials", {}).get(family, 0))
 	home_buildings = data.get("home_buildings", [])
 	_extra_fields = data.duplicate()
-	for key in ["version", "player_skills", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
+	for key in ["version", "sky_minutes", "player_skills", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
 			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "owned_gear", "worn_gear",
 			"home_buildings", "trial_records", "dewfruit", "reef_materials",
 			"charms", "equipped_charm", "hunts_unlocked"]:

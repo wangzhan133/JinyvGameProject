@@ -250,6 +250,7 @@ func leave(reason := "已离开房间。") -> void:
 		world = null
 	active = false
 	hosting = false
+	GameState.sky.remote_minutes = -1.0
 	connecting = false
 	chat.clear_room()
 	_chat_after.clear()

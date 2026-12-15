@@ -394,6 +394,7 @@ func _on_resume() -> void:
 
 func _on_quit() -> void:
 	Lan.leave()
+	GameState.save()
 	get_tree().quit()
 
 

@@ -28,12 +28,15 @@ func _initialize() -> void:
 	change_scene_to_file("res://scenes/city.tscn")
 	await scene_changed
 	if role == "host":
+		gs.sky.local_minutes = 1320.0
 		lan.host(role, port)
 		await _host()
 	else:
 		lan.join(role, "127.0.0.1", port)
 		await _guest()
 	lan.leave()
+	if role != "host":
+		_check(gs.sky.remote_minutes < 0 and gs.sky.minutes < 1200, "离开房间恢复单机时钟")
 	await process_frame
 	await process_frame
 	print("[check_lan_groups %s] %s" % [role, "FAIL" if failed else "PASS"])
@@ -110,6 +113,7 @@ func _guest() -> void:
 	var count := 1 if role == "north" else 2
 	await _wait("仅加载同图队员和野怪", func(): return lan.zone == area and lan.world and lan.world.heroes.size() == count and get_nodes_in_group("monsters").size() == 6)
 	_check(not lan.world.heroes.has(1), "房主在港内不出现在野外")
+	_check(gs.sky.minutes >= 1320 and gs._snapshot().sky_minutes < 1200, "异图同步房主夜晚且不覆盖单机时钟")
 	if role != "west":
 		lan.send_action("mark", get_nodes_in_group("monsters")[0].position)
 	await _wait("本图标记可见", func(): return gs.marked_monster != null)

@@ -12,6 +12,12 @@
 
 如果已将 Godot 加入 PATH，也可以在仓库根目录执行 `godot --path .`。
 
+## 昼夜与天气
+
+皇城、平原、树林和安澜居共用一个时钟。现实约 8 分钟走完一昼夜，单人暂停时停表。晴天、多云和小雨按三日预报循环，日落后宫灯亮起，晴夜野外可见流萤。天气不改变战斗数值，竞技场保留原有照明。
+
+单人在皇城按 **M → 天时** 查看预报，按 **1–4** 或点击按钮等到清晨、白天、黄昏或夜晚。休息免费，农田仍按原有冒险规则生长。时钟跟随存档，旧档从上午九点开始。联机时房主决定全队天色，客机离房后继续自己的时间。
+
 ## 局域网联机与聊天
 
 使用同一版本的游戏，最多 **4 人**（含房主）一起探索。每位玩家在自己的电脑上进入鲸阙皇城。
@@ -109,6 +115,7 @@ godot --headless --path . --script res://tests/check_display.gd
 godot --headless --path . --script res://tests/check_riverbank.gd
 godot --headless --path . --script res://tests/check_capital.gd
 godot --headless --path . --script res://tests/check_companion_walk.gd
+godot --path . --script res://tests/check_weather.gd
 ```
 
 检查移动攻击贴图时，运行 `godot --path . --script res://tests/check_weapons.gd`。图形模式会额外检查八个朝向、四个步行帧的角色轮廓和衣摆接缝。

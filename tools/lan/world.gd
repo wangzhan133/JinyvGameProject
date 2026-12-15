@@ -291,6 +291,7 @@ func snapshot() -> Array:
 		var h: Node = heroes[id]
 		var p: Node = pets[id]
 		crew[id] = {
+			"sky_minutes": GameState.sky.local_minutes,
 			"pos": h.position, "dir": h._last_dir, "walk": h.velocity != Vector2.ZERO,
 			"hp": h.hp, "capacity": h.max_hp, "revive": h.revive_time, "shield": h.shield, "tide": h.tide,
 			"flood": h.flood_t, "cmd": h.pet_cmd, "fruit": h.used_fruit,
@@ -306,6 +307,10 @@ func snapshot() -> Array:
 
 
 func apply_snapshot(state: Array) -> void:
+	# 即使房主身处另一张地图，客机自己的记录中也有同一个房间时钟。
+	var at = state[0].get(Lan.local_id, {}).get("sky_minutes")
+	if GameState.sky.valid(at):
+		GameState.sky.remote_minutes = at
 	for id in heroes.keys():
 		if id != Lan.local_id and not state[0].has(id):
 			remove_member(id)
