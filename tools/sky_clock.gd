@@ -2,7 +2,8 @@ extends RefCounted
 ## 只记录游戏分钟。三天的天气表随时间一起循环，读档、预报和联机不各自掷骰。
 
 const DAY := 1440
-const RATE := 3.0 # 现实一秒走三分钟，八分钟一昼夜。
+const DAY_MINUTES := 16 # 现实分钟，只影响天时推移。
+const RATE := DAY / (DAY_MINUTES * 60.0)
 const START := 540.0
 const HOURS := [6, 12, 18, 22]
 const PERIODS := ["清晨", "白天", "黄昏", "夜晚"]

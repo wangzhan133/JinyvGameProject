@@ -14,7 +14,13 @@ func _initialize() -> void:
 	gs._restore({"caught": [], "gold": 25, "home_buildings": [{"id": "farm", "gx": 3, "gy": 4, "crop": "growing"}]})
 	_check(sky.minutes == 540 and Clock.time_text(sky.minutes) == "09:00", "旧档平滑起步")
 	sky.advance(480)
-	_check(sky.minutes == 1980 and Clock.time_text(sky.minutes) == "09:00", "八分钟走完一天")
+	_check(sky.minutes == 1260 and Clock.time_text(sky.minutes) == "21:00", "八分钟只过去半天")
+	sky.advance(480)
+	_check(sky.minutes == 1980 and Clock.time_text(sky.minutes) == "09:00", "十六分钟走完一天")
+	sky.remote_minutes = 540.0
+	sky.advance(40)
+	_check(sky.minutes == 600 and sky.local_minutes == 1980, "联机四十秒走一小时，单机时钟不变")
+	sky.remote_minutes = -1.0
 	for i in 4:
 		var at: float = sky.next_hour(Clock.HOURS[i])
 		_check(Clock.period(at) == i, "休息目标时段 %d" % i)
@@ -25,7 +31,7 @@ func _initialize() -> void:
 		_check(a.distance_to(b) < 0.001, "天气连续过渡 %d" % slot)
 	_check(Clock.conditions(900).y == 1 and Clock.conditions(540).x == 0, "晴雨分明")
 	sky.local_minutes = Clock.CYCLE - 3
-	sky.advance(1)
+	sky.advance(2)
 	_check(sky.minutes == 0 and sky.next_hour(6) == 360, "跨日循环")
 	sky.restore("bad")
 	_check(sky.minutes == Clock.START, "异常时间使用默认值")

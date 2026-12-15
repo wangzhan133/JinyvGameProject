@@ -156,7 +156,8 @@ func _forecast() -> void:
 	var status := "此刻    %s   %s   ·   %s" % [
 		Clock.time_text(at), Clock.PERIODS[Clock.period(at)], Clock.NAMES[Clock.weather(at)]]
 	UI.label(_items, Rect2(17, 43, 280, 23), status, 12, UI.GOLD)
-	UI.label(_items, Rect2(294, 43, 266, 23), "一昼夜约 8 分钟    ·    选择时辰休息", 11, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.label(_items, Rect2(294, 43, 266, 23), "一昼夜约 %d 分钟    ·    选择时辰休息" % Clock.DAY_MINUTES,
+		11, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in Clock.HOURS.size():
 		var when := GameState.sky.next_hour(Clock.HOURS[i])
 		var day := "明日" if fposmod(when, Clock.DAY) <= fposmod(at, Clock.DAY) else "今日"
