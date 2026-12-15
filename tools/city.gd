@@ -81,6 +81,21 @@ func _build_uis() -> void:
 	add_child(load("res://scenes/bag_ui.tscn").instantiate())
 
 
+func companion_start(origin: Vector2) -> Vector2:
+	var feet := (origin + Capital.FEET) / Capital.SCALE
+	for offset in [Vector2(-30, 8), Vector2(30, 8), Vector2.UP * 30, Vector2.DOWN * 30]:
+		var end: Vector2 = feet + offset / Capital.SCALE
+		var lane := Rect2(feet, Vector2.ZERO).expand(end)
+		var clear := true
+		for area in Capital.BLOCKS:
+			if lane.intersects(area.grow(4.0), true):
+				clear = false
+				break
+		if clear:
+			return origin + offset
+	return origin
+
+
 func _build_actors() -> void:
 	add_child(_make_hero())
 

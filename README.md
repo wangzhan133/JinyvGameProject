@@ -2,7 +2,7 @@
 
 《鲸域》是一款用 Godot 4.7 和 GDScript 开发的 2D 俯视像素 RPG。你从鲸阙皇城出发，带着精灵探索平原与树林。在即时战斗中，你可以和伙伴合力击败对手，也可以让伙伴留手，趁捕捉率升高时投球收服它。
 
-![鲸域精灵战斗演示](docs/精灵战斗风格-演示.gif)
+![七族精灵的三阶行走动画](docs/鲸域-七族精灵行走.gif)
 
 ## 运行项目
 
@@ -95,7 +95,7 @@
 
 ## 回归测试
 
-首次导入资源后，在仓库根目录分别运行以下命令，依次检查冒险与装备、玩家技能树、武器动作、战斗、操作设置、精灵战斗风格、竞技场、显示设置和河滩栖息地。
+首次导入资源后，在仓库根目录分别运行以下命令，依次检查冒险与装备、玩家技能树、武器动作、战斗、操作设置、精灵战斗风格、竞技场、显示设置、河滩栖息地、皇城入口和精灵动作。
 
 ```sh
 godot --headless --path . --script res://tests/check_adventure.gd
@@ -107,6 +107,8 @@ godot --headless --path . --script res://tests/check_pet_styles.gd
 godot --headless --path . --script res://tests/check_trial.gd
 godot --headless --path . --script res://tests/check_display.gd
 godot --headless --path . --script res://tests/check_riverbank.gd
+godot --headless --path . --script res://tests/check_capital.gd
+godot --headless --path . --script res://tests/check_companion_walk.gd
 ```
 
 联机回归需在两个终端中依次启动房主与客机，第二条命令在房主启动后 14 秒内执行。测试仅使用内存中的游戏进度，覆盖聊天、移动、捕捉、结算、切图、断线与重新加入。

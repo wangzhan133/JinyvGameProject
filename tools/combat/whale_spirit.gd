@@ -1,6 +1,7 @@
 extends "res://tools/monster.gd"
 ## 潮汐鲸影。每个招式先固定警示区，结束时按同一组世界坐标结算一次。
 
+const Art := preload("res://tools/tide_art.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
 const Sheet := preload("res://assets/tide/whale_spirit.png")
 const TideCore := preload("res://tools/combat/tide_core.gd")

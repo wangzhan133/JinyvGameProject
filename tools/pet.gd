@@ -2,7 +2,7 @@ extends CharacterBody2D
 ## 战斗风格：风筝 / 突进 / 坦克 / 阵地 / 孢子陷阱 / 续航 / 潜沙。
 ## 三档指令：跟随 / 进攻 / 驻守；技能从 data/skills.json 取。
 
-const Art := preload("res://tools/tide_art.gd")
+const CompanionWalk := preload("res://tools/companion_walk.gd")
 
 @export var follow_speed: float = 70.0
 @export var keep_dist: float = 30.0
@@ -35,8 +35,9 @@ var _dive_goal := Vector2.ZERO
 var _buried := false
 
 var _sprite: Sprite2D
-var _anim: AnimatedSprite2D
-var _is_treant := false
+var _walk := CompanionWalk.new()
+var _trail: Array[Vector2] = []
+var _trail_length := 0.0
 var _last_level := 0
 var _stage := 0
 var _element := ""
@@ -72,10 +73,6 @@ func _ready() -> void:
 	if not _sprite:
 		_sprite = Sprite2D.new()
 		add_child(_sprite)
-	_anim = AnimatedSprite2D.new()
-	_anim.name = "PetAnim"
-	_anim.visible = false
-	add_child(_anim)
 	_deploy(get_meta("demo_instance", inventory.pet_inst))
 
 
@@ -102,8 +99,13 @@ func _deploy(record: Dictionary) -> void:
 	if not visible:
 		_element = ""
 		return
+	_trail.clear()
 	if target:
 		position = target.position + Vector2(-30, 10)
+		if get_parent().has_method("companion_start"):
+			position = get_parent().companion_start(target.position)
+			_trail.append(target.position)
+			_trail_length = position.distance_to(target.position)
 	_element = PetData.element(str(instance.get("family_id", "")))
 	_refresh_stats()
 	hp = max_hp
@@ -179,23 +181,14 @@ func _refresh_combat() -> void:
 func _apply_skin() -> void:
 	var family := str(instance.get("family_id", "watercat"))
 	_stage = PetData.form_index(instance)
-	_is_treant = family == "treant" and _stage == 0
-	_anim.visible = _is_treant
-	_sprite.visible = not _is_treant
-	if _is_treant:
-		_anim.sprite_frames = PetData.treant_frames()
-		_anim.position = Vector2(0, -11)
-		_anim.scale = Vector2(0.72, 0.72)
-		_anim.play("idle")
-	else:
-		_anim.stop()
-		Art.set_companion(_sprite, family, _stage, 26.0 + _stage * 7.0)
+	_walk.setup(_sprite, family, _stage, 26.0 + _stage * 7.0, position)
 
 
-# ---------------------------------------------------------------- 主循环
-
-func _process(_delta: float) -> void:
-	if visible and style == "support":
+func _process(delta: float) -> void:
+	if not visible or instance.is_empty():
+		return
+	_walk.advance(position, delta, _buried)
+	if style == "support":
 		_sprite.offset.y = roundf(2.0 * sin(Time.get_ticks_msec() * 0.003)) / _sprite.scale.y
 
 
@@ -229,6 +222,10 @@ func _physics_process(delta: float) -> void:
 		_rooted = false
 		if _cmd == 2:
 			_guard_pos = position
+
+	if not _trail.is_empty():
+		_follow_trail(delta)
+		return
 
 	if target and _cmd != 2 and position.distance_to(target.position) > 250.0:
 		_reset_sand()
@@ -795,6 +792,33 @@ func _cast_earth_spikes(tgt: Node2D) -> void:
 
 # ---------------------------------------------------------------- 移动 / 目标
 
+## 城内沿角色实际走过的折线跟随，转过月门时不会斜穿墙角。
+func _follow_trail(delta: float) -> void:
+	var point := target.position
+	var gap: float = _trail.back().distance_to(point)
+	if gap > 72.0:
+		position = get_parent().companion_start(point)
+		_trail.assign([point])
+		_trail_length = position.distance_to(point)
+		velocity = Vector2.ZERO
+		return
+	if gap > 0.5:
+		_trail.append(point)
+		_trail_length += gap
+	var start := position
+	var distance := minf(maxf(0, _trail_length - keep_dist), maxf(120.0, target.speed * 1.25) * delta)
+	while distance > 0.001 and not _trail.is_empty():
+		var next: Vector2 = _trail.front()
+		var length := position.distance_to(next)
+		var step := minf(length, distance)
+		position = position.move_toward(next, step)
+		distance -= step
+		_trail_length -= step
+		if length <= step:
+			_trail.pop_front()
+	velocity = (position - start) / delta
+
+
 func _follow_player() -> void:
 	if _cmd == 2:
 		if position.distance_to(_guard_pos) > 8.0:
@@ -809,7 +833,6 @@ func _follow_player() -> void:
 	if to.length() > keep_dist:
 		velocity = to.normalized() * maxf(_move_speed, 112.0 if to.length() > 70.0 else 86.0)
 		move_and_slide()
-		_anim_walk(true)
 	else:
 		_stop()
 
@@ -819,7 +842,6 @@ func _move_to(pos: Vector2, mult: float = 1.0) -> void:
 	if to.length() > 2.0:
 		velocity = to.normalized() * _move_speed * mult
 		move_and_slide()
-		_anim_walk(true)
 	else:
 		_stop()
 
@@ -830,20 +852,11 @@ func _move_dir(dir: Vector2, mult: float = 1.0) -> void:
 		return
 	velocity = dir.normalized() * _move_speed * mult
 	move_and_slide()
-	_anim_walk(true)
 
 
 func _stop() -> void:
 	velocity = Vector2.ZERO
 	move_and_slide()
-	_anim_walk(false)
-
-
-func _anim_walk(moving: bool) -> void:
-	if _is_treant:
-		_anim.play("walk" if moving else "idle")
-	elif moving and absf(velocity.x) > 5.0:
-		_sprite.flip_h = velocity.x > 0
 
 
 func _pick_target() -> Node2D:

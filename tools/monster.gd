@@ -1,7 +1,7 @@
 extends CharacterBody2D
 ## M1：怪物（冲锋 / 远程 / 拍地三种预警；树妖保留原动画）
 
-const Art := preload("res://tools/tide_art.gd")
+const CompanionWalk := preload("res://tools/companion_walk.gd")
 const TYPES := [
 	{"family": "emberfox", "hp": 120, "atk": 8, "ai": "charge", "range": 88},
 	{"family": "watercat", "hp": 100, "atk": 7, "ai": "shoot", "range": 132},
@@ -45,6 +45,7 @@ var _spotted := false
 var _alert_time := 0.0
 var _is_treant := false
 var _body_sprite: Sprite2D
+var _walk := CompanionWalk.new()
 var _heal_cd := 3.0
 var _anim2: AnimatedSprite2D
 var _attack_playing := false
@@ -89,18 +90,17 @@ func _ready() -> void:
 			_ai = "slam"
 			_atk_range = 62.0
 	_is_treant = _ai == "treant"
+	_body_sprite = Sprite2D.new()
+	add_child(_body_sprite)
 	if _is_treant:
 		speed *= 0.5
 		_build_treant_anim()
+		_anim2.visible = false
+	if affix.is_empty():
+		_walk.setup(_body_sprite, family_id, 0, 32.0 if _is_treant else 29.0, position)
 	else:
-		var sprite := Sprite2D.new()
-		_body_sprite = sprite
-		if affix.is_empty():
-			Art.set_companion(sprite, family_id, 0, 29.0)
-		else:
-			Art.set_companion(sprite, family_id, 1, 43.0)
-			hit_radius = 19.0
-		add_child(sprite)
+		_walk.setup(_body_sprite, family_id, 1, 43.0, position)
+		hit_radius = 19.0
 	_make_bar()
 	var top := _bar_height()
 	var title := "%s · %s" % [monster_name, PetData.ELEMENT_NAMES.get(element, "")]
@@ -125,7 +125,15 @@ func _ready() -> void:
 	_atk_cd = rng.randf_range(0.5, 1.3)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not _body_sprite:
+		return
+	if _is_treant:
+		var attacking := _anim2.animation == &"attack"
+		_anim2.visible = attacking
+		_body_sprite.visible = not attacking
+	var buried := family_id == "sandcrab" and not _spotted
+	_walk.advance(position, delta, buried)
 	if family_id == "jelly":
 		_body_sprite.offset.y = roundf(2.0 * sin(Time.get_ticks_msec() * 0.003)) / _body_sprite.scale.y
 	elif family_id == "sandcrab":

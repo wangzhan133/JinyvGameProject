@@ -368,7 +368,6 @@ func apply_snapshot(state: Array) -> void:
 		p.set_buried(data.buried)
 		p._skill_cd = data.cooldown
 		p.velocity = data.moving
-		p._anim_walk(data.moving != Vector2.ZERO)
 		if not _destinations.has(h):
 			h.position = data.pos
 			p.position = data.pet
