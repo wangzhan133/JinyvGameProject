@@ -78,7 +78,16 @@ func _city_map() -> void:
 	map.position = Vector2(16, 46)
 	map.size = Vector2(333, 222)
 	_items.add_child(map)
+	# 名牌跟随同一套建筑坐标，玩家标在脚下的道路上。
 	var scale_xy := map.size / Capital.SIZE
+	for gate in Capital.GATES:
+		var title: String = gate.title
+		var size := Vector2(title.length() * 9 + 6, 15)
+		var pos: Vector2 = gate.sign * Capital.SCALE * scale_xy
+		var label := UI.label(map, Rect2((pos - size * 0.5).round(), size),
+			title, 9, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		var color := Color("562424ef") if gate.action in ["forest", "plain"] else Color("0c2032e8")
+		label.add_theme_stylebox_override("normal", UI.box(color, Color("cda664"), 2))
 	var player := get_parent().get_node("Player") as Node2D
 	var dot := UI.label(map, Rect2((player.position + Capital.FEET) * scale_xy - Vector2(9, 9),
 		Vector2(18, 18)), "◆", 13, UI.SEA, HORIZONTAL_ALIGNMENT_CENTER)
@@ -86,15 +95,15 @@ func _city_map() -> void:
 	dot.add_theme_color_override("font_outline_color", UI.INK)
 	UI.label(_items, Rect2(363, 46, 198, 20), "◆ 你的位置    ·    上北下南", 11, UI.SEA)
 	var lines := [
-		["宫城", "承天殿北行入树林", "文华殿看图，武英殿查告示"],
-		["西市", "药草堂    潮汐商店", "告示坊    铁砧铺"],
-		["东坊", "精灵仓库    进化祭坛", "安澜居        演武场"]
+		["南北御道", "北出玄武门去树林", "南出朱雀门去平原"],
+		["西市", "横街买药、补给", "南街打造装备、查看告示"],
+		["东坊", "横街存取精灵、查询进化", "南街参加试炼、返回家园"]
 	]
 	for i in lines.size():
 		var y := 70 + i * 55
 		UI.label(_items, Rect2(363, y, 195, 17), lines[i][0], 11, UI.GOLD)
 		UI.label(_items, Rect2(363, y + 16, 199, 36), lines[i][1] + "\n" + lines[i][2], 11)
-	UI.label(_items, Rect2(363, 241, 199, 26), "沿御道向南出朱雀门至平原", 11, UI.GOLD)
+	UI.label(_items, Rect2(363, 241, 199, 26), "到门前按 %s 交互" % InputConfig.primary_text("interact"), 11, UI.GOLD)
 
 
 func _destinations() -> void:

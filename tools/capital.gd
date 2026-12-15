@@ -6,40 +6,64 @@ const MAP := preload("res://assets/palace/capital.png")
 const SCALE := 0.625
 const SIZE := Vector2(960, 640)
 const FEET := Vector2(0, 8)
-const SPAWN := Vector2(480, 268)
+# 鲸纹南沿即正街，出生后四个方向都能沿直线到达服务点或城门。
+const SPAWN := Vector2(768, 568) * SCALE - FEET
+
+# 分区顺序同时用于舆图。牌匾挂在建筑上，交互点留在台阶、店门或场地入口。
 const GATES := [
-	{"title": "承天殿", "label": "经玄武门前往树林", "action": "forest", "at": Vector2(768, 254), "sign": Vector2(768, 162)},
-	{"title": "朱雀门", "label": "南行 · 前往平原", "action": "plain", "at": Vector2(768, 810), "sign": Vector2(768, 874)},
-	{"title": "文华殿", "label": "查看皇城舆图", "action": "map", "at": Vector2(349, 307), "sign": Vector2(349, 177)},
-	{"title": "武英殿", "label": "查看试炼告示", "action": "notice", "at": Vector2(1186, 307), "sign": Vector2(1186, 177)},
-	{"title": "药草堂", "label": "药草堂 · 潮露果", "action": "herb", "at": Vector2(196, 647), "sign": Vector2(196, 512)},
-	{"title": "潮汐商店", "label": "光顾潮汐商店", "action": "shop", "at": Vector2(431, 647), "sign": Vector2(431, 512)},
-	{"title": "告示坊", "label": "查看出城告示", "action": "notice", "at": Vector2(195, 858), "sign": Vector2(195, 720)},
-	{"title": "铁砧铺", "label": "铁砧铺 · 潮鳞甲与饰品", "action": "smith", "at": Vector2(433, 858), "sign": Vector2(433, 720)},
-	{"title": "精灵仓库", "label": "存取精灵", "action": "pc", "at": Vector2(1114, 652), "sign": Vector2(1114, 498)},
-	{"title": "进化祭坛", "label": "查看进化条件", "action": "altar", "at": Vector2(1361, 652), "sign": Vector2(1361, 498)},
-	{"title": "安澜居", "label": "进入安澜居", "action": "home", "at": Vector2(1113, 864), "sign": Vector2(1113, 714)},
-	{"title": "演武场", "label": "参加涨潮竞技场", "action": "arena", "at": Vector2(1360, 864), "sign": Vector2(1360, 714)}
+	{"title": "玄武门", "label": "北行 · 前往树林", "action": "forest", "at": Vector2(768, 224), "sign": Vector2(768, 109)},
+	{"title": "朱雀门", "label": "南行 · 前往平原", "action": "plain", "at": Vector2(768, 768), "sign": Vector2(768, 845)},
+	{"title": "武英殿", "label": "查看试炼告示", "action": "trial_notice", "at": Vector2(382, 261), "sign": Vector2(382, 151)},
+	{"title": "文华殿", "label": "查看皇城舆图", "action": "map", "at": Vector2(1152, 261), "sign": Vector2(1152, 151)},
+
+	{"title": "药草堂", "label": "药草堂 · 潮露果", "action": "herb", "at": Vector2(265, 555), "sign": Vector2(253, 442)},
+	{"title": "潮汐商店", "label": "光顾潮汐商店", "action": "shop", "at": Vector2(471, 555), "sign": Vector2(466, 438)},
+	{"title": "铁砧铺", "label": "铁砧铺 · 潮鳞甲与饰品", "action": "smith", "at": Vector2(268, 834), "sign": Vector2(306, 680)},
+	{"title": "告示坊", "label": "查看出城告示", "action": "notice", "at": Vector2(533, 834), "sign": Vector2(533, 724)},
+
+	{"title": "精灵仓库", "label": "存取精灵", "action": "pc", "at": Vector2(1068, 558), "sign": Vector2(1067, 447)},
+	{"title": "进化祭坛", "label": "查看进化条件", "action": "altar", "at": Vector2(1307, 542), "sign": Vector2(1307, 393)},
+	{"title": "演武场", "label": "参加涨潮竞技场", "action": "arena", "at": Vector2(901, 735), "sign": Vector2(1038, 641)},
+	{"title": "安澜居", "label": "进入安澜居", "action": "home", "at": Vector2(1304, 836), "sign": Vector2(1304, 665)}
+]
+const ATTENDANTS := {"seller": Vector2(523, 547), "keeper": Vector2(1018, 547)}
+
+# 灯心与窗棂随建筑一起标定。灯座落地位置另设碰撞，悬挂的灯笼不阻挡通行。
+const LAMPS := [
+	Vector2(315, 307), Vector2(452, 307), Vector2(659, 273), Vector2(877, 273),
+	Vector2(1084, 307), Vector2(1221, 307), Vector2(587, 387), Vector2(948, 387),
+	Vector2(121, 529), Vector2(1415, 529), Vector2(594, 610), Vector2(909, 610)
+]
+const WINDOWS := [
+	Vector2(335, 228), Vector2(433, 228), Vector2(1103, 228), Vector2(1201, 228),
+	Vector2(650, 177), Vector2(886, 177), Vector2(395, 473), Vector2(566, 473),
+	Vector2(253, 496), Vector2(468, 502), Vector2(1067, 496), Vector2(269, 766),
+	Vector2(353, 687), Vector2(1265, 688), Vector2(1340, 688), Vector2(768, 902)
 ]
 
-# 城垣与门楼、白玉台基、两侧御苑、坊市院墙。御道两侧的月门留出通往偏殿的步道。
+# 北面三段台阶、东西两条横街和南墙内的沿城路互通。用脚底检测，不把飞檐算成墙。
 const BLOCKS := [
-	Rect2(0, 0, 1536, 240), Rect2(0, 240, 60, 684), Rect2(1476, 240, 60, 684),
-	Rect2(0, 924, 1536, 100), Rect2(604, 827, 328, 107),
-	Rect2(60, 238, 254, 103), Rect2(382, 238, 76, 68), Rect2(457, 238, 168, 40),
-	Rect2(1222, 238, 254, 103), Rect2(1078, 238, 76, 68), Rect2(911, 238, 168, 40),
-	Rect2(60, 342, 420, 33), Rect2(526, 342, 100, 33),
-	Rect2(910, 342, 100, 33), Rect2(1056, 342, 420, 33),
-	Rect2(630, 238, 84, 111), Rect2(822, 238, 84, 111),
-	Rect2(64, 401, 399, 50), Rect2(1073, 401, 399, 50),
-	Rect2(526, 401, 59, 115), Rect2(951, 401, 59, 115),
-	Rect2(93, 485, 206, 145), Rect2(332, 485, 199, 145),
-	Rect2(1006, 476, 212, 159), Rect2(1256, 476, 212, 159),
-	Rect2(95, 690, 205, 148), Rect2(332, 690, 199, 148),
-	Rect2(1006, 693, 212, 153), Rect2(1256, 693, 212, 153),
-	Rect2(552, 554, 39, 77), Rect2(945, 554, 39, 77),
-	Rect2(552, 696, 39, 151), Rect2(945, 696, 39, 151),
-	Rect2(61, 891, 543, 34), Rect2(932, 891, 544, 34)
+	Rect2(0, 0, 1536, 205), Rect2(0, 205, 105, 653), Rect2(1430, 205, 106, 653),
+	Rect2(0, 858, 1536, 166),
+	# 北门、两侧殿宇与御苑，留出三条直上台阶的通道。
+	Rect2(105, 205, 630, 36), Rect2(801, 205, 629, 36),
+	Rect2(105, 241, 231, 117), Rect2(429, 241, 237, 117),
+	Rect2(869, 241, 237, 117), Rect2(1199, 241, 231, 117),
+	Rect2(666, 241, 19, 86), Rect2(850, 241, 19, 86),
+	# 西市和东坊正街。祭坛留出南向登阶口，牌坊两侧的灯柱只挡住底座。
+	Rect2(138, 406, 222, 136), Rect2(360, 406, 214, 134),
+	Rect2(949, 405, 258, 142), Rect2(1207, 408, 197, 101),
+	Rect2(1207, 509, 69, 38), Rect2(1340, 509, 64, 38),
+	Rect2(579, 415, 16, 22), Rect2(940, 415, 16, 22),
+	Rect2(105, 545, 25, 33), Rect2(1406, 545, 24, 33),
+	# 西南作坊与告示牌。沿南墙的街道从炉前通往朱雀门。
+	Rect2(105, 608, 119, 210), Rect2(224, 645, 66, 173),
+	Rect2(290, 606, 176, 212), Rect2(466, 606, 119, 82),
+	Rect2(585, 632, 14, 24), Rect2(489, 738, 90, 80),
+	# 与御道相接的演武场西口、安澜居南院门，以及正南的门楼。
+	Rect2(904, 632, 13, 24), Rect2(917, 608, 244, 214),
+	Rect2(1169, 606, 254, 172), Rect2(1169, 778, 111, 48), Rect2(1328, 778, 95, 48),
+	Rect2(679, 787, 178, 71), Rect2(659, 811, 218, 47)
 ]
 
 

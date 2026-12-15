@@ -792,7 +792,7 @@ func _cast_earth_spikes(tgt: Node2D) -> void:
 
 # ---------------------------------------------------------------- 移动 / 目标
 
-## 城内沿角色实际走过的折线跟随，转过月门时不会斜穿墙角。
+## 城内沿角色实际走过的折线跟随，从御道转入沿城街时不会斜穿墙角。
 func _follow_trail(delta: float) -> void:
 	var point := target.position
 	var gap: float = _trail.back().distance_to(point)

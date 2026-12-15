@@ -35,15 +35,45 @@ func _initialize() -> void:
 	for offset: Vector2 in world_script.CITY_SPAWNS:
 		var spawn := Vector2i(((city._spawn + offset) / STEP).round())
 		_check(not graph.get_id_path(origin, spawn).is_empty(), "队友出生位 " + str(offset))
+		_check(city._nearest(city._spawn + offset).is_empty(), "出生时远离交互点 " + str(offset))
+	_check(city._spots.size() == 12 and city._nearest(city._spawn).is_empty(), "十二处地标和广场出生点")
 	for spot in city._spots:
 		var dest := Vector2i((spot.pos / STEP).round())
 		var path := graph.get_id_path(origin, dest)
 		_check(not path.is_empty(), "道路可达 " + spot.label)
 		_check(city._nearest(Vector2(dest * STEP)).get("action") == spot.action, "可交互 " + spot.label)
-	_check(graph.is_point_solid(Vector2i(120, 22)), "正殿阻挡")
+	# 走得通还不够。验证不绕路就能走出四个方向，以及南门两侧的通道没有被墙角卡住。
+	var start: Vector2 = city._spawn + Capital.FEET
+	for gate in Capital.GATES:
+		var end: Vector2 = gate.at * Capital.SCALE
+		match gate.action:
+			"plain", "forest":
+				end.x = start.x
+			"herb", "shop", "pc", "altar":
+				end.y = start.y
+			_:
+				continue
+		_clear_way(space, query, start, end, gate.title)
+		_check(city._nearest(end - Capital.FEET).get("action") == gate.action, "沿直街交互 " + gate.title)
+	for corner: Vector2 in [Vector2(624, 836), Vector2(893, 836)]:
+		var turn := corner * Capital.SCALE
+		var lane := Vector2(turn.x, start.y)
+		var end := Vector2(268 if corner.x < 768 else 1304, 836) * Capital.SCALE
+		_clear_way(space, query, lane, turn, "朱雀门侧路")
+		_clear_way(space, query, turn, end, "沿城南街")
+	_check(graph.is_point_solid(Vector2i(120, 22)), "北城墙阻挡")
 	_check(graph.is_point_solid(Vector2i(120, 146)), "南城墙阻挡")
+	_check(graph.is_point_solid(Vector2i(8, 88)) and graph.is_point_solid(Vector2i(232, 88)), "东西城墙阻挡")
 	print("[check_capital] ", "PASS" if failures == 0 else "FAIL", " 入口 ", city._spots.size(), "，出生位 4")
 	quit(1 if failures else 0)
+
+
+func _clear_way(space: PhysicsDirectSpaceState2D, query: PhysicsShapeQueryParameters2D,
+		start: Vector2, end: Vector2, label: String) -> void:
+	query.transform = Transform2D(0, start)
+	query.motion = end - start
+	_check(space.intersect_shape(query, 1).is_empty() and space.cast_motion(query)[0] == 1.0,
+		"直线路径 " + label)
 
 
 func _check(ok: bool, label: String) -> void:

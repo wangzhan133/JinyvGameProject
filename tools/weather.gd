@@ -5,23 +5,6 @@ const Icon := preload("res://tools/sky_icon.gd")
 const UI := preload("res://tools/harbor_ui.gd")
 const Capital := preload("res://tools/capital.gd")
 const OUTDOORS := ["city", "plain", "forest", "home"]
-# 灯笼中心用皇城底图像素定位，和宫门、商铺共用地图比例。
-const LAMPS := [
-	Vector2(293, 304), Vector2(1243, 304), Vector2(351, 326), Vector2(1185, 326),
-	Vector2(438, 411), Vector2(1098, 411), Vector2(612, 424), Vector2(924, 424),
-	Vector2(612, 570), Vector2(924, 570), Vector2(612, 737), Vector2(924, 737),
-	Vector2(100, 553), Vector2(294, 553), Vector2(334, 553), Vector2(531, 553),
-	Vector2(100, 756), Vector2(294, 756), Vector2(334, 756), Vector2(531, 756),
-	Vector2(1072, 614), Vector2(1152, 614), Vector2(1324, 614), Vector2(1402, 614),
-	Vector2(1072, 824), Vector2(1152, 824), Vector2(1324, 824), Vector2(1402, 824)
-]
-const WINDOWS := [
-	Vector2(345, 228), Vector2(1190, 228), Vector2(565, 209), Vector2(650, 209),
-	Vector2(707, 209), Vector2(768, 209), Vector2(829, 209), Vector2(887, 209),
-	Vector2(970, 209), Vector2(768, 893), Vector2(198, 592), Vector2(433, 592),
-	Vector2(198, 794), Vector2(433, 794), Vector2(1113, 518), Vector2(1362, 518),
-	Vector2(1113, 733), Vector2(1362, 733)
-]
 
 var _shade := ColorRect.new()
 var _sky := ShaderMaterial.new()
@@ -127,7 +110,7 @@ func _paint() -> void:
 	var power := minf(1.0, _night + _warmth * 0.45)
 	if _zone == "city" and power > 0.0:
 		var bounds := _view.grow(55.0)
-		for lamp in LAMPS:
+		for lamp in Capital.LAMPS:
 			var p: Vector2 = lamp * Capital.SCALE
 			if not bounds.has_point(p):
 				continue
@@ -135,11 +118,12 @@ func _paint() -> void:
 			_halo(p, Vector2(43, 42), Color(1, 0.44, 0.07, flicker * 0.85))
 			_halo(p, Vector2(9, 11), Color(1, 0.86, 0.43, flicker))
 			_halo(p + Vector2(0, 28), Vector2(33, 12), Color(1, 0.55, 0.16, flicker * 0.45))
-		for window in WINDOWS:
+		for window in Capital.WINDOWS:
 			var p: Vector2 = window * Capital.SCALE
 			if bounds.has_point(p):
 				_halo(p, Vector2(42, 29), Color(1, 0.37, 0.07, power * 0.72))
 				_halo(p, Vector2(17, 11), Color(1, 0.63, 0.15, power * 0.48))
+		_halo(Vector2(1306, 447) * Capital.SCALE, Vector2(38, 45), Color(0.09, 0.78, 1.0, power * 0.87))
 	elif _night > 0.0 and _rain < 0.9:
 		_fireflies()
 	if _rain > 0.0:
