@@ -103,7 +103,7 @@
 
 ## 回归测试
 
-首次导入资源后，在仓库根目录分别运行以下命令，依次检查冒险与装备、玩家技能树、武器动作、战斗、操作设置、精灵战斗风格、竞技场、显示设置、河滩栖息地、皇城入口和精灵动作。
+首次导入资源后，在仓库根目录分别运行以下命令，依次检查冒险与装备、玩家技能树、武器动作、战斗、操作设置、精灵战斗风格、竞技场、显示设置、河滩栖息地、皇城入口、精灵动作、血条头像和昼夜天气。
 
 ```sh
 godot --headless --path . --script res://tests/check_adventure.gd
@@ -117,6 +117,7 @@ godot --headless --path . --script res://tests/check_display.gd
 godot --headless --path . --script res://tests/check_riverbank.gd
 godot --headless --path . --script res://tests/check_capital.gd
 godot --headless --path . --script res://tests/check_companion_walk.gd
+godot --headless --path . --script res://tests/check_hud.gd
 godot --path . --script res://tests/check_weather.gd
 ```
 

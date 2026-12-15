@@ -2,9 +2,11 @@ extends CanvasLayer
 ## 野外战况与方向提示。城内沿用主城自己的导航条。
 
 const UI := preload("res://tools/harbor_ui.gd")
+const Portrait := preload("res://tools/hud_portrait.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
 const DIRECTIONS := ["东", "东南", "南", "西南", "西", "西北", "北", "东北"]
-const BAR_WIDTH := 117.0
+const BAR_WIDTH := 135.0
+const TIDE_WIDTH := 81.0
 
 var _hero: Node
 var _pet: Node
@@ -17,9 +19,14 @@ var _whale_hp: ColorRect
 var _health: ColorRect
 var _tide: ColorRect
 var _partner: ColorRect
+var _hero_face: Portrait
+var _pet_face: Portrait
 var _hp_text: Label
+var _hp_value: Label
+var _shield_text: Label
 var _tide_text: Label
 var _pet_text: Label
+var _pet_value: Label
 var _cmd: Label
 var _travel: Label
 var _hunt_banner: Label
@@ -64,23 +71,48 @@ func _panel(area: Rect2) -> Panel:
 	return p
 
 
-func _bar(parent: Node, top: float, color: Color) -> ColorRect:
-	UI.rect(parent, Rect2(8, top, BAR_WIDTH, 5), Color("071524"))
-	return UI.rect(parent, Rect2(8, top, BAR_WIDTH, 5), color)
+func _bar(parent: Node, area: Rect2, color: Color) -> ColorRect:
+	UI.rect(parent, area, Color("071524"))
+	return UI.rect(parent, area, color)
+
+
+func _readout(parent: Panel, area: Rect2, color := UI.TEXT, font_size := 10,
+		align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var label := UI.label(parent, area, "", font_size, color, align)
+	# 主题默认行高超过紧凑血条，在小字号生效后重新设置行高。
+	label.size = area.size
+	return label
+
+
+func _build_vitals() -> void:
+	# 左栏宽度不变，竞技场压缩行高，为中间的波次和首领提示留出空间。
+	var vitals := _panel(Rect2(8, 4, 185, 53) if _in_trial else Rect2(8, 7, 185, 78))
+	DisplayConfig.adapt(vitals, Vector2.ZERO)
+	_hero_face = Portrait.new(Rect2(9, 2, 24, 24) if _in_trial else Rect2(5, 4, 32, 32), true)
+	_pet_face = Portrait.new(Rect2(9, 27, 24, 24) if _in_trial else Rect2(5, 40, 32, 32), false)
+	vitals.add_child(_hero_face)
+	vitals.add_child(_pet_face)
+	var top := 0 if _in_trial else 2
+	var lower := 31 if _in_trial else 36
+	var line_height := 14 if _in_trial else 16
+	var bar_height := 4 if _in_trial else 5
+	var x := 43
+	_hp_text = _readout(vitals, Rect2(x, top, 50, line_height))
+	_shield_text = _readout(vitals, Rect2(x + 50, top, 36, line_height), UI.GOLD, 9, HORIZONTAL_ALIGNMENT_CENTER)
+	_hp_value = _readout(vitals, Rect2(x + 86, top, 49, line_height), UI.TEXT, 10, HORIZONTAL_ALIGNMENT_RIGHT)
+	_health = _bar(vitals, Rect2(x, top + line_height, BAR_WIDTH, bar_height), Color("71e09c"))
+	_tide = _bar(vitals, Rect2(x, 23 if _in_trial else 28, TIDE_WIDTH, 3 if _in_trial else 4), Color("51bcfe"))
+	_tide_text = _readout(vitals, Rect2(x + 83, lower - 13, 52, 13), UI.SEA, 9, HORIZONTAL_ALIGNMENT_RIGHT)
+	_pet_text = _readout(vitals, Rect2(x, lower, 77, line_height), Color("cceefa"))
+	_pet_value = _readout(vitals, Rect2(x + 77, lower, 58, line_height), Color("cceefa"), 10, HORIZONTAL_ALIGNMENT_RIGHT)
+	_partner = _bar(vitals, Rect2(x, lower + line_height, BAR_WIDTH, bar_height), UI.SEA)
+	_cmd = _readout(vitals, Rect2(x, 59, BAR_WIDTH, 16), UI.MUTED, 9)
 
 
 func _build() -> void:
 	_wash = UI.rect(self, Rect2(0, 0, 640, 360), Color(0.22, 0.64, 1.0, 0.08))
 	_wash.hide()
-	var vitals := _panel(Rect2(8, 7, 185, 78))
-	DisplayConfig.adapt(vitals, Vector2.ZERO)
-	_hp_text = UI.label(vitals, Rect2(8, 1, 170, 18), "", 10)
-	_health = _bar(vitals, 19, Color("71e09c"))
-	_tide_text = UI.label(vitals, Rect2(130, 16, 50, 12), "", 9, UI.SEA, HORIZONTAL_ALIGNMENT_CENTER)
-	_tide = _bar(vitals, 28, Color("51bcfe"))
-	_pet_text = UI.label(vitals, Rect2(8, 35, 172, 16), "", 10, Color("cceefa"))
-	_partner = _bar(vitals, 52, UI.SEA)
-	_cmd = UI.label(vitals, Rect2(8, 59, 174, 16), "", 9, UI.MUTED)
+	_build_vitals()
 	if _field:
 		var navigation := _panel(Rect2(491, 7, 141, 44))
 		DisplayConfig.adapt(navigation, Vector2(1, 0))
@@ -90,7 +122,7 @@ func _build() -> void:
 		DisplayConfig.adapt(bottom, Vector2(0.5, 1))
 		_controls = UI.label(bottom, Rect2(5, 0, 614, 24), "", 10, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		if _in_trial:
-			_trial_layout(vitals, navigation)
+			_trial_layout(navigation)
 		else:
 			_hunt_banner = UI.label(self, Rect2(205, 7, 274, 44), "", 11, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 			DisplayConfig.adapt(_hunt_banner, Vector2(0.5, 0))
@@ -111,16 +143,7 @@ func _build() -> void:
 	_flood.hide()
 
 
-func _trial_layout(vitals: Panel, navigation: Panel) -> void:
-	vitals.position.y = 4
-	vitals.size.y = 53
-	_hp_text.position.y = 0
-	_pet_text.position.y = 29
-	_tide_text.position.y = 12
-	# 两条细条为生命和潮汐，底部为伙伴生命。
-	for bar in vitals.get_children():
-		if bar is ColorRect:
-			bar.position.y -= 7 if bar.position.y == 52 else 4
+func _trial_layout(navigation: Panel) -> void:
 	navigation.position = Vector2(450, 4)
 	navigation.size = Vector2(182, 53)
 	_remaining.position = Vector2(3, 1)
@@ -146,10 +169,10 @@ func _process(delta: float) -> void:
 	var hp_ratio := clampf(_hero.hp / _hero.max_hp, 0.0, 1.0)
 	_health.size.x = BAR_WIDTH * hp_ratio
 	_health.color = Color("71e09c") if hp_ratio > 0.3 else UI.CORAL
-	_hp_text.text = "Lv.%d  生命 %d / %d" % [GameState.player_skills.level, ceili(_hero.hp), ceili(_hero.max_hp)]
-	if _hero.shield > 0.0:
-		_hp_text.text += "   护盾 %d" % ceili(_hero.shield)
-	_tide.size.x = BAR_WIDTH * _hero.tide / 100.0
+	_hp_text.text = "Lv.%d 生命" % GameState.player_skills.level
+	_shield_text.text = "护盾 %d" % ceili(_hero.shield) if _hero.shield > 0.0 else ""
+	_hp_value.text = "%d / %d" % [ceili(_hero.hp), ceili(_hero.max_hp)]
+	_tide.size.x = TIDE_WIDTH * clampf(_hero.tide / 100.0, 0.0, 1.0)
 	_tide_text.text = "潮汐 %d" % int(_hero.tide)
 	_wash.visible = _hero.flood_t > 0.0
 	_flood.visible = _wash.visible and not _in_trial
@@ -169,13 +192,17 @@ func _process(delta: float) -> void:
 
 func _update_partner() -> void:
 	if not _pet or _pet.instance.is_empty():
+		_pet_face.set_companion({}, false)
 		_partner.size.x = 0
 		_pet_text.text = "暂无出战伙伴"
+		_pet_value.text = ""
 		_cmd.text = "回城后可选择伙伴出战" if Lan.active else "%s 行囊 · 选择精灵出战" % _keys.bag
 		return
 	var inst: Dictionary = _pet.instance
+	_pet_face.set_companion(inst, _pet._downed)
 	_partner.size.x = BAR_WIDTH * clampf(_pet.hp / _pet.max_hp, 0.0, 1.0)
-	_pet_text.text = "%s Lv.%d   %d / %d" % [inst.form_name, inst.level, ceili(_pet.hp), ceili(_pet.max_hp)]
+	_pet_text.text = "%s Lv.%d" % [inst.form_name, inst.level]
+	_pet_value.text = "%d / %d" % [ceili(_pet.hp), ceili(_pet.max_hp)]
 	if _pet._downed:
 		_cmd.text = "力竭   %.1f 秒后回场" % _pet._downed_t
 		return
