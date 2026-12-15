@@ -18,6 +18,7 @@ Combat="*res://tools/combat/combat.gd"
 InputConfig="*res://tools/input_config.gd"
 DisplayConfig="*res://tools/display_config.gd"
 Lan="*res://tools/lan/session.gd"
+Music="*res://tools/music.gd"
 PauseMenu="*res://tools/pause_menu.gd"
 Weather="*res://tools/weather.gd"
 

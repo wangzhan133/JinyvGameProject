@@ -2,6 +2,8 @@ extends Node
 ## 战斗公共反馈：命中停顿、伤害数字、震屏、受击闪白
 ## 由 project.godot 的 [autoload] 注册为 Combat。
 
+signal cue_played(id: String)
+
 const MAX_NUMBERS := 12
 const CUES := {
 	"hit": preload("res://assets/sound/hit.wav"),
@@ -53,6 +55,7 @@ func cue(id: String, source: Node = null) -> void:
 	var voice: AudioStreamPlayer = _voices[id]
 	voice.volume_db = linear_to_db(InputConfig.sound_level / 100.0)
 	voice.play()
+	cue_played.emit(id)
 
 
 func set_volume(level: int) -> void:

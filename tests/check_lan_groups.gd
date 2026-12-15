@@ -96,6 +96,7 @@ func _host() -> void:
 	await _wait("房主只生成五支箭", func(): return lan.members(coast.scene, "wave_effects").filter(func(n): return n.get("archer") == west).size() == 5)
 	_check(lan.members(woods.scene, "wave_effects").is_empty(), "箭雨不进入另一张地图")
 	await _wait("同图双方都已收到奖励", func(): return lan.chat.history.size() == 5)
+	_check(root.get_node("Music")._song == "court", "房主在皇城听不到后台地图的战斗曲")
 	east.take_damage(10000)
 	_check(east.revive_time > 0 and west.hp > 0 and lan.locations[east.peer_id] == "plain", "同图仍有存活队友时开始复起计时")
 	west.take_damage(10000)
@@ -133,6 +134,7 @@ func _guest() -> void:
 		await _wait("两端收到箭雨", func(): return lan.world._replicas._effects.size() == 5)
 		_check(lan.world._replicas._effects.values().all(func(n): return not n.is_physics_processing()), "客机箭矢只播放动画")
 		await create_timer(0.5).timeout
+		_check(root.get_node("Music")._song == "breakers", "同图队员一击击败目标，客机也切入战斗曲")
 		_check(swordsman.weapon_pose.action == 0 and swordsman.anim.visible, "收招恢复持剑待机")
 		_check(archer.weapon_pose.action == 0 and archer.anim.visible, "松弦恢复持弓待机")
 		lan.send_chat("已收到")
@@ -142,6 +144,8 @@ func _guest() -> void:
 	else:
 		_check(lan.at_port() and gs.gold == 2 and gs.player_skills.xp == 12 and gs.marked_monster == null, "平原已回港，保留奖励并清空标记")
 	await create_timer(0.6).timeout
+	if role != "north":
+		_check(root.get_node("Music")._song == "court", "队伍回城恢复皇城曲")
 	lan.send_chat("核对完成")
 	await _wait("异图解散后恢复单人港口", func(): return not lan.active and lan.at_port())
 

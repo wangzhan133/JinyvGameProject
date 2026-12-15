@@ -28,6 +28,9 @@ func _initialize() -> void:
 	for family in PetData.families():
 		var sheet := "res://assets/companion_walk/%s.png" % family.id
 		_check(load(sheet) is Texture2D, "行走图集 " + family.id)
+	for id in ["court", "bridges", "ginkgo", "kites", "breakers", "triumph"]:
+		var music := load("res://assets/music/%s.ogg" % id) as AudioStreamOggVorbis
+		_check(music != null and music.get_length() > 7.0, "配乐 " + id)
 	for resource in ["assets/palace/capital.png", "assets/tide/reef.png", "assets/tide/riverbank.png", "tools/riverbank.gdshader",
 			"assets/tide/wood_bow.png", "assets/tide/tide_sword.png", "tools/combat/weapon_pose.gd",
 			"assets/tide/whale_spirit.png", "assets/sound/whale.wav",

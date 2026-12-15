@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Esc 打开全局菜单，管理联机、分辨率、音效和控制键位。
+## Esc 打开全局菜单，管理联机、分辨率、音乐、音效和控制键位。
 
 const UI := preload("res://tools/harbor_ui.gd")
 
@@ -27,7 +27,7 @@ var _listening := ""
 var _font: Font
 var _save_notice: Label
 var _notice_timer: Timer
-var _volume_label: Label
+var _music: HSlider
 var _volume: HSlider
 var _dragging_volume := false
 
@@ -205,19 +205,9 @@ func _build() -> void:
 	_magnify = UI.button(self, Rect2(246, 301, 148, 32), "临时放大菜单", _set_menu_scale.bind(true), true)
 	_magnify.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
-	_settings_panel.add_child(_label("设置", Vector2(16, 8), Vector2(210, 22), 16, Color(0.85, 0.97, 1.0)))
-	_volume_label = _label("", Vector2(268, 12), Vector2(90, 20), 11, Color("9be8d8"))
-	_settings_panel.add_child(_volume_label)
-	_volume = HSlider.new()
-	_volume.position = Vector2(350, 9)
-	_volume.size = Vector2(167, 22)
-	_volume.step = 5
-	_volume.value = InputConfig.sound_level
-	_volume.value_changed.connect(_change_volume)
-	_volume.drag_started.connect(func(): _dragging_volume = true)
-	_volume.drag_ended.connect(_save_volume)
-	_settings_panel.add_child(_volume)
-	_volume_label.text = "音效  %d%%" % InputConfig.sound_level
+	_settings_panel.add_child(_label("设置", Vector2(16, 8), Vector2(64, 22), 16, Color(0.85, 0.97, 1.0)))
+	_music = _volume_slider(90, true)
+	_volume = _volume_slider(315, false)
 	_settings_panel.add_child(_label("分辨率", Vector2(16, 40), Vector2(100, 22), 12, Color("ecf4ff")))
 	_resolution_button = _button("", Vector2(120, 35), Vector2(140, 28), _on_resolution)
 	_resolution_button.add_theme_color_override("font_color", Color("77e3cd"))
@@ -344,18 +334,39 @@ func _on_resolution() -> void:
 	_resolution_menu.open()
 
 
-func _change_volume(value: float) -> void:
-	Combat.set_volume(int(value))
-	_volume_label.text = "音效  %d%%" % InputConfig.sound_level
-	if not _dragging_volume:
-		_save_volume(true)
+func _volume_slider(x: int, music: bool) -> HSlider:
+	var title := "音乐" if music else "音效"
+	var value := InputConfig.music_level if music else InputConfig.sound_level
+	var label := _label("%s  %d%%" % [title, value], Vector2(x, 10), Vector2(64, 22), 11, Color("9be8d8"))
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_settings_panel.add_child(label)
+	var slider := HSlider.new()
+	slider.position = Vector2(x + 64, 9)
+	slider.size = Vector2(138, 22)
+	slider.step = 5
+	slider.value = value
+	slider.value_changed.connect(func(level: float):
+		if music:
+			Music.set_volume(int(level))
+		else:
+			Combat.set_volume(int(level))
+		label.text = "%s  %d%%" % [title, level]
+		if not _dragging_volume:
+			_save_volume(true, music)
+	)
+	slider.drag_started.connect(func(): _dragging_volume = true)
+	slider.drag_ended.connect(_save_volume.bind(music))
+	_settings_panel.add_child(slider)
+	return slider
 
 
-func _save_volume(changed: bool) -> void:
+func _save_volume(changed: bool, music: bool) -> void:
 	_dragging_volume = false
 	if changed:
-		InputConfig.save()
-		Combat.cue("boon")
+		if not InputConfig.save():
+			_msg.text = "未能保存音量，本次调整仅在当前游戏中生效。"
+		if not music:
+			Combat.cue("boon")
 
 
 func _close_ui() -> void:

@@ -18,6 +18,14 @@
 
 单人在皇城按 **M → 天时** 查看预报，按 **1–4** 或点击按钮等到清晨、白天、黄昏或夜晚。休息免费，农田仍按原有冒险规则生长。时钟跟随存档，旧档从上午九点开始。联机时房主决定全队天色，客机离房后继续自己的时间。
 
+## 场景配乐
+
+鲸阙皇城循环播放《柳下皇城》。平原、树林和安澜居首次进入时分别从《双桥踏青》《金叶回旋》《纸鸢逐风》开始，三首轻快的纯音乐依次轮播。
+
+野怪警戒或试炼开始后切入《破浪鸣鼓》。摆脱追击后，战鼓再响约 4 秒，随后续播刚才的探索曲。清场、完成追猎或试炼获胜会响起《鼓吹凯还》。联机只跟随自己所在的地图。
+
+在 **Esc → 设置** 分别调节音乐和音效，拖到 0% 可单独静音。查看[曲目和采样来源](docs/鲸域-配乐.md)。
+
 ## 局域网联机与聊天
 
 使用同一版本的游戏，最多 **4 人**（含房主）一起探索。每位玩家在自己的电脑上进入鲸阙皇城。
@@ -95,6 +103,7 @@
 | [tools/game_state.gd](tools/game_state.gd) | 游戏进度、伙伴数据和存档 |
 | [tools/combat/](tools/combat/) · [tools/skills/](tools/skills/) | 战斗逻辑与技能实现 |
 | [tools/input_config.gd](tools/input_config.gd) | 默认键位与自定义按键 |
+| [tools/music.gd](tools/music.gd) · [assets/music/](assets/music/) | 场景配乐、战斗过渡和音量控制 |
 | [tools/player_skills.gd](tools/player_skills.gd) · [tools/bag_skills.gd](tools/bag_skills.gd) | 玩家成长、技能树规则和加点界面 |
 | [tools/lan/](tools/lan/) | 房间发现、队伍聊天、场景切换、战斗同步与奖励结算 |
 | [assets/](assets/) · [data/](data/) | 游戏资源与数据 |
@@ -111,6 +120,7 @@ godot --headless --path . --script res://tests/check_player_skills.gd
 godot --headless --path . --script res://tests/check_weapons.gd
 godot --headless --path . --script res://tests/check_combat.gd
 godot --headless --path . --script res://tests/check_controls.gd
+godot --headless --path . --script res://tests/check_music.gd
 godot --headless --path . --script res://tests/check_pet_styles.gd
 godot --headless --path . --script res://tests/check_trial.gd
 godot --headless --path . --script res://tests/check_display.gd
