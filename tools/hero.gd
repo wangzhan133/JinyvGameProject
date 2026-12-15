@@ -485,9 +485,11 @@ func _begin_attack(kind: int, dir: Vector2) -> bool:
 		return false
 	_combat_t = 6.0
 	facing_vec = (dir if dir != Vector2.ZERO else facing_vec).normalized()
-	_dir8(facing_vec)
-	anim.play(("walk_" if velocity != Vector2.ZERO else "idle_") + DIR_NAMES[_last_dir])
-	_face_direction()
+	# 移动中由攻击层单独朝向目标。切换底层 walk 动画会让侧移连击不断重置脚步。
+	if velocity.is_zero_approx():
+		_dir8(facing_vec)
+		anim.play("idle_" + DIR_NAMES[_last_dir])
+		_face_direction()
 	weapon_pose.pose_at(kind, facing_vec, 0)
 	return true
 

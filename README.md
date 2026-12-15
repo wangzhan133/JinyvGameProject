@@ -111,6 +111,8 @@ godot --headless --path . --script res://tests/check_capital.gd
 godot --headless --path . --script res://tests/check_companion_walk.gd
 ```
 
+检查移动攻击贴图时，运行 `godot --path . --script res://tests/check_weapons.gd`。图形模式会额外检查八个朝向、四个步行帧的角色轮廓和衣摆接缝。
+
 联机回归需在两个终端中依次启动房主与客机，第二条命令在房主启动后 14 秒内执行。测试仅使用内存中的游戏进度，覆盖聊天、移动、捕捉、结算、切图、断线与重新加入。
 
 ```sh

@@ -28,6 +28,9 @@ func _initialize() -> void:
 	_bow()
 	_interruptions()
 	_controls()
+	_moving_attacks()
+	if DisplayServer.get_name() != "headless":
+		await _render_attacks()
 	await process_frame
 	print("[check_weapons] %d / %d %s" % [checks - failures, checks, "PASS" if failures == 0 else "FAIL"])
 	quit(1 if failures else 0)
@@ -192,3 +195,64 @@ func _controls() -> void:
 	_key(KEY_J, false)
 	hero._advance_attack(1)
 	_check(pose.action == pose.IDLE and hero._skill_cd > 0, "战技结束进入冷却")
+
+
+func _moving_attacks() -> void:
+	hero.external_move = Vector2.RIGHT
+	hero._physics_process(1.0 / 60.0)
+	for direction in 8:
+		var aim: Vector2 = hero._dir_vec(direction)
+		for col in 4:
+			hero.anim.set_frame_and_progress(col, 0.6)
+			hero._face_direction()
+			hero._attack_at(aim)
+			_check(pose.action == pose.BASIC and pose.aim.is_equal_approx(aim)
+				and hero.anim.animation == &"walk_E" and pose._column == col
+				and is_equal_approx(hero.anim.frame_progress, 0.6), "侧移起手保留步幅 %d/%d" % [direction, col])
+			hero._physics_process(0.01)
+			hero.cancel_attack()
+			_check(hero.anim.visible and hero.anim.frame == col and pose.action == pose.IDLE,
+				"中断后恢复同一步行帧 %d/%d" % [direction, col])
+	hero.external_move = Vector2.ZERO
+
+
+# 图形模式下从透明视口直接检查成像，避免场景地面掩盖缺口。每列一个朝向，每行一个步行帧。
+func _render_attacks() -> void:
+	var view := SubViewport.new()
+	view.transparent_bg = true
+	view.size = Vector2i(1600, 800)
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(view)
+	for i in 32:
+		var sample: Node2D = pose.get_script().new()
+		sample.position = Vector2(100 + (i % 8) * 200, 126 + floori(i / 8.0) * 200)
+		sample.scale = Vector2.ONE * 2
+		view.add_child(sample)
+	for item in ["wood_bow", "tide_sword", "none"]:
+		for kind in [pose.BASIC, pose.SPECIAL]:
+			for sample in view.get_children():
+				var i: int = sample.get_index()
+				sample.carry(item, 2, floori(i / 8.0))
+				sample.pose_at(kind, hero._dir_vec(i % 8), 0)
+			for phase in [0.0, 0.3, 0.55, 0.85]:
+				for sample in view.get_children():
+					sample.pose_at(kind, sample.aim, phase * sample.duration())
+				await RenderingServer.frame_post_draw
+				var image := view.get_texture().get_image()
+				for sample in view.get_children():
+					_check(_body_intact(image, Vector2i(sample.position)), "移动攻击衣摆 %s/%d/%s/%d" %
+						[item, kind, phase, sample.get_index()])
+	view.queue_free()
+
+
+func _body_intact(image: Image, center: Vector2i) -> bool:
+	# 从头到下摆要连续，腰带以下的衣料也应向两边展开，不能缩成腰带宽度。
+	for y in range(-50, 1):
+		for x in range(-3, 4):
+			if image.get_pixel(center.x + x, center.y + y).a < 0.5:
+				return false
+	var width := 0
+	for x in range(-18, 18):
+		if image.get_pixel(center.x + x, center.y - 7).a >= 0.5:
+			width += 1
+	return width >= 22

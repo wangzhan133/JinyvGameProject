@@ -12,6 +12,15 @@ const CHEST := Vector2(0, -13)
 const INK := Color("211529")
 const CLOTH := Color("643c7e")
 const GOLD := Color("f1c169")
+# 每个步行帧中，手指下方第一条完整衣摆的左右轮廓（相对脚底，原图像素）。
+# 斜向迈步会把袍角甩到一侧，不能按站立帧的腰宽直接裁掉上半段。
+const HEM := [
+	[Vector2(-43, 47), Vector2(-43, 42), Vector2(-43, 45), Vector2(-47, 43)],
+	[Vector2(-51, 49), Vector2(-50, 40), Vector2(-44, 53), Vector2(-51, 45)],
+	[Vector2(-53, 29), Vector2(-36, 35), Vector2(-51, 29), Vector2(-43, 39)],
+	[Vector2(-57, 28), Vector2(-44, 38), Vector2(-43, 32), Vector2(-38, 39)],
+	[Vector2(-43, 44), Vector2(-43, 42), Vector2(-42, 46), Vector2(-41, 43)]
+]
 # 原图的近侧手掌相对脚底的位置，依次为南、东南、东、东北、北。静止用第二列。
 const HANDS := [
 	[Vector2(-8, -8), Vector2(-8.4, -6.2), Vector2(-8, -8), Vector2(-7.6, -6.4)],
@@ -120,21 +129,36 @@ func _facing(direction: Vector2) -> int:
 	return posmod(roundi((PI * 0.5 - direction.angle()) / (PI * 0.25)), 8)
 
 
-# 攻击时从原图分别取头肩、腰带和步行中的下摆，袖子与两只手按握点重新绘制。
+# 头肩随动作倾斜，双脚沿用当前步行帧。腰带和衣摆共用接缝，避免移动中露出背景。
 func _body(facing: int, lean: Vector2) -> void:
 	var row := mini(facing, 8 - facing)
 	var flip := Vector2(-1 if facing > 4 else 1, 1)
+	var step_flip := Vector2(-1, 1) if (row == 0 or row == 4) and _column >= 2 else flip
 	var feet := Vector2(Art.HERO_X[_column], Art.HERO_FEET[row][_column])
 	var top := Vector2(Art.HERO_X[1], Art.HERO_FEET[row][1] - 254)
-	draw_set_transform(Vector2.ZERO, 0, flip)
+	draw_set_transform(Vector2.ZERO, 0, step_flip)
 	draw_texture_rect_region(Art.HERO_SHEET, Rect2(-15.6, -2.4, 31.2, 15.4),
 		Rect2(feet + Vector2(-78, -71), Vector2(156, 77)))
+	var hem: Vector2 = HEM[row][_column]
+	var belt_center := Vector2(0, -10) + lean * step_flip * 0.5
+	var left := Vector2(hem.x * 0.2, -1.8)
+	var right := Vector2(hem.y * 0.2, -1.8)
+	# 将袖子下方的衣料接回腰带，避开原图上垂下的手。取样与下摆重叠三像素。
+	var uv := Rect2(feet + Vector2(hem.x + 2, -71), Vector2(hem.y - hem.x - 4, 3))
+	var size := Art.HERO_SHEET.get_size()
+	var belt_left := belt_center + Vector2.LEFT * 5
+	var belt_right := belt_center + Vector2.RIGHT * 5
+	draw_primitive(PackedVector2Array([belt_left, belt_right, right, left]), PackedColorArray([Color.WHITE]),
+		PackedVector2Array([uv.position / size, Vector2(uv.end.x, uv.position.y) / size,
+			uv.end / size, Vector2(uv.position.x, uv.end.y) / size]), Art.HERO_SHEET)
+	draw_line(belt_left, left, INK, 0.9)
+	draw_line(belt_right, right, INK, 0.9)
 	draw_set_transform(lean * 0.5, 0, flip)
 	# 正侧面原图的手挡住腰带，改取同一角色斜侧面不带手臂的衣片。
 	var waist := 1 if row == 2 else row
 	var belt := Vector2(Art.HERO_X[1] + (5 if waist == 1 else 0), Art.HERO_FEET[waist][1] - 144)
-	draw_texture_rect_region(Art.HERO_SHEET, Rect2(-5.0, -17, 10, 15.8),
-		Rect2(belt + Vector2(-20, 0), Vector2(40, 79)))
+	draw_texture_rect_region(Art.HERO_SHEET, Rect2(-5.0, -17, 10, 8.4),
+		Rect2(belt + Vector2(-20, 0), Vector2(40, 42)))
 	draw_set_transform(lean, 0, flip)
 	draw_texture_rect_region(Art.HERO_SHEET, Rect2(-15.6, -39, 31.2, 24),
 		Rect2(top + Vector2(-78, 0), Vector2(156, 120)))
