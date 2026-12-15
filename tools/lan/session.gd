@@ -467,6 +467,11 @@ func _scene_ready() -> void:
 	changed.emit()
 
 
+func sync_equipment() -> void:
+	if is_guest() and world and not _switching:
+		_send_profile()
+
+
 func _send_profile() -> void:
 	var pet := GameState.pet_inst
 	var profile := [str(pet.get("family_id", "")), PetData.form_index(pet),
@@ -492,6 +497,9 @@ func _loadout(generation: int, family: String, stage: int, level: int, experienc
 		return
 	var area: String = locations[id]
 	if area != "city" and not _loading.has(id):
+		# 野外再次收到配置只变更穿戴。消耗品、伙伴、技能与战斗进度仍由房主维护。
+		if rooms.has(area) and rooms[area].heroes.has(id):
+			rooms[area].update_equipment(id, weapon, gear, charm)
 		return
 	_loading.erase(id)
 	var pet := PetData.make_instance(family, stage, clampi(level, 1, 999), nature.left(32))

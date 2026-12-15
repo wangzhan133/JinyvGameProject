@@ -218,17 +218,22 @@ func equip(id: int, profile: Dictionary) -> void:
 	if not heroes.has(id):
 		_add_member(id)
 	var inventory: Node = heroes[id].inventory
-	inventory.equipped_weapon = profile.weapon
-	inventory.restore_gear(profile.gear)
 	inventory.hunts_unlocked = profile.hunts
 	inventory.player_skills.restore(profile.skills)
-	heroes[id].refresh_gear()
-	inventory.equipped_charm = profile.charm
+	update_equipment(id, profile.weapon, profile.gear, profile.charm)
 	inventory.balls = profile.balls
 	inventory.dewfruit = profile.fruit
 	if inventory.pet_inst != profile.pet:
 		inventory.pet_inst = profile.pet
 		pets[id]._deploy(profile.pet)
+
+
+func update_equipment(id: int, weapon: String, gear: Dictionary, charm: String) -> void:
+	var inventory: Node = heroes[id].inventory
+	inventory.equipped_weapon = weapon
+	inventory.restore_gear(gear)
+	inventory.equipped_charm = charm if charm in GameState.CHARMS else ""
+	heroes[id].refresh_gear()
 
 
 func _clear_attacks(id: int) -> void:
@@ -323,10 +328,11 @@ func apply_snapshot(state: Array) -> void:
 		var data: Dictionary = state[0][id]
 		var h: Node = heroes[id]
 		var p: Node = pets[id]
-		if not fresh and h.hp > data.hp:
+		var same_capacity := is_equal_approx(h.max_hp, data.capacity)
+		if not fresh and same_capacity and h.hp > data.hp:
 			Combat.damage_number(scene, h.position + Vector2(0, -24), h.hp - data.hp, "player")
 			Combat.flash(h, Color(2.2, 0.8, 0.8))
-		elif not fresh and zone != "city" and h.hp < data.hp:
+		elif not fresh and same_capacity and zone != "city" and h.hp < data.hp:
 			Combat.damage_number(scene, h.position + Vector2(0, -24), data.hp - h.hp, "heal")
 		if not fresh and h.shield < data.shield:
 			p._spawn_ring_fx(data.pos, 27, Color("99e7ff"))
@@ -337,11 +343,14 @@ func apply_snapshot(state: Array) -> void:
 		h._last_dir = data.dir
 		h.anim.play(("walk_" if data.walk else "idle_") + h.DIR_NAMES[data.dir])
 		h._face_direction()
-		h.weapon_pose.pose_at(data.motion, data.aim, data.elapsed)
-		# 城内本机换装即时生效，避免上一帧的房主快照覆盖新生命上限。
-		if id != Lan.local_id or (zone != "city"):
+		if h.inventory.equipped_weapon == data.weapon:
+			h.weapon_pose.pose_at(data.motion, data.aim, data.elapsed)
+		# 客机刚换装时可能收到旧快照。保留本地新上限，只同步房主计算的生命比例。
+		if id != Lan.local_id:
 			h.hp = data.hp
 			h.max_hp = data.capacity
+		elif zone != "city":
+			h.hp = data.hp if same_capacity else h.max_hp * data.hp / data.capacity
 		h.revive_time = data.revive
 		h.shield = data.shield
 		h.tide = data.tide

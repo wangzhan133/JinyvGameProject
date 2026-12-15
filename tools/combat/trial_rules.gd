@@ -49,6 +49,7 @@ static func apply_boon(id: String, hero: Node, pet: Node) -> void:
 		"tide":
 			hero.tide_scale = 1.5
 		"step":
+			hero.speed_scale *= 1.15
 			hero.speed *= 1.15
 			hero.dash_cd_max = 0.48
 		"bond":

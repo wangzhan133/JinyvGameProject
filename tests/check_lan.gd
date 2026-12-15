@@ -32,6 +32,7 @@ func _initialize() -> void:
 	var pet := PetData.make_instance("treant" if role == "guest" else "rock", 0, 5, "renzhen")
 	gs._restore({"caught": [pet], "pet_index": 0, "balls": 5, "dewfruit": 1, "hunts_unlocked": true})
 	if role == "guest":
+		gs.charms = ["calm"]
 		gs.owned_gear.assign(gs.REEF_SET)
 		for id in gs.REEF_SET:
 			gs.toggle_gear(id)
@@ -148,6 +149,12 @@ func _host() -> void:
 	remote.position = enemy.position + Vector2(72 if enemy.position.x > jelly.position.x else -72, 0)
 	enemy.hp = 1
 	enemy._begin_attack(remote)
+	await _wait("房主收到战斗换装", func(): return remote.max_hp == 100 and remote.weapon_pose.weapon == "tide_sword" and remote.inventory.equipped_charm == "calm")
+	_check(is_equal_approx(remote.hp, 37.5) and remote.inventory.player_defense() == 0, "联机战斗中卸下头盔和胸甲")
+	_check(remote.inventory.dewfruit == 1 and remote.inventory.pet_inst.family_id == "treant" and remote.inventory.player_skills.xp == 12, "换装不重置背包、伙伴和经验")
+	remote.add_shield(2.0, 3.0)
+	await _wait("房主收到恢复穿戴", func(): return remote.max_hp == 120 and remote.weapon_pose.weapon == "wood_bow" and remote.inventory.equipped_charm == "")
+	_check(remote.hp == 45 and remote.inventory.player_defense() == 10, "联机重新装备保留生命")
 	await _wait("队友指令、治疗与标记", func(): return remote.pet_cmd == 1 and remote.hp == 80 and gs.marked_monster == enemy)
 	await _wait("捕捉移除同一目标", func(): return current_scene.monsters_left == 5)
 	_check(gs.balls == 5 and gs.caught.size() == 1 and gs.gold == 2, "房主获得协作奖励，未消耗球")
@@ -283,7 +290,18 @@ func _guest() -> void:
 	_check(lan.typing() and hero.pet_cmd == 0 and hero._catch_cd == 0 and gs.dewfruit == 1, "聊天期间不触发战斗操作")
 	_key(KEY_ESCAPE)
 	_key(KEY_TAB)
-	_check(not paused and not gs.bag_open, "野外禁止打开行囊暂停")
+	var bag := current_scene.get_node("Bag")
+	_check(not paused and gs.active_panel == bag and bag._cur == bag.Page.EQUIPMENT, "联机野外直接打开装备页且不暂停")
+	for item in ["reef_helm", "reef_mail", "tide_sword", "calm"]:
+		bag._cells[item].pressed.emit()
+		bag._equip_button.pressed.emit()
+	await _wait("收到房主确认换装后的护盾", func(): return hero.shield > 0.0)
+	_check(hero.max_hp == 100 and is_equal_approx(hero.hp, 37.5), "客机按比例换算生命")
+	for item in ["reef_helm", "reef_mail", "wood_bow", "calm"]:
+		bag._cells[item].pressed.emit()
+		bag._equip_button.pressed.emit()
+	_key(KEY_TAB)
+	_check(not gs.bag_open and not paused, "关闭联机装备页继续战斗")
 	_key(KEY_R)
 	_key(KEY_C)
 	await _wait("目标位置同步", func(): return _capture_target() != null)

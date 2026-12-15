@@ -236,13 +236,10 @@ func _mail_recipe(notice: String) -> void:
 		var color := UI.MUTED if owned else (UI.SEA if count >= material.need else UI.CORAL)
 		UI.label(row, Rect2(236, 16, 100, 28), "持有 %d" % count, 12, color, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += 69
-	var enabled := GameState.gear_unlocked("reef_mail") and not worn
+	var enabled := GameState.gear_unlocked("reef_mail")
 	var action := "打造潮鳞甲" if enabled else "材料不足"
 	if owned:
-		action = "已装备" if worn else "装备潮鳞甲"
-		if not worn and get_parent().get_node("Player").in_combat():
-			enabled = false
-			action = "脱战后可装备"
+		action = "卸下潮鳞甲" if worn else "装备潮鳞甲"
 	UI.button(_items, Rect2(211, 184, 351, 48), action, _wear_mail if owned else _forge_mail, enabled, 14).disabled = not enabled
 	if notice.is_empty():
 		notice = "穿齐潮鳞三件套后，完美闪避可恢复 5 点生命。" if owned else "野外击败必掉，捕捉不会掉落。打造只消耗上方两种材料。"
@@ -258,11 +255,10 @@ func _forge_mail() -> void:
 
 func _wear_mail() -> void:
 	var hero := get_parent().get_node("Player")
-	if hero.in_combat() or GameState.equipped_armor == "reef_mail":
-		return
 	if GameState.toggle_gear("reef_mail"):
 		hero.refresh_gear()
-		open("smith", _from_guide, "已装备「潮鳞甲」，防御 +10。")
+		var worn := GameState.equipped_armor == "reef_mail"
+		open("smith", _from_guide, "已装备「潮鳞甲」，防御 +10。" if worn else "已卸下「潮鳞甲」。")
 
 
 func _charms(notice: String) -> void:
@@ -289,8 +285,8 @@ func _charms(notice: String) -> void:
 		var text := "打造 · %d 币" % charm.price
 		var equipped := GameState.equipped_charm == id
 		if owned:
-			text = "已佩戴" if equipped else "佩戴"
-		var enabled: bool = not equipped and (owned or (unlocked and GameState.gold >= charm.price))
+			text = "卸下" if equipped else "佩戴"
+		var enabled: bool = owned or (unlocked and GameState.gold >= charm.price)
 		var callback := _wear.bind(id) if owned else _forge.bind(id)
 		UI.button(row, Rect2(378, 13, 154, 32), text, callback, enabled, 12).disabled = not enabled
 	if notice.is_empty():
@@ -304,8 +300,9 @@ func _forge(id: String) -> void:
 
 
 func _wear(id: String) -> void:
-	if GameState.equip_charm(id):
-		open("charms", _from_guide, "已佩戴「%s」" % GameState.CHARMS[id].name)
+	var remove := GameState.equipped_charm == id
+	if GameState.equip_charm("" if remove else id):
+		open("charms", _from_guide, "已%s「%s」" % ["卸下" if remove else "佩戴", GameState.CHARMS[id].name])
 
 
 func _clinic(notice := "") -> void:

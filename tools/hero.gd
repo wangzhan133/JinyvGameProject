@@ -17,6 +17,7 @@ var revive_time := 0.0
 var display_balls := 0
 var _gear_health := 0
 var _gear_speed := 0
+var speed_scale := 1.0
 var _dodge_healed := false
 
 @export var peaceful := false:
@@ -92,7 +93,7 @@ func refresh_gear() -> void:
 	var health: int = inventory.gear_bonus("health") + inventory.player_skills.bonus("guard")
 	var movement: int = inventory.gear_bonus("speed")
 	max_hp += health - _gear_health
-	speed += movement - _gear_speed
+	speed += (movement - _gear_speed) * speed_scale
 	hp = clampf(ratio * max_hp, 0.0, max_hp)
 	_gear_health = health
 	_gear_speed = movement

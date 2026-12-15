@@ -35,6 +35,8 @@ var _item := "wood_bow"
 var _empty_slot := ""
 var _cells := {}
 var _equip_button: Button
+var _hp_text: Label
+var _tide_text: Label
 var _dex_index := 0
 
 
@@ -79,15 +81,13 @@ func _input(event: InputEvent) -> void:
 	if PauseMenu.is_open() or Lan.typing():
 		return
 	if InputConfig.pressed_event(event, "bag"):
-		if Lan.in_field():
-			Lan.notify("组队探索中，请回城后整理行囊。")
-			get_viewport().set_input_as_handled()
-			return
 		if _panel.visible:
 			_escape()
 		elif GameState.open_panel(self):
 			_selected = maxi(GameState.pet_index, 0)
 			_empty_slot = ""
+			if Lan.in_field():
+				_cur = Page.EQUIPMENT
 			_panel.show()
 			_refresh()
 		get_viewport().set_input_as_handled()
@@ -109,6 +109,14 @@ func _escape() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _panel.visible and Lan.in_field():
+		# 联机换装时战斗仍在进行，只刷新状态文字，避免重建按钮打断点击。
+		var hero := get_parent().get_node_or_null("Player")
+		if hero and is_instance_valid(_hp_text):
+			_hp_text.text = "%d / %d" % [ceili(hero.hp), ceili(hero.max_hp)]
+			_tide_text.text = "%d / 100" % int(hero.tide)
+			_money.text = str(GameState.gold)
+			_balls.text = str(GameState.available_balls())
 	if _pending_release >= 0 and Time.get_ticks_msec() >= _confirm_until:
 		_pending_release = -1
 		_refresh()
@@ -136,7 +144,7 @@ func _pick(i: int) -> void:
 
 
 func _try_switch(i: int) -> void:
-	if i < 0 or i >= GameState.caught.size():
+	if Lan.in_field() or i < 0 or i >= GameState.caught.size():
 		return
 	GameState.select_pet(i)
 	_cur = Page.PETS
@@ -144,6 +152,8 @@ func _try_switch(i: int) -> void:
 
 
 func _toggle_active() -> void:
+	if Lan.in_field():
+		return
 	if _selected == GameState.pet_index:
 		GameState.select_pet(-1)
 	else:
@@ -153,7 +163,7 @@ func _toggle_active() -> void:
 
 
 func _on_release_pressed() -> void:
-	if _selected == GameState.pet_index or _selected >= GameState.caught.size():
+	if Lan.in_field() or _selected == GameState.pet_index or _selected >= GameState.caught.size():
 		return
 	var now := Time.get_ticks_msec()
 	if _pending_release == _selected and now < _confirm_until:
@@ -195,6 +205,8 @@ func _refresh() -> void:
 		_:
 			_items_page()
 	_character_page()
+	if Lan.in_field() and _cur in [Page.EQUIPMENT, Page.ALL]:
+		_hint.text = "联机换装不会暂停战斗。穿脱装备立即生效，生命按当前比例保留。"
 
 
 func _update_header() -> void:
@@ -265,7 +277,11 @@ func _character_page() -> void:
 		for i in stats.size():
 			var field := Style.frame(_profile, Rect2(8 + (i % 2) * 140, 155 + floori(i / 2.0) * 26, 136, 23), Style.DARK)
 			Style.label(field, Rect2(7, 1, 50, 21), stats[i][0], 11, Style.GOLD)
-			Style.label(field, Rect2(54, 1, 74, 21), stats[i][1], 12, Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
+			var value := Style.label(field, Rect2(54, 1, 74, 21), stats[i][1], 12, Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
+			if i == 0:
+				_hp_text = value
+			elif i == 4:
+				_tide_text = value
 	var need := Growth.needed(progress.level)
 	var fraction := float(progress.xp) / need if need > 0 else 1.0
 	Style.label(_profile, Rect2(10, 235, 69, 27), "玩家经验", 11, Style.GOLD)
@@ -300,8 +316,6 @@ func _select_item(id: String) -> void:
 
 func _do_equip(id := "wood_armor") -> void:
 	var hero := get_parent().get_node_or_null("Player")
-	if hero and hero.in_combat():
-		return
 	var saved := false
 	if _equip_slot == "weapon":
 		saved = GameState.toggle_weapon(id)
@@ -311,6 +325,8 @@ func _do_equip(id := "wood_armor") -> void:
 		saved = GameState.toggle_gear(id)
 		if saved and hero:
 			hero.refresh_gear()
+	if saved:
+		Lan.sync_equipment()
 	_item = id
 	_refresh()
 	if not saved:
@@ -358,17 +374,10 @@ func _item_details() -> void:
 		Style.label(detail, Rect2(184, 6, 91, 20), "持有  ×%d" % Items.count(_item), 11, Style.SEA, HORIZONTAL_ALIGNMENT_RIGHT)
 		_hint.text = "击败灯水母和沙蟹可获得专属材料。潮露果可以在药草堂购买或在家种植。"
 		return
-	var hero := get_parent().get_node_or_null("Player")
-	var locked: bool = hero and hero.in_combat()
 	var worn := Items.worn(_equip_slot) == _item
 	var action := "卸下" if worn else "装备"
-	if locked:
-		action = "战斗中"
 	_equip_button = Style.button(detail, Rect2(207, 10, 70, 30), action, _do_equip.bind(_item), not worn)
-	_equip_button.disabled = locked
-	if locked:
-		_hint.text = "挑战结束后可换装。" if hero.in_trial else "脱战后可换装。"
-	elif _equip_slot == "weapon":
+	if _equip_slot == "weapon":
 		_hint.text = "木弓可拉弓远射，潮汐短剑可近身挥砍。按 %s 施放对应战技。" % InputConfig.primary_text("skill")
 	elif _equip_slot == "accessory":
 		_hint.text = "竞技场首次通关可解锁饰品配方。前往鲸阙皇城的铁砧铺打造，每次只能佩戴一件。"
@@ -403,7 +412,9 @@ func _pet_page() -> void:
 		return
 	var selected: Dictionary = GameState.caught[_selected]
 	_pet_details(selected)
-	if _pending_release >= 0:
+	if Lan.in_field():
+		_hint.text = "组队探索中可以换装。请回皇城后调整出战伙伴或放生精灵。"
+	elif _pending_release >= 0:
 		_hint.text = "再次点击确认放生「%s」 · 3 秒后取消" % selected.form_name
 	elif selected.family_id == "jelly":
 		_hint.text = "%s 切换指令   ·   跟随治疗队友，进攻保护主人，驻守定点治疗   ·   涨潮发动鲸灯群疗" % InputConfig.primary_text("pet_cmd")
@@ -442,9 +453,10 @@ func _pet_details(inst: Dictionary) -> void:
 	Style.label(detail, Rect2(10, 94, 267, 21), "招式   " + ("近身游击" if skills.is_empty() else " / ".join(skills)), 11, Style.SEA)
 	Style.label(detail, Rect2(10, 115, 267, 20), "性格   %s   ·   括号内为性格修正" % inst.nature_name, 10, Style.MUTED)
 	var active := GameState.pet_index == _selected
-	Style.button(_body, Rect2(0, 197, 140, 28), "卸下" if active else "出战", _toggle_active, true)
+	var deploy := Style.button(_body, Rect2(0, 197, 140, 28), "卸下" if active else "出战", _toggle_active, true)
+	deploy.disabled = Lan.in_field()
 	var release := Style.button(_body, Rect2(146, 197, 140, 28), "确认放生" if _pending_release >= 0 else "放生", _on_release_pressed)
-	release.disabled = active
+	release.disabled = active or Lan.in_field()
 	if _pending_release >= 0:
 		release.add_theme_color_override("font_color", Style.CORAL)
 

@@ -36,6 +36,7 @@ var _manage: Button
 func _ready() -> void:
 	_build_map()
 	_make_player()
+	add_child(load("res://scenes/bag_ui.tscn").instantiate())
 	_build_ui()
 	for building in GameState.home_buildings:
 		var cell := Vector2i(int(building.get("gx", 0)), int(building.get("gy", 0)))
@@ -129,7 +130,7 @@ func _build_ui() -> void:
 
 func _update_hint() -> void:
 	_manage.visible = not _build_mode
-	_manage.text = "农田管理  " + InputConfig.primary_text("bag")
+	_manage.text = "农田管理"
 	_balance.text = "安澜居    能量币 %d    潮露果 %d" % [GameState.gold, GameState.dewfruit]
 	_ghost.visible = _build_mode
 	_bar.visible = _build_mode
@@ -137,8 +138,8 @@ func _update_hint() -> void:
 	if _build_mode:
 		_hint.text = "左键放置    右键删除    B 退出建造    %s 回城" % return_key
 	else:
-		_hint.text = "B 建造    点击农田或靠近按 %s 照料    %s 回城" % [
-			InputConfig.primary_text("interact"), return_key]
+		_hint.text = "B 建造    %s 行囊    点击农田或靠近按 %s 照料    %s 回城" % [
+			InputConfig.primary_text("bag"), InputConfig.primary_text("interact"), return_key]
 	_style_building(_preview, BUILD_TYPES[_selected].id)
 	for i in _tool_btns.size():
 		var chosen := i == _selected
@@ -155,10 +156,6 @@ func _select(i: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if InputConfig.pressed_event(event, "bag"):
-		get_viewport().set_input_as_handled()
-		_farm_menu.open()
-		return
 	if InputConfig.pressed_event(event, "map_return"):
 		get_tree().change_scene_to_file("res://scenes/city.tscn")
 		return
