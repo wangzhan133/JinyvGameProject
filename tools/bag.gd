@@ -80,7 +80,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if InputConfig.pressed_event(event, "bag"):
 		if Lan.in_field():
-			Lan.notify("组队探索中，请回港后整理行囊。")
+			Lan.notify("组队探索中，请回城后整理行囊。")
 			get_viewport().set_input_as_handled()
 			return
 		if _panel.visible:
@@ -219,7 +219,7 @@ func _skills_updated() -> void:
 func _character_page() -> void:
 	var hero := get_parent().get_node_or_null("Player")
 	var bow := GameState.equipped_weapon == "wood_bow"
-	var title := Lan.nickname if Lan.active else "鲸落港旅人"
+	var title := Lan.nickname if Lan.active else "鲸阙皇城旅人"
 	Style.icon(_profile, Rect2(10, 6, 21, 21), "compass")
 	var progress := GameState.player_skills
 	Style.label(_profile, Rect2(36, 3, 56, 27), "Lv.%d" % progress.level, 15, Style.GOLD)
@@ -344,7 +344,7 @@ func _items_page() -> void:
 		var msg := "暂时没有道具或材料" if _empty_slot.is_empty() else "没有可穿戴的%s" % Items.SLOTS[_empty_slot]
 		var empty := Style.frame(_body, Rect2(0, 155, 286, 70), Style.DARK)
 		Style.label(empty, Rect2(5, 3, 276, 64), msg, 13, Style.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		_hint.text = "前往鲸落港的商店补给，或出港探索收集材料。"
+		_hint.text = "前往鲸阙皇城的商店补给，或出城探索收集材料。"
 	else:
 		_item_details()
 
@@ -371,7 +371,7 @@ func _item_details() -> void:
 	elif _equip_slot == "weapon":
 		_hint.text = "木弓可拉弓远射，潮汐短剑可近身挥砍。按 %s 施放对应战技。" % InputConfig.primary_text("skill")
 	elif _equip_slot == "accessory":
-		_hint.text = "竞技场首次通关可解锁饰品配方。前往鲸落港的铁砧铺打造，每次只能佩戴一件。"
+		_hint.text = "竞技场首次通关可解锁饰品配方。前往鲸阙皇城的铁砧铺打造，每次只能佩戴一件。"
 	elif _item == "reef_mail":
 		_hint.text = "平原河流的灯水母掉落凝珠，沙滩的沙蟹掉落甲片。集齐后可在铁砧铺打造潮鳞甲。"
 	else:
@@ -398,8 +398,8 @@ func _pet_page() -> void:
 			Style.label(b, Rect2(4, 26, 37, 17), "★", 11, Style.SEA, HORIZONTAL_ALIGNMENT_RIGHT)
 	if GameState.caught.is_empty():
 		Style.label(_body, Rect2(0, 97, 286, 25), "还没有同行的精灵", 15, Style.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-		Style.label(_body, Rect2(0, 130, 286, 24), "去野外捕捉，或在潮生研究所取回伙伴。", 12, Style.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		_hint.text = "平原在鲸落港南面，树林在北面。"
+		Style.label(_body, Rect2(0, 130, 286, 24), "去野外捕捉，或在东坊精灵仓库取回伙伴。", 12, Style.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		_hint.text = "平原在鲸阙皇城南面，树林在北面。"
 		return
 	var selected: Dictionary = GameState.caught[_selected]
 	_pet_details(selected)
@@ -410,7 +410,7 @@ func _pet_page() -> void:
 	elif selected.family_id == "sandcrab":
 		_hint.text = "%s 切换指令   ·   进攻潜沙突袭，驻守原地伏击   ·   涨潮发动沙暴，束缚并破甲" % InputConfig.primary_text("pet_cmd")
 	else:
-		_hint.text = "1–6 快速出战  ·  ★ 当前伙伴  ·  满员后新精灵会送到潮生研究所的仓库"
+		_hint.text = "1–6 快速出战  ·  ★ 当前伙伴  ·  满员后新精灵会送到东坊精灵仓库"
 
 
 func _pet_details(inst: Dictionary) -> void:

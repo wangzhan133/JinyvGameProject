@@ -162,7 +162,7 @@ func take_damage(dmg: float) -> void:
 			defeated.emit()
 		elif not gs.sandbox and get_tree().current_scene == get_parent():
 			_returning = true
-			gs.return_message = "体力耗尽，已回鲸落港休整。探索所得已保留。"
+			gs.return_message = "体力耗尽，已回鲸阙皇城休整。探索所得已保留。"
 			get_tree().call_deferred("change_scene_to_file", "res://scenes/city.tscn")
 		else:
 			if gs.sandbox:
@@ -574,7 +574,7 @@ func _catch() -> void:
 		return
 	if inventory.available_balls() <= 0:
 		Combat.popup_text(get_parent(), global_position + Vector2(-20, -28),
-			"球用完了 · 回港补给", Color(1.0, 0.84, 0.5), 11)
+			"球用完了 · 回城补给", Color(1.0, 0.84, 0.5), 11)
 		return
 	_catch_cd = 1.5
 	_throw_ball(_aim_dir())

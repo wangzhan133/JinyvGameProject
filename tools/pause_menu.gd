@@ -79,7 +79,7 @@ func _update_network() -> void:
 	_network_button.text = "局域网联机  %d / %d" % [Lan.roster.size(), Lan.CAPACITY] if Lan.active else "局域网联机"
 	_network_button.disabled = not Lan.active and not Lan.at_port()
 	if _network_button.disabled:
-		_network_button.text = "局域网联机 · 回港开启"
+		_network_button.text = "局域网联机 · 回城开启"
 
 
 func _network_message(text: String) -> void:

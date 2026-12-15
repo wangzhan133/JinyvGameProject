@@ -3,7 +3,7 @@ extends RefCounted
 
 const UI := preload("res://tools/harbor_ui.gd")
 const Replicas := preload("res://tools/lan/replicas.gd")
-const CITY_SPAWNS := [Vector2(90, -6), Vector2(-100, -8), Vector2(0, 84)]
+const CITY_SPAWNS := [Vector2(54, 4), Vector2(-54, 4), Vector2(0, 47)]
 const FIELD_SPAWNS := [Vector2(64, -32), Vector2(-64, -32), Vector2(0, 68)]
 const DIRECTIONS := ["东", "东南", "南", "西南", "西", "西北", "北", "东北"]
 
@@ -107,7 +107,7 @@ func resume_local() -> void:
 	else:
 		GameState.marked_monster = scene.marked_monster
 		scene.marked_monster = null
-		# 归队时只重建房主的角色、伙伴和界面，不能让上一次出港的冷却及状态带过来。
+		# 归队时只重建房主的角色、伙伴和界面，不能让上一次出城的冷却及状态带过来。
 		var fresh: Node = load(scene.scene_file_path).instantiate()
 		for key in ["Player", "Pet", "HUD", "Bag"]:
 			scene.add_child(fresh.get_node(key).duplicate())
@@ -333,7 +333,7 @@ func apply_snapshot(state: Array) -> void:
 		h.anim.play(("walk_" if data.walk else "idle_") + h.DIR_NAMES[data.dir])
 		h._face_direction()
 		h.weapon_pose.pose_at(data.motion, data.aim, data.elapsed)
-		# 港内本机换装即时生效，避免上一帧的房主快照覆盖新生命上限。
+		# 城内本机换装即时生效，避免上一帧的房主快照覆盖新生命上限。
 		if id != Lan.local_id or (zone != "city"):
 			h.hp = data.hp
 			h.max_hp = data.capacity

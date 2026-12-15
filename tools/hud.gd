@@ -171,7 +171,7 @@ func _update_partner() -> void:
 	if not _pet or _pet.instance.is_empty():
 		_partner.size.x = 0
 		_pet_text.text = "暂无出战伙伴"
-		_cmd.text = "回港后可选择伙伴出战" if Lan.active else "%s 行囊 · 选择精灵出战" % _keys.bag
+		_cmd.text = "回城后可选择伙伴出战" if Lan.active else "%s 行囊 · 选择精灵出战" % _keys.bag
 		return
 	var inst: Dictionary = _pet.instance
 	_partner.size.x = BAR_WIDTH * clampf(_pet.hp / _pet.max_hp, 0.0, 1.0)
@@ -227,13 +227,13 @@ func _update_field(delta: float) -> void:
 	if _nav_time <= 0.0:
 		_nav_time = 0.15
 		_remaining.text = "%s  ·  剩余 %d 只" % [_field.field_name, _field.monsters_left]
-		_travel.text = "%s   %s 回港" % [_nearest_direction(), _keys.map_return]
+		_travel.text = "%s   %s 回城" % [_nearest_direction(), _keys.map_return]
 		_hunt_banner.visible = not _field.hunt_name.is_empty()
 		if _field.hunt_started:
 			_remaining.text = "追猎中  ·  Lv.12" if _field.monsters_left else "追猎完成"
 			_hunt_banner.text = "%s\n%s 标记留血   ·   %s 投球" % [_field.hunt_name, _keys.mark, _keys.catch]
 		elif _hunt_banner.visible:
-			_hunt_banner.text = "%s   追猎 %s\n可捕捉二阶精灵   ·   %s 回港" % [
+			_hunt_banner.text = "%s   追猎 %s\n可捕捉二阶精灵   ·   %s 回城" % [
 				_keys.interact, _field.hunt_name, _keys.map_return]
 		elif _field.monsters_left == 0:
 			_remaining.text = "伙伴 12 级解锁追猎"

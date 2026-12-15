@@ -26,7 +26,7 @@ func _ready() -> void:
 	position = Vector2(66, 33)
 	size = Vector2(508, 294)
 	add_theme_stylebox_override("panel", UI.box(UI.INK, Color("558497")))
-	UI.label(self, Rect2(20, 10, 280, 28), "鲸落港 · 局域网联机", 17)
+	UI.label(self, Rect2(20, 10, 280, 28), "鲸阙皇城 · 局域网联机", 17)
 	UI.button(self, Rect2(404, 12, 84, 25), "返回  Esc", back.emit, false, 11)
 	UI.rect(self, Rect2(20, 45, 468, 1), UI.EDGE)
 	_setup = Control.new()
@@ -116,7 +116,7 @@ func _refresh() -> void:
 
 func _draw_room() -> void:
 	UI.clear(_room)
-	var location := {"city": "鲸落港", "plain": "平原", "forest": "树林"}
+	var location := {"city": "鲸阙皇城", "plain": "平原", "forest": "树林"}
 	UI.label(_room, Rect2(20, 51, 170, 25), "%s  ·  %d / %d 人" % [
 		location[Lan.zone], Lan.roster.size(), Lan.CAPACITY], 13, UI.SEA)
 	UI.label(_room, Rect2(200, 51, 288, 25), "UDP  %d" % Lan.port, 12, UI.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -128,9 +128,9 @@ func _draw_room() -> void:
 		UI.label(row, Rect2(44, 0, 121, 31), str(Lan.roster[id]) + (" (我)" if id == Lan.local_id else ""), 11)
 		UI.label(row, Rect2(165, 0, 39, 31), location[Lan.locations[id]], 11, UI.SEA, HORIZONTAL_ALIGNMENT_RIGHT)
 		i += 1
-	var note := "可独自出港，进入同一地图即可会合。\n同图共享掉落和清图奖励，精灵归投球者。"
+	var note := "可独自出城，进入同一地图即可会合。\n同图共享掉落和清图奖励，精灵归投球者。"
 	if Lan.in_field():
-		note = "探索中，菜单不会暂停战斗。\n按 %s 单独回港，队友可继续探索。" % InputConfig.primary_text("map_return")
+		note = "探索中，菜单不会暂停战斗。\n按 %s 单独回城，队友可继续探索。" % InputConfig.primary_text("map_return")
 	UI.label(_room, Rect2(248, 80, 244, 47), note, 11, UI.TEXT)
 	if Lan.hosting:
 		var addresses := Lan.addresses
@@ -145,7 +145,7 @@ func _draw_room() -> void:
 				var text := "切换 %d/%d" % [_ip_index + 1, addresses.size()]
 				UI.button(_room, Rect2(402, 152, 86, 26), text, _next_ip, false, 11)
 	else:
-		UI.label(_room, Rect2(248, 131, 240, 44), "进度保存在本机。离开房间后，\n可以从鲸落港继续单人冒险。", 11, UI.MUTED)
+		UI.label(_room, Rect2(248, 131, 240, 44), "进度保存在本机。离开房间后，\n可以从鲸阙皇城继续单人冒险。", 11, UI.MUTED)
 	UI.button(_room, Rect2(248, 194, 112, 31), "解散房间" if Lan.hosting else "离开房间", _leave)
 	UI.button(_room, Rect2(374, 194, 114, 31), "继续游戏", resume.emit, true)
 	_notice.text = "按 Esc 返回队伍菜单，联机期间游戏持续运行。"

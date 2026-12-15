@@ -1,5 +1,5 @@
 extends RefCounted
-## 鲸落港的行囊、仓库、商店共用像素尺寸与配色。
+## 鲸阙皇城的行囊、仓库、商店共用像素尺寸与配色。
 
 const INK := Color("102335")
 const CARD := Color("172f42")

@@ -1,5 +1,5 @@
 extends Node
-## 联机只在鲸落港建立。房主运行物理、AI 和结算，客机只提交输入与出港配置。
+## 联机只在鲸阙皇城建立。房主运行物理、AI 和结算，客机只提交输入与出城配置。
 
 signal changed
 signal message(text: String)
@@ -116,7 +116,7 @@ func _can_start(number: int) -> bool:
 	if active or connecting:
 		return false
 	if not at_port():
-		notify("请先回到鲸落港再联机。")
+		notify("请先回到鲸阙皇城再联机。")
 		return false
 	if number < 1024 or number > 65535 or number == BEACON_PORT:
 		notify("端口请输入 1024–65535，24871 用于发现房间。")
@@ -671,7 +671,7 @@ func _return_party(room) -> void:
 	for hero in room.heroes.values():
 		if hero.hp > 0.0:
 			return
-	var reason := "本地图队伍体力耗尽，已回港休整。探索所得已保留。"
+	var reason := "本地图队伍体力耗尽，已回城休整。探索所得已保留。"
 	for id in room.heroes.keys():
 		if id == 1:
 			travel("city", reason)

@@ -1,13 +1,14 @@
 extends CanvasLayer
 ## 城门、商店和快捷入口使用主城同一套交互。
 
+const Capital := preload("res://tools/capital.gd")
 const UI := preload("res://tools/harbor_ui.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
 const Art := preload("res://tools/tide_art.gd")
 const WHALE = preload("res://assets/tide/whale_spirit.png")
 const DESTINATIONS := [
-	["plain", "南门 · 平原", "小火狐、岩壳虫、水滴猫", "河流 · 灯水母    沙滩 · 沙蟹"],
-	["forest", "北门 · 树林", "树妖、草芽兔、水滴猫"],
+	["plain", "朱雀门 · 平原", "小火狐、岩壳虫、水滴猫", "河流 · 灯水母    沙滩 · 沙蟹"],
+	["forest", "玄武门 · 树林", "树妖、草芽兔、水滴猫"],
 	["home", "安澜居", "建造与种植"],
 	["herb", "药草堂", "购买潮露果"],
 	["pc", "精灵仓库", "存入或取出伙伴"],
@@ -38,8 +39,11 @@ func open(page: String, from_guide := false, notice := "") -> void:
 	_page = page
 	_from_guide = from_guide
 	UI.clear(_items)
-	var name_text := "鲸落港 · 港口指南"
+	var name_text := "鲸阙皇城"
 	match page:
+		"map":
+			name_text = "鲸阙皇城 · 舆图"
+			_city_map()
 		"arena":
 			name_text = "涨潮竞技场"
 			_trial()
@@ -62,7 +66,34 @@ func open(page: String, from_guide := false, notice := "") -> void:
 	UI.button(_items, Rect2(478, 11, 84, 25), "返回  Esc" if _from_guide else "关闭  Esc", _escape, false, 11)
 
 
+func _city_map() -> void:
+	var map := TextureRect.new()
+	map.texture = Capital.MAP
+	map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map.position = Vector2(16, 46)
+	map.size = Vector2(333, 222)
+	_items.add_child(map)
+	var scale_xy := map.size / Capital.SIZE
+	var player := get_parent().get_node("Player") as Node2D
+	var dot := UI.label(map, Rect2((player.position + Capital.FEET) * scale_xy - Vector2(9, 9),
+		Vector2(18, 18)), "◆", 13, UI.SEA, HORIZONTAL_ALIGNMENT_CENTER)
+	dot.add_theme_constant_override("outline_size", 3)
+	dot.add_theme_color_override("font_outline_color", UI.INK)
+	UI.label(_items, Rect2(363, 46, 198, 20), "◆ 你的位置    ·    上北下南", 11, UI.SEA)
+	var lines := [
+		["宫城", "承天殿北行入树林", "文华殿看图，武英殿查告示"],
+		["西市", "药草堂    潮汐商店", "告示坊    铁砧铺"],
+		["东坊", "精灵仓库    进化祭坛", "安澜居        演武场"]
+	]
+	for i in lines.size():
+		var y := 70 + i * 55
+		UI.label(_items, Rect2(363, y, 195, 17), lines[i][0], 11, UI.GOLD)
+		UI.label(_items, Rect2(363, y + 16, 199, 36), lines[i][1] + "\n" + lines[i][2], 11)
+	UI.label(_items, Rect2(363, 241, 199, 26), "沿御道向南出朱雀门至平原", 11, UI.GOLD)
+
+
 func _destinations() -> void:
+	UI.button(_items, Rect2(125, 11, 86, 25), "查看舆图", open.bind("map", true), true, 11)
 	var arena := UI.button(_items, Rect2(16, 49, 186, 184), "", open.bind("arena", true), true)
 	var art := TextureRect.new()
 	art.texture = Art.region(WHALE, Rect2(28, 80, 720, 362))
@@ -246,7 +277,7 @@ func _clinic(notice := "") -> void:
 	fruit.size = Vector2(62, 70)
 	card.add_child(fruit)
 	UI.label(card, Rect2(86, 11, 261, 28), "潮露果", 16, UI.SEA)
-	UI.label(card, Rect2(86, 44, 264, 55), "野外或竞技场按 %s 恢复 %d 生命。\n每次出港或挑战限 1 个，满血时不消耗。" % [
+	UI.label(card, Rect2(86, 44, 264, 55), "野外或竞技场按 %s 恢复 %d 生命。\n每次出城或挑战限 1 个，满血时不消耗。" % [
 		InputConfig.primary_text("heal"), GameState.FRUIT_HEAL], 11)
 	var buy := UI.button(card, Rect2(368, 40, 161, 39), "购买 1 个 · %d 币" % GameState.FRUIT_PRICE, _buy, true)
 	buy.disabled = GameState.gold < GameState.FRUIT_PRICE

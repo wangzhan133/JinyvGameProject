@@ -29,7 +29,7 @@ const DEFAULTS := {
 	"interact": {"name": "交互", "keys": [KEY_F], "mouse": -1},
 	"bag": {"name": "背包", "keys": [KEY_TAB], "mouse": -1},
 	"heal": {"name": "使用潮露果", "keys": [KEY_C], "mouse": -1},
-	"map_return": {"name": "港口指南 / 回港", "keys": [KEY_M], "mouse": -1},
+	"map_return": {"name": "皇城指南 / 回城", "keys": [KEY_M], "mouse": -1},
 }
 
 var bindings: Dictionary = {}

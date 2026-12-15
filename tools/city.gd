@@ -1,15 +1,8 @@
 extends Node2D
-## 主城：鲸落港（Whale-Fall Harbor）
-## 60 × 40 格，14 栋建筑、钟楼、鲸骨喷泉、进化祭坛和南北两门。
-## 布局见 游戏策划/鲸域-主城鲸落港规划v1.0.md
-
-const Terrain := preload("res://tools/terrain.gd")
+## 鲸阙皇城。北向承天殿，南向朱雀门，东西坊市由横街贯通。
+const Capital := preload("res://tools/capital.gd")
 const Art := preload("res://tools/tide_art.gd")
 const UI := preload("res://tools/harbor_ui.gd")
-const T := 16
-const MAP_W := 60
-const MAP_H := 40
-const SPAWN := Vector2(28.5 * 16.0, 20.0 * 16.0)
 
 var _hint: Label
 var _toast: Label
@@ -17,30 +10,11 @@ var _btn: Button
 var _pc_ui: Node
 var _shop_ui: Node
 var _guide: CanvasLayer
-var _font: Font
 var _route: Label
 var _toast_t := 0.0
 var _showing_intro := false
 var _spots: Array = []
-var _spawn := SPAWN
-
-# 建筑：tile = 左上角，size = 宽高（tile）
-const BUILDINGS := [
-	{"id": "council", "name": "航路公所", "tile": Vector2i(17, 3), "size": Vector2i(9, 5)},
-	{"id": "watch", "name": "守潮哨站", "tile": Vector2i(32, 4), "size": Vector2i(7, 4)},
-	{"id": "house1", "name": "渔火小院", "tile": Vector2i(4, 4), "size": Vector2i(6, 4)},
-	{"id": "house2", "name": "晒网人家", "tile": Vector2i(45, 4), "size": Vector2i(6, 4)},
-	{"id": "lab", "name": "潮生研究所", "tile": Vector2i(4, 11), "size": Vector2i(10, 6)},
-	{"id": "ear", "name": "听潮居", "tile": Vector2i(16, 12), "size": Vector2i(6, 5)},
-	{"id": "shop", "name": "潮汐杂货", "tile": Vector2i(35, 11), "size": Vector2i(8, 6)},
-	{"id": "smith", "name": "铁砧铺", "tile": Vector2i(47, 11), "size": Vector2i(8, 6)},
-	{"id": "home", "name": "安澜居", "tile": Vector2i(4, 20), "size": Vector2i(8, 6)},
-	{"id": "herb", "name": "药草堂", "tile": Vector2i(16, 21), "size": Vector2i(6, 5)},
-	{"id": "dock", "name": "深潜坞", "tile": Vector2i(34, 21), "size": Vector2i(9, 6)},
-	{"id": "arena", "name": "涨潮竞技场", "tile": Vector2i(46, 20), "size": Vector2i(10, 7)},
-	{"id": "house3", "name": "潮声小筑", "tile": Vector2i(4, 30), "size": Vector2i(6, 5)},
-	{"id": "house4", "name": "盐工家", "tile": Vector2i(45, 30), "size": Vector2i(6, 5)},
-]
+var _spawn := Capital.SPAWN
 
 
 func _ready() -> void:
@@ -50,285 +24,41 @@ func _ready() -> void:
 		var parts := dv.split(",")
 		if parts.size() == 2:
 			_spawn = Vector2(float(parts[0]), float(parts[1]))
-	_setup_font()
-	_build_ground()
-	_build_props()
+	Capital.build(self)
+	_build_spots()
+	_build_uis()
 	_build_actors()
 	_build_hud()
 	if not GameState.return_message.is_empty():
 		_show_toast(GameState.return_message, 5.5)
 		GameState.return_message = ""
 	elif not Lan.active:
-		_show_toast("按 %s 打开港口指南  ·  按 Esc 选择局域网联机" % InputConfig.primary_text("map_return"), 4.0)
+		_show_toast("西市商铺  ·  东坊庭院  ·  %s 皇城指南  ·  Esc 联机" % InputConfig.primary_text("map_return"), 4.0)
 		_showing_intro = true
 
 
-# ---------------------------------------------------------------- 地形
-
-func _setup_font() -> void:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Noto Sans CJK SC"])
-	f.font_weight = 600
-	_font = f
-
-
-func _goes_through(x: int, y: int) -> bool:
-	if y == 2 and x >= 2 and x <= 57 and x != 28 and x != 29:
-		return false
-	if y == 37 and x >= 2 and x <= 57 and x != 28 and x != 29:
-		return false
-	if x == 2 and y >= 2 and y <= 37:
-		return false
-	if x == 57 and y >= 2 and y <= 37:
-		return false
-	return true
-
-
-func _is_road(x: int, y: int) -> bool:
-	if x >= 28 and x <= 29 and y >= 0: return true
-	if y >= 18 and y <= 19 and x >= 3 and x <= 56: return true
-	if y >= 8 and y <= 9 and x >= 3 and x <= 56: return true
-	if y >= 27 and y <= 28 and x >= 3 and x <= 56: return true
-	if x >= 14 and x <= 15 and y >= 3 and y <= 36: return true
-	if x >= 43 and x <= 44 and y >= 3 and y <= 36: return true
-	if x >= 24 and x <= 33 and y >= 14 and y <= 23: return true
-	return false
-
-
-func _build_ground() -> void:
-	var ground := TileMapLayer.new()
-	ground.name = "Ground"
-	ground.z_index = -20
-	Terrain.prepare(ground)
-	add_child(ground)
-	for y in MAP_H:
-		for x in MAP_W:
-			var cell := Vector2i(x, y)
-			var outside := x < 2 or x > 57 or y < 2 or y > 37
-			var bridge := x in [28, 29]
-			if not _goes_through(x, y):
-				Terrain.paint(ground, cell, Terrain.ROAD, true)
-			elif outside and not bridge:
-				Terrain.paint(ground, cell, Terrain.SEA, true)
-			else:
-				Terrain.paint(ground, cell, Terrain.ROAD if _is_road(x, y) else Terrain.GRASS)
-	_add_bounds()
-
-
-func _add_bounds() -> void:
-	var world := Vector2(MAP_W * T, MAP_H * T)
-	var frames := [
-		[Vector2(-4, world.y * 0.5), Vector2(8, world.y + 16)],
-		[Vector2(world.x + 4, world.y * 0.5), Vector2(8, world.y + 16)],
-		[Vector2(world.x * 0.5, -4), Vector2(world.x + 16, 8)],
-		[Vector2(world.x * 0.5, world.y + 4), Vector2(world.x + 16, 8)],
-	]
-	for f in frames:
-		var body := StaticBody2D.new()
-		body.position = f[0]
-		var cs := CollisionShape2D.new()
-		var rs := RectangleShape2D.new()
-		rs.size = f[1]
-		cs.shape = rs
-		body.add_child(cs)
-		add_child(body)
-
-
-# ---------------------------------------------------------------- 建筑
-
-func _rect(pos: Vector2, size: Vector2, color: Color) -> Polygon2D:
-	var p := Polygon2D.new()
-	p.polygon = PackedVector2Array([
-		pos, pos + Vector2(size.x, 0), pos + size, pos + Vector2(0, size.y)
-	])
-	p.color = color
-	return p
-
-
-func _label(text: String, size: int, color: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	if _font:
-		l.add_theme_font_override("font", _font)
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_constant_override("outline_size", 3)
-	l.add_theme_color_override("font_outline_color", Color(0.04, 0.07, 0.11, 0.95))
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return l
-
-
-func _art(id: String, base: Vector2, size: Vector2) -> Sprite2D:
-	var sprite := Sprite2D.new()
-	sprite.texture = Art.harbor_icon(id)
-	sprite.scale = size / sprite.texture.get_size()
-	sprite.position = base - Vector2(0, size.y * 0.5)
-	return sprite
-
-
-func _plate(text: String, pos: Vector2, color := Color("fff4d4")) -> Label:
-	var label := _label(text, 10, color)
-	label.position = pos - Vector2(52, 16)
-	label.size = Vector2(104, 15)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DisplayConfig.adapt(label, Vector2(0.5, 1))
-	return label
-
-
-func _make_building(b: Dictionary) -> Node2D:
-	var building := Node2D.new()
-	building.name = b.id
-	var id: String = b.id
-	if id in ["house1", "house3"]:
-		id = "fish"
-	elif id in ["house2", "house4"]:
-		id = "guest"
-	var w := float(b.size.x * T)
-	var h := float(b.size.y * T)
-	building.position = Vector2(b.tile.x * T + w / 2.0, b.tile.y * T + h)
-	var region: Rect2 = Art.FACADES[id]
-	var height := clampf(region.size.y * (w + 6) / region.size.x, h * 0.77, h + 5)
-	var shadow := _rect(Vector2(-w * 0.43, -10), Vector2(w * 0.90, 13), Color("16333d4b"))
-	building.add_child(shadow)
-	building.add_child(_art(id, Vector2(0, 2), Vector2(w + 6, height)))
-	var active := id in ["arena", "home", "lab", "shop", "herb", "smith", "watch"]
-	building.add_child(_plate(str(b.name), Vector2(0, -height), Color("fff1c6") if active else Color("d4e2ec")))
-	var body := StaticBody2D.new()
-	var cs := CollisionShape2D.new()
-	var shape := RectangleShape2D.new()
-	shape.size = Vector2(w - 7, height - 9)
-	body.position = Vector2(0, -shape.size.y * 0.5)
-	cs.shape = shape
-	body.add_child(cs)
-	building.add_child(body)
-	return building
-
-
-func _landmark(id: String, pos: Vector2, size: Vector2, title: String, radius: float) -> Node2D:
-	var marker := Node2D.new()
-	marker.name = id
-	marker.position = pos
-	var foot := Vector2(0, maxf(0.0, radius - 8.0))
-	marker.add_child(_art(id, foot, size))
-	marker.add_child(_plate(title, foot - Vector2(0, size.y), Color("bcefff")))
-	if radius > 0:
-		var body := StaticBody2D.new()
-		body.position.y = -8
-		var cs := CollisionShape2D.new()
-		var shape := CircleShape2D.new()
-		shape.radius = radius
-		cs.shape = shape
-		body.add_child(cs)
-		marker.add_child(body)
-	return marker
-
-
-func _make_gate(x_center: float, y_base: float, gate_name: String) -> Node2D:
-	var gate := Node2D.new()
-	gate.position = Vector2(x_center, y_base)
-	gate.add_child(_art("gate", Vector2(0, 2), Vector2(91, 74)))
-	gate.add_child(_plate(gate_name, Vector2(0, -35)))
-	return gate
-
-
-func _make_tree(tx: int, ty: int) -> Node2D:
-	var body := StaticBody2D.new()
-	body.position = Vector2(tx * T, ty * T + 10)
-	var crown := Sprite2D.new()
-	crown.texture = Art.home_icon("tree")
-	crown.position.y = -14
-	crown.scale = Vector2(42, 44) / crown.texture.get_size()
-	body.add_child(crown)
-	var cs := CollisionShape2D.new()
-	var shape := RectangleShape2D.new()
-	shape.size = Vector2(14, 10)
-	cs.shape = shape
-	body.add_child(cs)
-	return body
-
-
-# ---------------------------------------------------------------- 场景装配
-
-func _plaza_frame() -> void:
-	var x0 := 24.0 * T
-	var y0 := 14.0 * T
-	var w := 10.0 * T
-	var h := 10.0 * T
-	var lift := _rect(Vector2(x0, y0), Vector2(w, h), Color(1, 1, 1, 0.16))
-	lift.z_index = -18
-	add_child(lift)
-	var c := Color(0.20, 0.17, 0.14, 0.45)
-	for r in [
-		_rect(Vector2(x0, y0), Vector2(w, 3), c),
-		_rect(Vector2(x0, y0 + h - 3), Vector2(w, 3), c),
-		_rect(Vector2(x0, y0), Vector2(3, h), c),
-		_rect(Vector2(x0 + w - 3, y0), Vector2(3, h), c),
-	]:
-		r.z_index = -17
-		add_child(r)
-
-
-func _build_props() -> void:
-	_plaza_frame()
-
-	for b in BUILDINGS:
-		add_child(_make_building(b))
-
-	add_child(_landmark("tower", Vector2(26 * T, 18 * T), Vector2(55, 94), "潮汐钟楼", 0))
-	add_child(_landmark("fountain", Vector2(32 * T, 24 * T), Vector2(68, 65), "鲸骨喷泉", 27))
-	add_child(_landmark("altar", Vector2(18.5 * T, 34 * T), Vector2(70, 86), "进化祭坛", 36))
-	add_child(_make_gate(28.5 * T + 8, 38.0 * T, "落潮门"))
-	add_child(_make_gate(28.5 * T + 8, 5.0 * T, "望林门"))
-
-	for p in [Vector2(25 * T, 15 * T), Vector2(32.5 * T, 15 * T),
-			Vector2(25 * T, 22.5 * T), Vector2(32.5 * T, 22.5 * T)]:
-		add_child(_art("lamp", p, Vector2(15, 28)))
-	add_child(_art("bench", Vector2(26 * T, 19.5 * T), Vector2(28, 19)))
-	add_child(_art("bench", Vector2(31.5 * T, 19.5 * T), Vector2(28, 19)))
-	add_child(_landmark("map", Vector2(23.5 * T, 21 * T), Vector2(32, 30), "港口指南", 0))
-
-	for t in [Vector2i(11, 3), Vector2i(40, 3), Vector2i(54, 3),
-			Vector2i(11, 30), Vector2i(23, 31), Vector2i(52, 30)]:
-		add_child(_make_tree(t.x, t.y))
-
-	add_child(_landmark("seller", Vector2(582, 299), Vector2(33, 36), "潮汐商人", 0))
-	add_child(_landmark("keeper", Vector2(184, 299), Vector2(26, 40), "精灵仓库", 0))
-
-	_build_spots()
-	_build_uis()
-
-
 func _build_spots() -> void:
-	_spots.clear()
-	# 建筑门口
-	for b in BUILDINGS:
-		var tile: Vector2i = b["tile"]
-		var size: Vector2i = b["size"]
-		var door := Vector2((float(tile.x) + float(size.x) * 0.5) * T,
-			(float(tile.y) + float(size.y) + 0.6) * T)
-		var id := String(b["id"])
-		match id:
-			"shop":
-				_spots.append({"pos": door, "label": "潮汐商店", "action": "shop"})
-			"lab":
-				_spots.append({"pos": door, "label": "精灵仓库", "action": "pc"})
-			"home":
-				_spots.append({"pos": door, "label": "进入安澜居", "action": "home"})
-			"arena":
-				_spots.append({"pos": door, "label": "参加涨潮竞技场", "action": "arena"})
-			"smith":
-				_spots.append({"pos": door, "label": "铁砧铺 · 潮鳞甲与饰品", "action": "smith"})
-			"herb":
-				_spots.append({"pos": door, "label": "药草堂 · 潮露果", "action": "herb"})
-			"watch":
-				_spots.append({"pos": door, "label": "查看出港告示", "action": "notice"})
-			_:
-				_spots.append({"pos": door, "label": String(b["name"]) + " · 未开放", "action": "locked"})
-
-	_spots.append({"pos": Vector2(29 * T, 37.5 * T), "label": "南行 · 前往平原", "action": "plain"})
-	_spots.append({"pos": Vector2(29 * T, 3 * T), "label": "北行 · 前往树林", "action": "forest"})
-	_spots.append({"pos": Vector2(23.5 * T, 21 * T), "label": "查看城图", "action": "map"})
-	_spots.append({"pos": Vector2(18.5 * T, 34.6 * T), "label": "查看进化条件", "action": "altar"})
+	for gate in Capital.GATES:
+		var pos: Vector2 = gate.at * Capital.SCALE - Capital.FEET
+		_spots.append({"pos": pos, "label": gate.label, "action": gate.action})
+		var title := str(gate.title)
+		if gate.action == "forest":
+			title += "  ↑ 树林"
+		elif gate.action == "plain":
+			title += "  ↓ 平原"
+		var w := maxf(51.0, title.length() * 10.0 + 14.0)
+		var xy: Vector2 = (gate.sign * Capital.SCALE - Vector2(w / 2, 9)).round()
+		var plate := UI.label(self, Rect2(xy, Vector2(w, 18)), title, 10, Color("ffe7ac"), HORIZONTAL_ALIGNMENT_CENTER)
+		plate.z_index = 4
+		plate.add_theme_stylebox_override("normal", UI.box(Color("401b1aea"), Color("c49a5d"), 2))
+		DisplayConfig.adapt(plate, Vector2(0.5, 0.5))
+	for npc in [["seller", Vector2(482, 652)], ["keeper", Vector2(1060, 655)]]:
+		var sprite := Sprite2D.new()
+		sprite.texture = Art.harbor_icon(npc[0])
+		sprite.scale = Vector2.ONE * 32.0 / sprite.texture.get_height()
+		sprite.position = npc[1] * Capital.SCALE
+		sprite.offset.y = -sprite.texture.get_height() * 0.5
+		add_child(sprite)
 
 
 func _build_uis() -> void:
@@ -393,13 +123,16 @@ func _physics_process(delta: float) -> void:
 		_toast.position.y = 35 if Lan.active else 314 - _toast.size.y
 	var near := _nearest($Player.position)
 	_btn.visible = not near.is_empty()
+	if _btn.visible and _showing_intro:
+		_toast_t = 0.0
+		_toast.hide()
 	var key := InputConfig.primary_text("interact")
 	if _btn.visible:
 		_btn.text = "%s    %s" % [key, near.label]
-	_hint.text = "鲸落港    能量币 %d    捕捉球 %d    图鉴 %d/%d" % [
+	_hint.text = "鲸阙皇城    能量币 %d    捕捉球 %d    图鉴 %d/%d" % [
 		GameState.gold, GameState.balls, GameState.dex_count(), PetData.families().size()
 	]
-	_route.text = "↑ 树林  ↓ 平原    %s 交互    %s 行囊    %s 港口指南" % [
+	_route.text = "↑ 树林  ↓ 平原    %s 交互    %s 行囊    %s 皇城指南" % [
 		key, InputConfig.primary_text("bag"), InputConfig.primary_text("map_return")
 	]
 
@@ -417,7 +150,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _nearest(pos: Vector2) -> Dictionary:
 	var best: Dictionary = {}
-	var bd := 54.0
+	var bd := 37.0
 	for s in _spots:
 		var d := pos.distance_to(s["pos"])
 		if d < bd:
@@ -447,7 +180,7 @@ func _do_action(action: String, _spot: Dictionary) -> void:
 		"home":
 			get_tree().change_scene_to_file("res://scenes/home.tscn")
 		"map":
-			_guide.open("guide")
+			_guide.open("map", true)
 		"herb", "arena", "smith":
 			_guide.open(action)
 		"notice":
@@ -463,8 +196,6 @@ func _do_action(action: String, _spot: Dictionary) -> void:
 			else:
 				_show_toast("%s  Lv.%d   ·   经验 %d / %d\n达到 %d 级后会自动进化为%s。" % [
 					active.form_name, active.level, active.exp, GameState.exp_need(), next.level, next.name], 5.0)
-		"locked":
-			_show_toast("这里还未开门。可到潮汐商店补给，或到潮生研究所整理精灵。", 3.0)
 
 
 func _on_button() -> void:
@@ -509,9 +240,9 @@ func _make_hero() -> CharacterBody2D:
 	cam.enabled = true
 	cam.limit_left = 0
 	cam.limit_top = 0
-	cam.limit_right = MAP_W * T
-	cam.limit_bottom = MAP_H * T
-	cam.position = Vector2(0, -8)
+	cam.limit_right = int(Capital.SIZE.x)
+	cam.limit_bottom = int(Capital.SIZE.y)
+	cam.position = Vector2(0, -64)
 	var zs := OS.get_environment("WL_ZOOM")
 	if zs != "":
 		cam.zoom = Vector2(float(zs), float(zs))

@@ -487,7 +487,7 @@ func use_fruit() -> bool:
 	return true
 
 
-## 作物由完整的野外探索或竞技场胜利推进，回港、读档和更改系统时间均不会催熟。
+## 作物由完整的野外探索或竞技场胜利推进，回城、读档和更改系统时间均不会催熟。
 func farm_plots(crop: String) -> Array[Dictionary]:
 	var plots: Array[Dictionary] = []
 	for entry in home_buildings:

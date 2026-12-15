@@ -84,7 +84,7 @@ func confirm_exit() -> void:
 	UI.label(_items, Rect2(20, 35, 514, 36), "结束这场挑战？", 20, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	UI.label(_items, Rect2(20, 81, 514, 52), "撤退将结束本场，并清除临时强化。\n通关后才能领取奖励，已使用的潮露果会消耗。", 12, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	UI.button(_items, Rect2(100, 163, 166, 36), "继续挑战  Esc", _cancel_exit, true)
-	UI.button(_items, Rect2(286, 163, 166, 36), "撤退回港", _leave)
+	UI.button(_items, Rect2(286, 163, 166, 36), "撤退回城", _leave)
 
 
 func _cancel_exit() -> void:
@@ -138,7 +138,7 @@ func show_result(won: bool) -> void:
 	UI.label(_items, Rect2(18, 130, 518, 43), summary, 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	UI.button(_items, Rect2(20, 186, 136, 34), "逐波战报", _report)
 	UI.button(_items, Rect2(165, 186, 175, 34), "再战一场  " + InputConfig.primary_text("interact"), _retry)
-	UI.button(_items, Rect2(349, 186, 185, 34), "返回鲸落港  " + InputConfig.primary_text("map_return"), _leave, true)
+	UI.button(_items, Rect2(349, 186, 185, 34), "返回鲸阙皇城  " + InputConfig.primary_text("map_return"), _leave, true)
 
 
 func _report() -> void:

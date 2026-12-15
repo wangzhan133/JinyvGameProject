@@ -1,5 +1,5 @@
 extends Node2D
-## 地形由固定种子生成；每次出港重新挑选可达的遭遇地点。
+## 地形由固定种子生成；每次出城重新挑选可达的遭遇地点。
 
 const Terrain := preload("res://tools/terrain.gd")
 

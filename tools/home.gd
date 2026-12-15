@@ -135,9 +135,9 @@ func _update_hint() -> void:
 	_bar.visible = _build_mode
 	var return_key := InputConfig.primary_text("map_return")
 	if _build_mode:
-		_hint.text = "左键放置    右键删除    B 退出建造    %s 回港" % return_key
+		_hint.text = "左键放置    右键删除    B 退出建造    %s 回城" % return_key
 	else:
-		_hint.text = "B 建造    点击农田或靠近按 %s 照料    %s 回港" % [
+		_hint.text = "B 建造    点击农田或靠近按 %s 照料    %s 回城" % [
 			InputConfig.primary_text("interact"), return_key]
 	_style_building(_preview, BUILD_TYPES[_selected].id)
 	for i in _tool_btns.size():
