@@ -30,7 +30,6 @@ var wave_log: Array[Dictionary] = []
 func _ready() -> void:
 	mode = Rules.MODES[clampi(GameState.trial_tier, 0, Rules.MODES.size() - 1)]
 	field_name = mode.name
-	$Stage.scale = Vector2(640.0, 360.0) / $Stage.texture.get_size()
 	hero.in_trial = true
 	hero.pet_cmd = 1
 	hero.defeated.connect(_defeat)
@@ -81,6 +80,7 @@ func _prepare_wave() -> void:
 	stage = Stage.READY
 	_start_in = 1.4
 	hero.position = Vector2(190, 197) if wave == 5 else Vector2(320, 222)
+	hero.velocity = Vector2.ZERO
 	hero._dash_t = 0.0
 	hero._invuln = 0.0
 	hero._dash_cd = 0.0

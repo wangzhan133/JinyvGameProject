@@ -3,7 +3,7 @@ extends CanvasLayer
 
 const UI := preload("res://tools/harbor_ui.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
-const DIRECTIONS := ["东", "东南", "南", "西南", "西", "西北", "北", "东北"]
+const Lens := preload("res://tools/pixel/lens.gd")
 const BAR_WIDTH := 117.0
 
 var _hero: Node
@@ -199,6 +199,12 @@ func _supply_text() -> String:
 	return "%s 潮露果 ×%d" % [_keys.heal, GameState.dewfruit]
 
 
+func _attack_hint() -> String:
+	if _hero.inventory.equipped_weapon in ["tide_sword","twin_lance"]:
+		return "近身自动 · %s 普攻" % _keys.attack
+	return "%s 普攻" % _keys.attack
+
+
 func _update_trial() -> void:
 	var active: bool = is_instance_valid(_field.whale) and not _field.whale.is_queued_for_deletion()
 	_whale_bg.visible = active
@@ -216,8 +222,8 @@ func _update_trial() -> void:
 	else:
 		_wave.text = Rules.WAVE_NAMES[_field.wave - 1]
 		_cue.text = "剩余 %d 只  ·  %s 集火" % [_field.monsters_left, _keys.mark] if _field.monsters_left > 0 else "准备迎战"
-	_controls.text = "%s 普攻    %s 战技 %s    %s 闪避 %s    %s 集火    %s    %s 行囊    %s 撤退" % [
-		_keys.attack, _keys.skill, _ready_in(_hero._skill_cd), _keys.dash, _ready_in(_hero._dash_cd),
+	_controls.text = "%s    %s 战技 %s    %s 闪避 %s    %s 集火    %s    %s 行囊    %s 撤退" % [
+		_attack_hint(), _keys.skill, _ready_in(_hero._skill_cd), _keys.dash, _ready_in(_hero._dash_cd),
 		_keys.mark, _supply_text(), _keys.bag, _keys.map_return
 	]
 
@@ -226,17 +232,17 @@ func _update_field(delta: float) -> void:
 	_nav_time -= delta
 	if _nav_time <= 0.0:
 		_nav_time = 0.15
-		_remaining.text = "%s  ·  剩余 %d 只" % [_field.field_name, _field.monsters_left]
+		_remaining.text = "%s  ·  探索 %d / 6" % [_field.field_name, _field.progress]
 		_travel.text = "%s   %s 回城" % [_nearest_direction(), _keys.map_return]
 		_hunt_banner.visible = not _field.hunt_name.is_empty()
 		if _field.hunt_started:
-			_remaining.text = "追猎中  ·  Lv.12" if _field.monsters_left else "追猎完成"
+			_remaining.text = "%s · 追猎中" % _field.field_name
 			_hunt_banner.text = "%s\n%s 标记留血   ·   %s 投球" % [_field.hunt_name, _keys.mark, _keys.catch]
 		elif _hunt_banner.visible:
 			_hunt_banner.text = "%s   追猎 %s\n可捕捉二阶精灵   ·   %s 回城" % [
 				_keys.interact, _field.hunt_name, _keys.map_return]
-		elif _field.monsters_left == 0:
-			_remaining.text = "伙伴 12 级解锁追猎"
+		elif _field.completed>0 and _field.progress==0 and not GameState.hunts_unlocked:
+			_remaining.text = "%s · 伙伴12级追猎" % _field.field_name
 	var capture := "%s 标记留血" % _keys.mark
 	if is_instance_valid(GameState.marked_monster):
 		var m := GameState.marked_monster
@@ -248,8 +254,8 @@ func _update_field(delta: float) -> void:
 	if _hero._catch_cd > 0:
 		balls += " (%.1fs)" % _hero._catch_cd
 	var last := "Esc 队伍" if Lan.active else "%s 行囊" % _keys.bag
-	_controls.text = "%s 普攻    %s 战技 %s    %s 闪避 %s    %s    %s    %s    %s" % [
-		_keys.attack, _keys.skill, _ready_in(_hero._skill_cd), _keys.dash, _ready_in(_hero._dash_cd),
+	_controls.text = "%s    %s 战技 %s    %s 闪避 %s    %s    %s    %s    %s" % [
+		_attack_hint(), _keys.skill, _ready_in(_hero._skill_cd), _keys.dash, _ready_in(_hero._dash_cd),
 		capture, balls, _supply_text(), last
 	]
 
@@ -257,13 +263,15 @@ func _update_field(delta: float) -> void:
 func _nearest_direction() -> String:
 	var nearest := Vector2.INF
 	for enemy in Lan.members(self, "monsters"):
+		if _field.hunt_started and not enemy.is_hunt:
+			continue
 		var offset: Vector2 = enemy.global_position - _hero.global_position
 		if offset.length_squared() < nearest.length_squared():
 			nearest = offset
 	if nearest == Vector2.INF:
-		return "探索完成"
-	var direction := roundi(nearest.angle() * 4.0 / PI)
-	return "%s %d格" % [DIRECTIONS[posmod(direction, 8)], ceili(nearest.length() / 16.0)]
+		return "继续探索"
+	var direction := Lens.arrow(_hero.get_canvas_transform().basis_xform(nearest))
+	return "%s %d格" % [direction, ceili(nearest.length() / 16.0)]
 
 
 func _ready_in(seconds: float) -> String:
@@ -271,9 +279,9 @@ func _ready_in(seconds: float) -> String:
 
 
 func _on_player_experience(amount: int, levels: int) -> void:
-	var pos: Vector2 = _hero.global_position + Vector2(0, -54)
+	var pos: Vector2 = _hero.global_position
 	if levels > 0:
-		Combat.popup_text(_field, pos + Vector2(-22, 0), "升级 Lv.%d  技能点 +%d" % [
+		Combat.popup_text(_field, pos, "升级 Lv.%d  技能点 +%d" % [
 			GameState.player_skills.level, levels], UI.GOLD, 12)
 		Combat.cue("boon")
 	else:

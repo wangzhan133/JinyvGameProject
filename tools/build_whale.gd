@@ -4,41 +4,9 @@
 ##   godot --headless --path . --script res://tools/build_whale.gd
 extends SceneTree
 
-const DIRS := ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
-const FW := 16
-const FH := 24
-
-
 func _init() -> void:
 	print("building whale_realm skeleton ...")
 	DirAccess.make_dir_recursive_absolute("res://scenes")
-	var hero_tex := load("res://assets/pixels/hero_sheet.png") as Texture2D
-	var tile_tex := load("res://assets/pixels/tiles.png") as Texture2D
-	if hero_tex == null or tile_tex == null:
-		print("ERROR: assets missing, run --import first")
-		quit(1)
-		return
-
-	# ---- SpriteFrames：8 向 × (idle + walk) ----
-	var sf := SpriteFrames.new()
-	sf.remove_animation("default")
-	for di in DIRS.size():
-		var dname: String = DIRS[di]
-		var idle_name := "idle_" + dname
-		var walk_name := "walk_" + dname
-		sf.add_animation(idle_name)
-		sf.add_animation(walk_name)
-		sf.set_animation_speed(walk_name, 8.0)
-		sf.set_animation_loop(walk_name, true)
-		for f in 5:
-			var at := AtlasTexture.new()
-			at.atlas = hero_tex
-			at.region = Rect2(f * FW, di * FH, FW, FH)
-			if f == 0:
-				sf.add_frame(idle_name, at)
-			sf.add_frame(walk_name, at)
-
-	# ---- 地图：dungeon.gd 运行时生成（含 TileSet） ----
 	var ground := TileMapLayer.new()
 	ground.name = "Ground"
 
@@ -49,8 +17,6 @@ func _init() -> void:
 	player.set_script(load("res://tools/hero.gd"))
 	var anim := AnimatedSprite2D.new()
 	anim.name = "AnimatedSprite2D"
-	anim.sprite_frames = sf
-	anim.animation = "idle_S"
 	player.add_child(anim)
 	var shape := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()

@@ -40,8 +40,8 @@ func _initialize() -> void:
 		var path := graph.get_id_path(origin, dest)
 		_check(not path.is_empty(), "道路可达 " + spot.label)
 		_check(city._nearest(Vector2(dest * STEP)).get("action") == spot.action, "可交互 " + spot.label)
-	_check(graph.is_point_solid(Vector2i(120, 22)), "正殿阻挡")
-	_check(graph.is_point_solid(Vector2i(120, 146)), "南城墙阻挡")
+	_check(graph.is_point_solid(Vector2i(Capital.base(Capital.GATES[0]).get_center()/STEP)), "正殿阻挡")
+	_check(graph.is_point_solid(Vector2i(240, 305)), "南城墙阻挡")
 	print("[check_capital] ", "PASS" if failures == 0 else "FAIL", " 入口 ", city._spots.size(), "，出生位 4")
 	quit(1 if failures else 0)
 

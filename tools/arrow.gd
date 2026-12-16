@@ -9,9 +9,17 @@ var archer: Node
 
 
 # 飞行时和搭在弦上时使用同一个箭形。碰撞仍按脚底平面的原轨迹计算。
-func _draw() -> void:
-	draw_set_transform(Vector2(0, -13).rotated(-rotation))
-	paint(self)
+func _ready() -> void:
+	var shaft := Node2D.new()
+	shaft.position.y = -30
+	# 离弦高度随新人物的肩线调整，经过短暂飞行后下降至精灵的身体高度。
+	var flight := shaft.create_tween()
+	flight.tween_property(shaft, "position:y", -13., .19)
+	shaft.draw.connect(paint.bind(shaft))
+	add_child(shaft)
+	var pivot := PixelStage.mount(self,[shaft])
+	pivot.set_meta("effect", true)
+	pivot.set_meta("projectile", true)
 
 
 static func paint(canvas: Node2D, tint := Color.WHITE) -> void:

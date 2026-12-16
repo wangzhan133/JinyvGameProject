@@ -3,7 +3,6 @@ extends "res://tools/monster.gd"
 
 const Art := preload("res://tools/tide_art.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
-const Sheet := preload("res://assets/tide/whale_spirit.png")
 const TideCore := preload("res://tools/combat/tide_core.gd")
 const Telegraph := preload("res://tools/combat/telegraph.gd")
 const FLIGHT := Rect2(98, 105, 444, 171)
@@ -39,18 +38,17 @@ func _ready() -> void:
 	var frames := SpriteFrames.new()
 	frames.set_animation_speed("default", 4.5)
 	for i in [0, 1, 0, 2, 3, 2]:
-		var row := 512 if i >= 2 else 0
-		var texture := Art.region(Sheet, Rect2((int(i) % 2) * 768, row, 768, 512))
-		frames.add_frame("default", texture)
+		frames.add_frame("default", Art.whale(i))
 	_whale = AnimatedSprite2D.new()
 	_whale.sprite_frames = frames
-	_whale.scale = Vector2.ONE * 0.18
+	_whale.scale = Vector2.ONE
 	_whale.position.y = -6
 	add_child(_whale)
 	_whale.play("default")
 	_focus = _label("◆ 集火", 10, Color("ffdb88"))
 	_focus.position = Vector2(-18, -49)
 	_focus.hide()
+	PixelStage.mount(self,[_whale,_focus])
 
 
 func _draw() -> void:
@@ -60,7 +58,7 @@ func _draw() -> void:
 			draw_line(Vector2.ZERO, endpoint, Color("173659a3"), 3)
 			draw_line(Vector2.ZERO, endpoint, Color("89ecffb2"), 1.5)
 			draw_circle(endpoint.lerp(Vector2.ZERO, fmod(_clock * 0.67, 1.0)), 2.7, Color("fff1b3"))
-	draw_set_transform(Vector2(0, 12), 0, Vector2(1, 0.32))
+	draw_set_transform(Vector2(0, 12), 0, Vector2.ONE)
 	draw_circle(Vector2.ZERO, 52, Color("071c3275"))
 	var color := Color("80eeffaf")
 	if state in [State.EXPOSED, State.STUN]:
@@ -82,7 +80,7 @@ func _physics_process(delta: float) -> void:
 			_call_cores()
 		phase = next_phase
 		_turn = 0
-		Combat.popup_text(get_parent(), position + Vector2(-8, -46),
+		Combat.popup_text(get_parent(), position,
 			"潮汐变换" if phase == 2 else "深潮涌动", Color("abf3ff"), 13)
 	_control_cd = maxf(0.0, _control_cd - delta)
 	_remaining -= delta
@@ -179,7 +177,7 @@ func _call_cores() -> void:
 func _on_core_broken(core: Node2D) -> void:
 	cores.erase(core)
 	if cores.is_empty() and hp > 0.0:
-		Combat.popup_text(get_parent(), position + Vector2(-5, -42), "潮盾解除", Color("ffda8c"))
+		Combat.popup_text(get_parent(), position, "潮盾解除", Color("ffda8c"))
 
 
 func _wall_point(direction: Vector2) -> Vector2:

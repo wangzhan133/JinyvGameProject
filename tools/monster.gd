@@ -11,7 +11,7 @@ const TYPES := [
 	{"family": "jelly", "hp": 105, "atk": 6, "ai": "shoot", "range": 136},
 	{"family": "sandcrab", "hp": 165, "atk": 12, "ai": "slam", "range": 48},
 ]
-const SPIKE_FRAME := 23  # 素材 atk_24，从 0 开始计数。
+const SPIKE_FRAME := 23  # 与树妖落掌的姿态同步。
 signal resolved
 
 var family_id := ""
@@ -30,7 +30,7 @@ var max_hp := 60.0
 var hp := 60.0
 var atk := 8.0
 var path: Array = []
-var habitat_grid: AStarGrid2D
+var _restricted := false
 var _atk_cd := 0.0
 var rng := RandomNumberGenerator.new()
 var _patrol_t := 0.0
@@ -66,7 +66,7 @@ var taunt_t := 0.0
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0, 7), 0.0, Vector2(1.0, 0.36))
+	draw_set_transform(Vector2(0, 7), 0.0, Vector2(.78, .78))
 	draw_circle(Vector2.ZERO, 17.0 if _is_treant else 11.0, Color("0f1b2a50"))
 	if not affix.is_empty():
 		draw_arc(Vector2.ZERO, 22.0, 0.0, TAU, 32, Color("ffcc78"), 2.0)
@@ -77,6 +77,7 @@ func _ready() -> void:
 	add_to_group("monsters")
 	var t: Dictionary = TYPES[clampi(type_index, 0, TYPES.size() - 1)]
 	family_id = str(t["family"])
+	_restricted = family_id in ["jelly","sandcrab"] and get_parent().has_method("route")
 	element = PetData.element(family_id)
 	monster_name = str(PetData.get_family(family_id).get("name", family_id))
 	max_hp = float(t["hp"])
@@ -122,6 +123,7 @@ func _ready() -> void:
 	_status_label = _label("", 9, Color("c5eaff"))
 	_status_label.position = Vector2(17, -14)
 	_status_label.visible = false
+	PixelStage.mount(self, [_body_sprite,_anim2,_nameplate])
 	_atk_cd = rng.randf_range(0.5, 1.3)
 
 
@@ -150,7 +152,8 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_outline_color", Color("0a1827"))
 	label.add_theme_constant_override("outline_size", 3)
 	label.add_theme_font_size_override("font_size", font_size)
-	label.z_index = 8
+	label.z_index = 8 if _nameplate else 3290
+	label.z_as_relative = _nameplate != null
 	if _nameplate:
 		_nameplate.add_child(label)
 	else:
@@ -163,8 +166,7 @@ func _build_treant_anim() -> void:
 	_anim2 = AnimatedSprite2D.new()
 	_anim2.name = "TreantAnim"
 	_anim2.sprite_frames = PetData.treant_frames()
-	_anim2.position = Vector2(0, -14)
-	_anim2.scale = Vector2(0.8, 0.8)
+	_anim2.position = Vector2(0, -11)
 	add_child(_anim2)
 	_anim2.play("idle")
 
@@ -178,6 +180,8 @@ func _bar_height() -> float:
 func _make_bar() -> void:
 	# 围绕血条中心缩放整组名字和状态，保持与精灵的距离。
 	_nameplate = Control.new()
+	_nameplate.z_as_relative = false
+	_nameplate.z_index = 3290
 	_nameplate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_nameplate.pivot_offset = Vector2(0, _bar_height())
 	DisplayConfig.adapt(_nameplate, Vector2.ZERO)
@@ -239,8 +243,10 @@ func take_hit(dmg: float, from_pos: Vector2 = Vector2.INF, assist: bool = false)
 	_spotted = true
 	_alert_time = 3.0
 	Combat.flash(self, Color(2.4, 2.4, 2.4), 0.08)
-	Combat.hitstop(0.05)
-	Combat.shake(_camera(), 2.0, 0.1)
+	# 伙伴及自动普攻保留音效、闪白、击退和伤害数字，不反复打断玩家移动。
+	if not assist:
+		Combat.hitstop(0.05)
+		Combat.shake(_camera(), 2.0, 0.1)
 	if from_pos != Vector2.INF and hp > 0:
 		knockback(global_position - from_pos, 4.0)
 
@@ -249,11 +255,12 @@ func _apply_damage(amount: float, assist: bool) -> bool:
 	if amount <= 0.0 or is_queued_for_deletion():
 		return false
 	if barrier > 0.0:
+		Combat.cue("knock",self)
 		var blocked := minf(barrier, amount)
 		barrier -= blocked
 		amount -= blocked
 		_barrier_fill.size.x = 26.0 * barrier / _barrier_max
-		Combat.popup_text(get_parent(), global_position + Vector2(0, -16), "护盾 -%d" % ceili(blocked), Color("8beaff"), 10)
+		Combat.popup_text(get_parent(), global_position, "护盾 -%d" % ceili(blocked), Color("8beaff"), 10)
 		if amount <= 0.0:
 			return true
 	# 先结算护盾，再对真正扣除的生命值应用留血保护。
@@ -264,7 +271,8 @@ func _apply_damage(amount: float, assist: bool) -> bool:
 	hp = maxf(hp - amount, 0.0)
 	if _fill:
 		_fill.size.x = 26.0 * hp / max_hp
-	Combat.damage_number(get_parent(), global_position + Vector2(0, -18), amount)
+	Combat.cue("hit",self)
+	Combat.damage_number(get_parent(), global_position, amount)
 	if hp <= 0.0:
 		_die()
 	return true
@@ -335,7 +343,21 @@ func set_taunt(target: Node2D, duration: float) -> void:
 func knockback(dir: Vector2, dist: float) -> void:
 	if dir == Vector2.ZERO or _attack_t > 0.0 or _attack_playing or is_queued_for_deletion():
 		return
-	move_and_collide(dir.normalized() * dist)
+	_habitat_motion(dir.normalized() * dist)
+
+
+func _habitat_motion(offset: Vector2) -> void:
+	var field := get_parent()
+	if not field.has_method("constrain_travel"):
+		move_and_collide(offset)
+		return
+	# 击退和突进也逐小段验证，不能从河流的一侧穿越陆地跳至另一侧。
+	var steps := maxi(1,ceili(offset.length()/3.))
+	for i in steps:
+		var piece := offset/steps
+		var valid: bool = field.land.habitat(position+piece,type_index) if _restricted else not field.land.is_sea(position+piece)
+		if not valid or move_and_collide(piece):
+			break
 
 
 func _tick_statuses(delta: float) -> void:
@@ -435,7 +457,15 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector2.ZERO
 	else:
 		_follow_path(delta)
-	move_and_slide()
+	if _restricted:
+		_habitat_motion(velocity * delta)
+	else:
+		var start := position
+		move_and_slide()
+		var field := get_parent()
+		if start!=position and field.has_method("constrain_travel") and field.land.is_sea(position):
+			position = start
+			velocity = Vector2.ZERO
 	if _is_treant:
 		_anim2.play("walk" if velocity.length_squared() > 0.0 else "idle")
 
@@ -457,8 +487,8 @@ func _heal_ally() -> void:
 	var amount := minf(30.0, ally.max_hp * 0.12)
 	ally.hp += amount
 	ally._fill.size.x = 26.0 * ally.hp / ally.max_hp
-	Combat.popup_text(get_parent(), position + Vector2(0, -38), "潮愈", Color("98ffde"), 11)
-	Combat.damage_number(get_parent(), ally.position + Vector2(0, -20), amount, "heal")
+	Combat.popup_text(get_parent(), position, "潮愈", Color("98ffde"), 11)
+	Combat.damage_number(get_parent(), ally.position, amount, "heal")
 
 
 func _follow_path(delta: float) -> void:
@@ -560,6 +590,7 @@ func _cancel_attack() -> void:
 func _resolve_attack() -> void:
 	if not is_instance_valid(_tele) or is_queued_for_deletion():
 		return
+	Combat.cue("rush" if _ai=="charge" else "bolt" if _ai=="shoot" else "slam",self)
 	for target in _targets():
 		if target and target.visible and _tele.covers(target.global_position):
 			_hit_target(target)
@@ -568,7 +599,7 @@ func _resolve_attack() -> void:
 				return
 	match _ai:
 		"charge":
-			move_and_collide(_attack_dir * float(_tele.get("length")))
+			_habitat_motion(_attack_dir * float(_tele.get("length")))
 			_spawn_impact(position, Color(1.0, 0.55, 0.3))
 		"shoot":
 			_spawn_impact(position + _attack_dir * 40.0, Color(0.35, 0.65, 1.0))
@@ -584,7 +615,7 @@ func _hit_target(t: Node2D) -> void:
 		return
 	if t.has_method("take_damage"):
 		if has_status("blind") and rng.randf() < 0.3:
-			Combat.popup_text(get_parent(), t.position + Vector2(0, -20), "未命中", Color("dfc2ff"), 10)
+			Combat.popup_text(get_parent(), t.position, "未命中", Color("dfc2ff"), 10)
 			return
 		var damage := atk
 		if t.has_method("get_element"):
@@ -596,7 +627,7 @@ func _hit_target(t: Node2D) -> void:
 			if regained > 0.0:
 				hp += regained
 				_fill.size.x = 26.0 * hp / max_hp
-				Combat.damage_number(get_parent(), global_position + Vector2(0, -25), regained, "heal")
+				Combat.damage_number(get_parent(), global_position, regained, "heal")
 
 
 func _spawn_impact(pos: Vector2, color: Color) -> void:
@@ -618,7 +649,7 @@ func _spawn_impact(pos: Vector2, color: Color) -> void:
 
 func _update_labels() -> void:
 	if in_trial:
-		_nameplate.position.y = 32.0 - _bar_height() if position.y + _bar_height() < 75.0 else 0.0
+		_nameplate.position.y = 32.0 - _bar_height() if get_global_transform_with_canvas().origin.y + _bar_height() < 64.0 else 0.0
 	var marked: bool = Lan.marks(get_parent()).marked_monster == self
 	_mark.visible = marked
 	_catch_hint.visible = not in_trial and (marked or hp <= max_hp / 3.0)
@@ -648,7 +679,7 @@ func _spot_check() -> void:
 
 func _chase_player() -> void:
 	var main := get_parent()
-	if main == null or main.get("astar") == null:
+	if main == null or (not main.has_method("route") and main.get("astar") == null):
 		return
 	var target := _get_target()
 	if target == null:
@@ -660,9 +691,13 @@ func _chase_player() -> void:
 
 func _pick_patrol() -> void:
 	var main := get_parent()
+	if main and main.has_method("route"):
+		var here := Vector2i((position/16.).floor())
+		path = main.route(here, here + Vector2i(rng.randi_range(-5,5),rng.randi_range(-5,5)),type_index)
+		return
 	if main == null or main.get("astar") == null:
 		return
-	var astar: AStarGrid2D = habitat_grid if habitat_grid else main.astar
+	var astar: AStarGrid2D = main.astar
 	var from := Vector2i(floori(position.x / 16.0), floori(position.y / 16.0))
 	var size: Vector2i = astar.region.size
 	for attempt in 12:
@@ -679,9 +714,12 @@ func _pick_patrol() -> void:
 
 func _repath_to(from: Vector2i, to: Vector2i) -> void:
 	var main := get_parent()
+	if main and main.has_method("route"):
+		path = main.route(from,to,type_index)
+		return
 	if main == null or main.get("astar") == null:
 		return
-	var astar: AStarGrid2D = habitat_grid if habitat_grid else main.astar
+	var astar: AStarGrid2D = main.astar
 	var size: Vector2i = astar.region.size
 	from = Vector2i(clampi(from.x, 0, size.x - 1), clampi(from.y, 0, size.y - 1))
 	to = Vector2i(clampi(to.x, 0, size.x - 1), clampi(to.y, 0, size.y - 1))

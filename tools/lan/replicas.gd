@@ -40,7 +40,8 @@ static func capture(field: Node) -> Dictionary:
 		effects[trap.get_instance_id()] = ["trap", trap.position, trap._age, trap._mature]
 	for ball in Lan.members(field, "capture_balls"):
 		effects[ball.get_instance_id()] = ["ball", ball.position]
-	return {"enemies": enemies, "effects": effects, "hunt": field.hunt_name, "started": field.hunt_started}
+	return {"enemies": enemies, "effects": effects, "hunt": field.hunt_name, "started": field.hunt_started,
+		"progress": field.progress, "completed": field.completed, "hunt_type": field._hunt_type}
 
 
 static func _record_warning(effects: Dictionary, tele: Node) -> void:
@@ -64,6 +65,9 @@ func apply_state(state: Dictionary) -> void:
 	field.monsters_left = state.enemies.size()
 	field.hunt_name = state.hunt
 	field.hunt_started = state.started
+	field.progress = state.progress
+	field.completed = state.completed
+	field._hunt_type = state.hunt_type
 	GameState.marked_monster = null
 	_prune(monsters, state.enemies)
 	for id in state.enemies:
@@ -82,10 +86,10 @@ func apply_state(state: Dictionary) -> void:
 		var m: Node = monsters[id]
 		_destinations[m] = data.pos
 		if m.hp > data.hp:
-			Combat.damage_number(field, m.position + Vector2(0, -18), m.hp - data.hp)
+			Combat.damage_number(field, m.position, m.hp - data.hp)
 			Combat.flash(m)
 		elif m.hp < data.hp:
-			Combat.damage_number(field, m.position + Vector2(0, -18), data.hp - m.hp, "heal")
+			Combat.damage_number(field, m.position, data.hp - m.hp, "heal")
 		m.hp = data.hp
 		m._fill.size.x = 26.0 * m.hp / m.max_hp
 		if m._barrier_fill:

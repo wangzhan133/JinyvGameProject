@@ -1,56 +1,71 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "res://tools/pixel/surface.gdshaderinc"
 
-uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_nearest;
-uniform float night;
-uniform float dusk;
-uniform float clouds;
-uniform float rain;
-uniform float drift;
+uniform sampler2D scene_view : hint_screen_texture, filter_nearest, repeat_disable;
+uniform sampler2D pass_view : source_color, filter_nearest, repeat_disable;
+// 64³ 个位置展开为 8×8 个色块。整幅合成图共享一个稳定的 256 色色板。
+uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
+uniform vec4 lights[32];
+uniform int light_count;
 uniform vec2 traveler;
-uniform bool field;
-varying vec2 world;
+uniform int debug_layer;
 
-void vertex() {
-	world = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
-}
-
-float hash(vec2 p) {
-	vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
-
-float noise(vec2 pos) {
-	vec2 cell = floor(pos);
-	vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(pos));
-	return mix(mix(hash(cell), hash(cell + vec2(1, 0)), f.x),
-		mix(hash(cell + vec2(0, 1)), hash(cell + vec2(1)), f.x), f.y);
+vec3 to_palette(vec3 color) {
+	vec3 index = floor(clamp(color,0.,1.)*63.+.5);
+	vec2 tile = vec2(mod(index.b,8.),floor(index.b/8.));
+	return texture(palette,(tile*64.+index.rg+.5)/512.).rgb;
 }
 
 void fragment() {
-	vec3 rgb = textureLod(scene, SCREEN_UV, 0.0).rgb;
-	vec2 p = floor(world);
-	float shadow = noise((p + vec2(drift * 6.0, drift * 1.6)) / vec2(104.0, 61.0));
-	float overcast = clouds * (0.45 + 0.55 * smoothstep(0.18, 0.8, shadow));
-	float light = dot(rgb, vec3(0.299, 0.587, 0.114));
-	vec3 base = mix(rgb, vec3(light), 0.28 * overcast);
-	base *= vec3(1.0) - overcast * vec3(0.29, 0.19, 0.09);
-	float sunset = dusk * (1.0 - 0.5 * clouds);
-	base = mix(base, base * vec3(1.03, 0.76, 0.62) + vec3(0.069, 0.03, 0.051), sunset);
-	// 月色保留蓝紫色阴影，玩家脚边留一圈柔光。上层的交互文字和战斗预警不参与调色。
-	vec3 moon = mix(rgb, vec3(light), 0.26) * vec3(0.29, 0.40, 0.72);
-	moon += vec3(0.028, 0.046, 0.105) * (1.0 - 0.38 * light);
-	moon *= 1.0 - overcast * 0.16;
-	if (field) {
-		moon = mix(moon, rgb, 0.17);
+	vec2 pixel = SCREEN_UV*vec2(640.,360.);
+	// 人物和武器已按输出尺寸最近邻绘制，不再压回 640×360 后二次取样。
+	vec3 raw = texture(scene_view,SCREEN_UV).rgb;
+	vec2 p = world(floor(pixel-pan)+.5);
+	float casting = field(p*.44+vec2(wind_travel*4.,clock*.9));
+	float soft = smoothstep(.35,.71,casting);
+	float shadow = mix(floor(soft*5.)*.2,soft,.3);
+	float lighting = 1.065-shadow*(.12+.105*clouds)-.068*clouds;
+	vec3 day = mix(vec3(1.03,1.01,.99),vec3(.97,1.,1.045),clouds);
+	day *= lighting;
+	day *= mix(vec3(1.),vec3(1.29,.85,.69),dusk);
+	vec3 tint = mix(day,vec3(.27,.38,.57),night);
+	vec3 lamp = vec3(0.);
+	float power = max(night,dusk*.63);
+	if(power>.001) {
+		for(int i=0;i<32;i++) {
+			if(i>=light_count) break;
+			vec4 l = lights[i];
+			vec2 dist = (pixel-l.xy)/l.z;
+			float d2 = dot(dist,dist);
+			float pool = max(0.,1.-d2);
+			lamp += vec3(1.,.65,.26) * (pool*pool*.79+exp(-d2*19.)*.68)
+				*l.w*(.96+.04*sin(clock*3.+float(i)));
+		}
 	}
-	vec2 d = (world - traveler) / vec2(57.0, 51.0);
-	float pool = exp(-dot(d, d));
-	vec3 lit = mix(base, moon, night);
-	lit = mix(lit, rgb * vec3(0.97, 1.0, 1.09), pool * (0.76 * night + 0.18 * overcast));
-	float edge = smoothstep(0.24, 0.80, length(SCREEN_UV - 0.5));
-	lit *= 1.0 - edge * (night * 0.27 + clouds * 0.09);
-	lit += vec3(0.034, 0.049, 0.075) * rain * (1.0 - 0.5 * night);
-	COLOR = vec4(lit, 1.0);
+	float around = 1.-smoothstep(15.,95.,length(pixel-traveler)/magnification);
+	tint += vec3(.39,.38,.33)*night*around;
+	tint += lamp*power;
+	vec3 color = raw*tint;
+	color *= .62+.38*smoothstep(.10,.225,max(max(raw.r,raw.g),raw.b));
+	color += .12*lamp*power;
+	// 蓝绿极光、灯蕊和夜间水花保留自身亮度。
+	float glints = smoothstep(.19,.46,raw.g-raw.r) * smoothstep(.23,.67,raw.b);
+	float star = smoothstep(.54,.84,min(raw.b,raw.g))*smoothstep(.0,.19,raw.b-raw.r);
+	float amber = smoothstep(.78,.98,raw.r)*smoothstep(.56,.81,raw.g);
+	color = mix(color,raw,clamp(glints+amber+star,0.,1.)*night*.76);
+	vec2 edge = abs(pixel/vec2(320.,180.)-1.);
+	color *= 1.-smoothstep(.66,1.46,length(edge))*(.04+night*.16);
+	if(zone==0) {
+		// 树冠下的青色环境光。岸边、雪地及夜间减弱，保持肤色和行走通道清晰。
+		vec4 biome = texture(field_map,(mod(p,land_size)+4.)/land_size);
+		float canopy = smoothstep(.49,.59,biome.g)*smoothstep(.66,.94,biome.r);
+		float far = smoothstep(.38,1.32,length(edge));
+		float amount = canopy*(1.-snow_cover*.76)*(1.-night*.82)*(1.-around*.73);
+		color *= mix(vec3(1.),vec3(.94,.95,.98)-far*vec3(.27,.20,.135),amount);
+	}
+	if (debug_layer==0) color = to_palette(color);
+	else if(debug_layer==4) color = tint*.7;
+	else if(debug_layer!=5) color = texture(pass_view,(pixel-pan)/vec2(640.,360.)).rgb;
+	COLOR = vec4(color,1.);
 }

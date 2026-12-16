@@ -116,7 +116,7 @@ func _refresh() -> void:
 
 func _draw_room() -> void:
 	UI.clear(_room)
-	var location := {"city": "鲸阙皇城", "plain": "平原", "forest": "树林"}
+	var location := {"city": "鲸阙皇城", "wild": "旷野"}
 	UI.label(_room, Rect2(20, 51, 170, 25), "%s  ·  %d / %d 人" % [
 		location[Lan.zone], Lan.roster.size(), Lan.CAPACITY], 13, UI.SEA)
 	UI.label(_room, Rect2(200, 51, 288, 25), "UDP  %d" % Lan.port, 12, UI.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -128,7 +128,7 @@ func _draw_room() -> void:
 		UI.label(row, Rect2(44, 0, 121, 31), str(Lan.roster[id]) + (" (我)" if id == Lan.local_id else ""), 11)
 		UI.label(row, Rect2(165, 0, 39, 31), location[Lan.locations[id]], 11, UI.SEA, HORIZONTAL_ALIGNMENT_RIGHT)
 		i += 1
-	var note := "可独自出城，进入同一地图即可会合。\n同图共享掉落和清图奖励，精灵归投球者。"
+	var note := "可独自出城，进入同一地图即可会合。\n旷野共享掉落与探索进度，精灵归投球者。"
 	if Lan.in_field():
 		note = "探索中，菜单不会暂停战斗。\n按 %s 单独回城，队友可继续探索。" % InputConfig.primary_text("map_return")
 	UI.label(_room, Rect2(248, 80, 244, 47), note, 11, UI.TEXT)

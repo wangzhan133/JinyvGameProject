@@ -2,6 +2,7 @@ extends "res://tools/monster.gd"
 ## 潮核是可集火的独立目标。悬停高度仅影响画面，命中中心保持固定。
 
 var _clock := 0.0
+var _gem := Sprite2D.new()
 
 
 func _ready() -> void:
@@ -20,6 +21,10 @@ func _ready() -> void:
 	title.size.x = 52
 	_mark = _label("◆", 11, Color("ffcf7d"))
 	_mark.position = Vector2(-26, -30)
+	_gem.texture = preload("res://tools/tide_art.gd").equipment_icon("tide_core")
+	_gem.position.y = -5
+	add_child(_gem)
+	PixelStage.mount(self,[_gem,_nameplate])
 
 
 func _physics_process(delta: float) -> void:
@@ -28,21 +33,14 @@ func _physics_process(delta: float) -> void:
 	_tick_statuses(delta)
 	_mark.visible = GameState.marked_monster == self
 	_clock += delta
+	_gem.position.y = -5 + roundf(sin(4.*_clock)*2.)
 	queue_redraw()
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0, 10), 0.0, Vector2(1.0, 0.38))
+	draw_set_transform(Vector2(0, 10), 0.0, Vector2.ONE)
 	draw_circle(Vector2.ZERO, 20, Color("0d2f46a3"))
 	draw_arc(Vector2.ZERO, 20, _clock, _clock + TAU * 0.85, 24, Color("ffd87e"), 2.5)
-	draw_set_transform(Vector2(0, -4 + roundf(sin(4.0 * _clock) * 2.0)))
-	var gem := PackedVector2Array([Vector2(0, -16), Vector2(12, -2), Vector2(0, 15), Vector2(-12, -2)])
-	draw_colored_polygon(gem, Color("1257a6"))
-	draw_colored_polygon(PackedVector2Array([gem[0], gem[1], Vector2(0, 3), gem[3]]), Color("61dff9"))
-	draw_colored_polygon(PackedVector2Array([gem[0], Vector2(0, 3), gem[3]]), Color("e3fdff"))
-	gem.append(gem[0])
-	draw_polyline(gem, Color("213355"), 3)
-	draw_polyline(gem, Color("fdd580"), 1.3)
 
 
 func knockback(_dir: Vector2, _dist: float) -> void:

@@ -39,7 +39,7 @@ func _initialize() -> void:
 	_check(pet._walk.frame == 0 and pet._sprite.modulate.a < 0.5, "潜沙隐藏脚步")
 	pet._deploy(PetData.make_instance("treant", 0, 5, "guzhi"))
 	_check(pet._sprite.modulate.a == 1 and pet._sprite.offset == Vector2.ZERO, "换宠重置姿态")
-	change_scene_to_file("res://scenes/plain.tscn")
+	change_scene_to_file("res://scenes/wild.tscn")
 	await scene_changed
 	for enemy in get_nodes_in_group("monsters"):
 		enemy.set_physics_process(false)

@@ -150,18 +150,16 @@ static func treant_frames() -> SpriteFrames:
 	var frames := SpriteFrames.new()
 	frames.remove_animation("default")
 	for animation in ["idle", "walk", "attack"]:
-		var prefix := "tree/idle"
-		var count := 31
-		if animation == "walk":
-			prefix = "treewalk/walk"
-			count = 30
-		elif animation == "attack":
-			prefix = "tree/atk"
-			count = 81
+		var count: int = {"idle":31, "walk":30, "attack":81}[animation]
 		frames.add_animation(animation)
 		frames.set_animation_speed(animation, 24.0)
 		frames.set_animation_loop(animation, animation != "attack")
-		for i in range(1, count + 1):
-			frames.add_frame(animation, load("res://assets/pixels/%s_%02d.png" % [prefix, i]))
+		const Art = preload("res://tools/tide_art.gd")
+		for i in count:
+			if animation == "attack":
+				var body := Art.Fauna.new(38,1,0)
+				frames.add_frame(animation,ImageTexture.create_from_image(body.pose("treant",i)))
+			else:
+				frames.add_frame(animation,Art.gait("treant",0,32)[(i / 4) % 6])
 	_treant_frames = frames
 	return frames

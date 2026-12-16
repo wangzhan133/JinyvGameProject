@@ -51,8 +51,8 @@ func _press(code: Key) -> void:
 
 func _open_scene(id: String) -> Node:
 	var scene: Node = load("res://scenes/" + id + ".tscn").instantiate()
-	if id in ["plain", "forest"]:
-		scene.encounter_seed = 108
+	if id=="wild":
+		scene.world_seed = 19527
 	root.add_child(scene)
 	current_scene = scene
 	await process_frame
@@ -187,21 +187,25 @@ func _city() -> void:
 
 func _field() -> void:
 	var all_families := {}
-	for area in ["plain", "forest"]:
-		var level := await _open_scene(area)
+	for center in [Vector2.ZERO, Vector2(-1104,832)]:
+		var area := str(center)
+		var level := await _open_scene("wild")
+		level.get_node("Player").position = center
+		level._refresh(true)
+		await process_frame
 		var actor := level.get_node("Player")
 		var pet := level.get_node("Pet")
 		var enemies := get_nodes_in_group("monsters")
-		_check(enemies.size() == 6 and level.monsters_left == 6, "每次六只 " + area)
+		_check(enemies.size() >= 6 and level.monsters_left == enemies.size(), "按区块生成可交互遭遇 " + area)
 		var valid := true
 		for m in enemies:
 			all_families[m.family_id] = true
-			var cell := Vector2i(m.position / 16.0)
+			var cell := Vector2i((m.position / 16.0).floor())
 			m._repath_to(cell, Vector2i(actor.position / 16.0))
-			valid = valid and not m.path.is_empty() and not level.astar.is_point_solid(cell)
+			valid = valid and not m.path.is_empty() and level.land.open_at(m.position)
 			m.set_physics_process(false)
 		_check(valid, "刷新点可达且走过不封路 " + area)
-		_check(level.astar.is_point_solid(Vector2i.ZERO), "边界墙保持阻挡 " + area)
+		_check(level.chunks.size()==25, "无边界时只模拟附近区块 " + area)
 		var enemy: Node = enemies[0]
 		_check(is_equal_approx(enemy.capture_chance(), 0.05), "满血捕捉率")
 		enemy.position = actor.position + Vector2(260, 0)
@@ -229,7 +233,7 @@ func _field() -> void:
 		ball._hit_monster(enemy)
 		ball._hit_monster(enemy)
 		_check(gs.storage.size() == old_count + 1 and gs.caught.size() == 6, "满包捕捉只入仓一次")
-		_check(gs.balls == 1 and level.monsters_left == 5 and gs.marked_monster == null, "成功捕捉一次扣球并清标记")
+		_check(gs.balls == 1 and level.monsters_left == enemies.size()-1 and level.progress==1 and gs.marked_monster == null, "成功捕捉一次扣球并清标记")
 		actor._throw_ball(Vector2.LEFT)
 		_check(gs.available_balls() == 0, "离场前有在途球")
 		gs.select_pet(-1)
@@ -241,11 +245,11 @@ func _field() -> void:
 		await process_frame
 		_check(gs.available_balls() == 1, "切图返还未命中的球")
 	_check(all_families.size() == PetData.families().size() and all_families.has("jelly") and all_families.has("sandcrab"),
-		"两张图合计可收集全部七族")
+		"同一片旷野可收集全部七族")
 
 
 func _warnings() -> void:
-	var scene := await _open_scene("forest")
+	var scene := await _open_scene("wild")
 	var player := scene.get_node("Player")
 	for monster in get_nodes_in_group("monsters"):
 		monster.set_physics_process(false)
@@ -278,7 +282,7 @@ func _companions() -> void:
 	var rabbit := PetData.make_instance("grass", 0, 5, "guzhi")
 	var other := PetData.make_instance("grass", 0, 5, "dadan")
 	gs._restore({"caught": [rabbit, other], "pet_index": 0, "version": 2})
-	var scene := await _open_scene("plain")
+	var scene := await _open_scene("wild")
 	var pet := scene.get_node("Pet")
 	var monster := get_nodes_in_group("monsters")[0]
 	for enemy in get_nodes_in_group("monsters"):
@@ -384,7 +388,7 @@ func _charms() -> void:
 	gs.equip_charm("calm")
 	gs._restore(JSON.parse_string(JSON.stringify(gs._snapshot())))
 	_check(gs.equipped_charm == "calm" and gs.charms == ["calm"], "饰品读档")
-	var scene := await _open_scene("plain")
+	var scene := await _open_scene("wild")
 	var hero := scene.get_node("Player")
 	var partner := scene.get_node("Pet")
 	hero.add_tide(10.0)
@@ -424,23 +428,24 @@ func _hunt() -> void:
 	_check(gs.hunts_unlocked, "首次进化解锁追猎")
 	gs._restore({"caught": [], "storage": [first], "version": 3})
 	_check(gs.hunts_unlocked, "仓库中的老伙伴可解锁追猎")
-	for map_id in ["plain", "forest"]:
-		var scene := await _open_scene(map_id)
+	for capture in [true,false]:
+		var scene := await _open_scene("wild")
 		var types := []
 		for wild in get_nodes_in_group("monsters"):
 			types.append(wild.type_index)
 			wild.retire()
-		_check(not scene.hunt_name.is_empty() and scene.monsters_left == 0, "清图后可选追猎 " + map_id)
+		_check(not scene.hunt_name.is_empty() and scene.completed>=1, "六只后可选追猎")
 		scene.get_node("Player").position = Vector2(36, 36)
+		scene._hunt_type = scene.Land.CRAB
 		_press(KEY_F)
 		_press(KEY_F)
 		var active := get_nodes_in_group("monsters")
 		_check(active.size() == 1 and scene.hunt_started, "连续交互只生成一只精英")
 		var elite := active.front() as Node2D
 		_check(elite.type_index in types and elite.is_hunt and not elite.in_trial, "本地可捕捉精英")
-		_check(not scene.astar.is_point_solid(Vector2i(elite.position / 16)), "边界刷新点可通行")
+		_check(scene.land.open_at(elite.position) and scene.land.habitat(elite.position,elite.type_index), "边界刷新点可通行")
 		gs.home_buildings = [{"id": "farm", "gx": 4, "gy": 5, "crop": "growing"}]
-		if map_id == "plain":
+		if capture:
 			while gs.caught.size() < gs.BAG_LIMIT:
 				gs.catch_pet("grass", PetData.make_instance("grass", 0, 5, "dadan"))
 			var count: int = gs.storage.size()
@@ -464,11 +469,11 @@ func _reef_drops() -> void:
 	gs.guest_inventory = true
 	gs.sandbox = false
 	for family in ["sandcrab", "jelly"]:
-		var scene := await _open_scene("plain")
+		var scene := await _open_scene("wild")
 		var target: Node
 		var before: Dictionary = gs.reef_materials.duplicate()
 		for wild in get_nodes_in_group("monsters"):
-			if wild.family_id == family:
+			if wild.family_id == family and not target:
 				target = wild
 			elif wild.family_id in gs.REEF_RECIPE:
 				# 本轮单独验证一种材料，另一只直接移出场景。
@@ -522,7 +527,8 @@ func _reef_gear() -> void:
 	_check(not gs.toggle_gear("reef_helm") and not gs.buy_gear("invalid"), "拒绝未拥有和无效装备")
 	await _reef_drops()
 	_check(gs.pokedex.is_empty() and gs.gear_unlocked("reef_mail"), "未捕捉也能凭材料解锁配方")
-	_check(gs.gold == 60 and not gs.buy_gear("reef_mail") and gs.gold == 60, "材料和余额充足也不能直接购买")
+	var balance: int = gs.gold
+	_check(balance>=60 and not gs.buy_gear("reef_mail") and gs.gold==balance, "材料和余额充足也不能直接购买")
 	var scene := await _open_scene("city")
 	var hero := scene.get_node("Player")
 	var shop := scene.get_node("ShopUI")
@@ -536,7 +542,8 @@ func _reef_gear() -> void:
 		_check(not button.disabled, "已解锁 " + id)
 		button.pressed.emit()
 		_check(button.disabled and not gs.buy_gear(id), "每件限购一次 " + id)
-	_check(gs.gold == 0 and gs.owned_gear.size() == 3, "冠与靴共扣 60 能量币")
+	_check(gs.gold==balance-60 and gs.owned_gear.size()==3, "冠与靴共扣 60 能量币")
+	gs.gold = 0  # 单独验证无币时的打造。
 	shop._gear_buttons.reef_mail.pressed.emit()
 	_check(guide._page == "smith" and gs.active_panel == guide and not shop._panel.visible, "商店转到铁砧铺查看配方")
 	guide._forge_mail()
@@ -553,7 +560,7 @@ func _reef_gear() -> void:
 	for id in gs.REEF_SET:
 		bag._pick_equip(gs.GEAR[id].slot)
 		bag._do_equip(id)
-	_check(hero.hp == 60 and hero.max_hp == 120 and hero.speed == 92, "头盔按比例调整生命，护腿增加速度")
+	_check(hero.hp == 60 and hero.max_hp == 120 and hero.speed == 140, "头盔按比例调整生命，护腿增加速度")
 	_check(gs.reef_count() == 3 and gs.player_damage(15) == 10 and gs.armor_owned, "胸甲替换木甲，按防御 10 结算")
 	bag._pick_equip("chest")
 	bag._do_equip("wood_armor")
@@ -587,10 +594,10 @@ func _reef_gear() -> void:
 	scene.queue_free()
 	await process_frame
 	scene = await _open_scene("arena")
-	_check(scene.hero.hp == 120 and scene.hero.speed == 92, "进入竞技场应用整套装备")
+	_check(scene.hero.hp == 120 and scene.hero.speed == 140, "进入竞技场应用整套装备")
 	scene.Rules.apply_boon("shell", scene.hero, scene.partner)
 	scene.Rules.apply_boon("step", scene.hero, scene.partner)
-	_check(scene.hero.max_hp == 150 and is_equal_approx(scene.hero.speed, 105.8), "竞技场强化可与装备叠加")
+	_check(scene.hero.max_hp == 150 and is_equal_approx(scene.hero.speed, 161.), "竞技场强化可与装备叠加")
 	scene.hero.hp = 75
 	scene._start_wave()
 	_press(KEY_TAB)
@@ -598,9 +605,9 @@ func _reef_gear() -> void:
 	_check(gs.active_panel == bag and paused, "竞技场波次中打开行囊")
 	bag._pick_equip("legs")
 	bag._equip_button.pressed.emit()
-	_check(is_equal_approx(scene.hero.speed, 92), "卸下护腿保留疾步对基础移速的加成")
+	_check(is_equal_approx(scene.hero.speed, 147.2), "卸下护腿保留疾步对基础移速的加成")
 	bag._equip_button.pressed.emit()
-	_check(is_equal_approx(scene.hero.speed, 105.8), "重新穿戴后疾步作用于装备移速")
+	_check(is_equal_approx(scene.hero.speed, 161.), "重新穿戴后疾步作用于装备移速")
 	bag._pick_equip("helmet")
 	bag._equip_button.pressed.emit()
 	_check(scene.hero.max_hp == 130 and scene.hero.hp == 65, "卸下头盔保留竞技场生命强化")
@@ -622,17 +629,17 @@ func _new_catches() -> void:
 	gs.guest_inventory = true
 	gs.sandbox = false
 	for family in ["sandcrab", "jelly"]:
-		var scene := await _open_scene("plain")
+		var scene := await _open_scene("wild")
 		var kind := -1
 		for wild in get_nodes_in_group("monsters"):
-			if wild.family_id != family:
+			if wild.family_id != family or kind!=-1:
 				wild.retire()
 				continue
 			kind = wild.type_index
 			wild.hp = 1
 			scene.get_node("Player")._throw_ball(Vector2.RIGHT)
 			scene.get_child(-1)._hit_monster(wild)
-		_check(kind in scene._habitat and gs.pokedex.has(family), "结识新族并纳入本地追猎 " + family)
+		_check(kind in scene.RARE and gs.pokedex.has(family), "结识新族并纳入本地追猎 " + family)
 		if kind >= 0:
 			scene._hunt_type = kind
 			scene._start_hunt()

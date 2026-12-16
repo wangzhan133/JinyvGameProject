@@ -54,7 +54,7 @@ var _downed_t := 0.0
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0, 7), 0.0, Vector2(1.0, 0.4))
+	draw_set_transform(Vector2(0, 7), 0.0, Vector2(.76, .76))
 	draw_circle(Vector2.ZERO, 10.0, Color("0e2e3b66"))
 	draw_arc(Vector2.ZERO, 10.0, 0, TAU, 24, Color("7af6d6"), 1.5)
 
@@ -73,6 +73,7 @@ func _ready() -> void:
 	if not _sprite:
 		_sprite = Sprite2D.new()
 		add_child(_sprite)
+	PixelStage.mount(self,[_sprite])
 	_deploy(get_meta("demo_instance", inventory.pet_inst))
 
 
@@ -203,7 +204,7 @@ func _physics_process(delta: float) -> void:
 		if _stage != PetData.form_index(instance):
 			_apply_skin()
 			_spawn_ring_fx(position, 33.0, Color("ffe3a4"))
-			Combat.popup_text(get_parent(), position + Vector2(0, -38), "进化 · " + str(instance.form_name), Color("ffe3a4"))
+			Combat.popup_text(get_parent(), position, "进化 · " + str(instance.form_name), Color("ffe3a4"))
 	_atk_cd = maxf(_atk_cd - delta, 0.0)
 	_skill_cd = maxf(_skill_cd - delta, 0.0)
 	_hurt_cd = maxf(_hurt_cd - delta, 0.0)
@@ -266,7 +267,7 @@ func _support() -> void:
 		_guard_cd = 60.0
 		target.add_shield(20.0, 5.0)
 		_spawn_ring_fx(target.position, 27, Color("9cefff"))
-		Combat.popup_text(get_parent(), target.position + Vector2(0, -28), "潮护", Color("a6eaff"))
+		Combat.popup_text(get_parent(), target.position, "潮护", Color("a6eaff"))
 	var foe := _pick_target()
 	if _skill_cd <= 0.0:
 		if _cmd == 1:
@@ -299,7 +300,7 @@ func _tide_heal() -> void:
 		patient.heal(patient.max_hp * skill.ratio)
 		_skill_cd = skill.cd
 		_spawn_ring_fx(patient.position, 26, Color("6cf3ba"))
-		Combat.popup_text(get_parent(), position + Vector2(0, -26), skill.name, Color("8ff5bc"))
+		Combat.popup_text(get_parent(), position, skill.name, Color("8ff5bc"))
 
 
 func _on_flood() -> void:
@@ -314,10 +315,10 @@ func _on_flood() -> void:
 			if _stage == 2:
 				hero.add_shield(skill.shield, skill.duration)
 		_spawn_ring_fx(position, skill.radius, Color("89f8ea"))
-		Combat.popup_text(get_parent(), position + Vector2(0, -28), skill.name, Color("8ff5bc"))
+		Combat.popup_text(get_parent(), position, skill.name, Color("8ff5bc"))
 	elif tide_ult == "sandstorm":
 		_sand_burst(skill.radius, skill.blind if _stage == 2 else 0.0)
-		Combat.popup_text(get_parent(), position + Vector2(0, -28), skill.name, Color("ffd783"))
+		Combat.popup_text(get_parent(), position, skill.name, Color("ffd783"))
 
 
 func _reset_sand() -> void:
@@ -675,6 +676,7 @@ func _pet_hit(t: Node2D, dmg: float, status: String, chance: float, duration: fl
 
 
 func _fire_bolt(tgt: Node2D, skill_id: String) -> void:
+	Combat.cue("sprout" if skill_id=="seed_bolt" else "bolt",self)
 	var bolt := Node2D.new()
 	bolt.set_script(load("res://tools/skills/water_bolt.gd"))
 	bolt.add_to_group("wave_effects")
@@ -708,12 +710,13 @@ func _cast_tide_surge(tgt: Node2D) -> void:
 				if m.has_method("knockback") and Lan.marks(get_parent()).marked_monster != m:
 					m.knockback(dir, 40.0)
 	_spawn_arc_fx(dir, reach, Color(0.35, 0.75, 1.0))
-	Combat.popup_text(get_parent(), global_position + Vector2(0, -28),
+	Combat.popup_text(get_parent(), global_position,
 		"潮涌", Color(0.55, 0.9, 1.0), 11)
 	Combat.shake(_camera(), 2.0, 0.12)
 
 
 func _flame_dash(tgt: Node2D) -> void:
+	Combat.cue("rush",self)
 	var sk := SkillData.get_skill("flame_dash")
 	if sk.is_empty():
 		return
@@ -747,7 +750,7 @@ func _cast_taunt() -> void:
 	if n > 0:
 		_skill_cd = float(sk.get("cd", 8.0))
 		_spawn_ring_fx(position, float(sk["range"]), Color(0.9, 0.75, 0.35))
-		Combat.popup_text(get_parent(), global_position + Vector2(0, -26),
+		Combat.popup_text(get_parent(), global_position,
 			"嘲讽", Color(1.0, 0.85, 0.45), 11)
 
 
@@ -759,11 +762,12 @@ func _cast_rock_wall() -> void:
 	if target and target.has_method("add_shield"):
 		target.add_shield(float(sk.get("shield", 20.0)), float(sk.get("duration", 5.0)))
 	_spawn_ring_fx(position, 36.0, Color(0.8, 0.7, 0.5))
-	Combat.popup_text(get_parent(), global_position + Vector2(0, -26),
+	Combat.popup_text(get_parent(), global_position,
 		"岩壁", Color(0.9, 0.82, 0.6), 11)
 
 
 func _cast_earth_spikes(tgt: Node2D) -> void:
+	Combat.cue("slam",self)
 	var sk := SkillData.get_skill("earth_spikes")
 	if sk.is_empty():
 		return
@@ -778,7 +782,7 @@ func _cast_earth_spikes(tgt: Node2D) -> void:
 	var delay := float(sk["delay"])
 	var caster := _deploy_id
 	tele.call("setup", "circle", Vector2.RIGHT, 60.0, 0.0, delay)
-	Combat.popup_text(get_parent(), global_position + Vector2(0, -28),
+	Combat.popup_text(get_parent(), global_position,
 		"地刺", Color(0.75, 1.0, 0.6), 11)
 	await get_tree().create_timer(delay, false).timeout
 	if _deploy_id != caster or _downed:
@@ -831,7 +835,10 @@ func _follow_player() -> void:
 		return
 	var to: Vector2 = target.position - position
 	if to.length() > keep_dist:
-		velocity = to.normalized() * maxf(_move_speed, 112.0 if to.length() > 70.0 else 86.0)
+		# 跟随时计入旅人的装备与潮汐加速，主动战斗仍保留精灵自己的速度属性。
+		var pace: float = maxf(86.,target.velocity.length())
+		if to.length()>70.: pace=maxf(pace,float(target.speed))*1.25
+		velocity = to.normalized() * maxf(_move_speed,pace)
 		move_and_slide()
 	else:
 		_stop()
@@ -918,7 +925,7 @@ func take_damage(dmg: float) -> void:
 		_armor_stacks = mini(_armor_stacks + 1, 5)
 	var real := maxf(dmg * 60.0 / (60.0 + d), 1.0)
 	hp = maxf(hp - real, 0.0)
-	Combat.damage_number(get_parent(), global_position + Vector2(0, -20), real, "player")
+	Combat.damage_number(get_parent(), global_position, real, "player")
 	Combat.flash(self, Color(2.2, 1.2, 1.2), 0.08)
 	if hp <= 0.0:
 		_down()
@@ -929,7 +936,7 @@ func _down() -> void:
 	_downed_t = 5.0 if inventory.equipped_charm == "rising" else 8.0
 	_rooted = false
 	visible = false
-	Combat.popup_text(get_parent(), global_position + Vector2(0, -24),
+	Combat.popup_text(get_parent(), global_position,
 		"力竭", Color(1.0, 0.55, 0.45), 12)
 
 
@@ -937,7 +944,7 @@ func _revive() -> void:
 	_downed = false
 	hp = max_hp * 0.5
 	visible = true
-	Combat.popup_text(get_parent(), global_position + Vector2(0, -24),
+	Combat.popup_text(get_parent(), global_position,
 		"回场", Color(0.55, 1.0, 0.7), 12)
 
 
