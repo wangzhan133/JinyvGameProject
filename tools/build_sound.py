@@ -1,7 +1,10 @@
 """Rebuild Whale Realm's original sound bank offline. Requires Python and NumPy.
-No external recordings. All outputs use deterministic, per-event noise seeds.
+Footsteps use the included CC0 layers. All other sounds are synthesized.
 """
+import argparse
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 from zlib import crc32
 import wave
 import numpy as np
@@ -9,7 +12,6 @@ import numpy as np
 RATE = 44100
 DEST = Path(__file__).resolve().parents[1] / 'assets' / 'sound'
 TAU = 2 * np.pi
-STEPS = 'stone grass dirt leaves sand wood snow puddle wade'.split()
 STRIKES = 'lance sword bow fist'.split()
 
 
@@ -83,61 +85,78 @@ class Mix:
             f.writeframes(np.rint(32767 * x).astype('<i2').tobytes())
 
 
+# Relative energy, contact time, playback speed, low/high cuts and decay.
+# Each pass is a separate real-world take. Low heel, shoe roll and surface
+# noise are timed separately so that a step doesn't read as a drum or chime.
+FOLEY = {
+    "stone": (.248, .0265, [
+        ("heel",   .66, .002, 1.07, 100, 1000, .067),
+        ("slab",   .91, .000, .97, 230, 5550, .090),
+        ("tread", .29, .051, 1.06, 145,  860, .050)]),
+    "wood": (.275, .031, [
+        ("board", .93, .000, .94, 105, 3100, .115),
+        ("heel",  .48, .006, .92,  96, 1280, .077),
+        ("slab",  .37, .019, .75, 480, 2980, .053)]),
+    "grass": (.255, .020, [
+        ("tread", .85, .012, .91,  94,  980, .094),
+        ("blade", .54, .000, .76, 440, 4700, .102),
+        ("bark",  .32, .042, .65, 510, 3850, .095)]),
+    "leaves": (.295, .022, [
+        ("tread", .73, .008, .94, 104, 1150, .105),
+        ("bark",  .68, .000, .88, 645, 6700, .099),
+        ("leaf",  .57, .030, .65, 950, 7400, .092)]),
+    "dirt": (.246, .023, [
+        ("heel",  .80, .002, .93,  86,  780, .070),
+        ("soil",  .62, .000, .71, 240, 2980, .085),
+        ("blade", .47, .035, .69, 310, 2450, .093)]),
+    "sand": (.290, .021, [
+        ("tread", .53, .009, .83,  80,  640, .090),
+        ("grit",  .82, .000, .80, 360, 4980, .154),
+        ("blade", .44, .043, .86, 675, 4600, .168)]),
+    "snow": (.332, .026, [
+        ("heel",   .33, .013, .83,  87,  550, .063),
+        ("powder", .80, .008, 1.26, 117, 4100, .123),
+        ("crush",  .67, .000, 1.19, 271, 3570, .126)]),
+    "puddle": (.333, .027, [
+        ("tread", .72, .004, .95, 102, 1030, .087),
+        ("spray", .73, .000, .86, 495, 7700, .105),
+        ("eddy",  .37, .032, 1.14, 878, 6000, .114)]),
+    "wade": (.445, .032, [
+        ("tread", .44, .006, .75,  80,  720, .085),
+        ("wash",  .81, .000, .70, 210, 5200, .135),
+        ("eddy",  .68, .013, .64, 190, 3700, .139),
+        ("spray", .33, .095, .79, 550, 6950, .122)]),
+}
+
+
 def foot(material, n):
-    m = Mix(f'{material}_{n}', .46 if material == 'wade' else .32)
-    rand = m.rng.uniform
-    speed = rand(.86, 1.12)
-    toe = rand(.044, .076)
-    hard = material in ('stone', 'wood')
-    m.chime(0., (119. if hard else 94.) * speed, .47 if hard else .23, .021 * speed, .37, .002)
-    m.burst(.001, 50, 220 if hard else 145, .29 if hard else .17, .027, .003)
-    m.burst(toe, 90, 347, .14, .025, .005)
-    if material == 'stone':
-        m.burst(.001, 650, 3800, .27, .009)
-        m.burst(toe, 600, 2300, .15, .012)
-        for f in [386, 835, 2130, 3786]:
-            m.chime(.001, f * speed, .105, rand(.009, .026))
-        m.dust(toe, 24, .05, 1900, 5400, .048)
-    elif material == 'wood':
-        m.burst(.002, 350, 1540, .18, .016)
-        for f, g in [(153, .54), (302, .24), (495, .135), (837, .12), (1306, .09)]:
-            m.chime(.002, f * speed, g, .061, .043)
-            m.chime(toe, f * speed * 1.03, g * .41, .039)
-        m.burst(toe, 1000, 2550, .14, .014)
-    elif material in ('grass', 'leaves'):
-        dry = material == 'leaves'
-        m.burst(0, 280, 1420, .17, .054, .011)
-        m.burst(toe, 1400, 4200, .105 if dry else .062, .051, .018)
-        for _ in range(18 if dry else 10):
-            m.burst(rand(.005, .14), 1750, rand(3100, 6600), rand(.12, .27) if dry else rand(.015, .058), rand(.002, .01))
-        m.dust(.01, 87 if dry else 47, .16, 900, 5900, .085 if dry else .048)
-    elif material in ('dirt', 'sand', 'snow'):
-        m.burst(.001, 190, 800, .19, .05, .009)
-        m.burst(toe, 440, 2120, .18, .047, .012)
-        if material == 'snow':
-            for u in range(11):
-                m.burst(.01 + u * .009, 270, rand(950, 1690), rand(.09, .31), .011)
-                m.chime(.01 + u * .008, rand(550, 1450), .085, .013, .31, .002)
-            m.dust(.01, 170, .16, 1020, 2700, .047)
-        elif material == 'sand':
-            m.burst(.02, 1270, 5600, .175, .077, .048)
-            m.dust(.04, 233, .17, 2340, 6120, .028)
-        else:
-            m.dust(.006, 61, .09, 550, 2590, .14)
-            m.burst(.004, 410, 2490, .13, .018)
-    else:
-        deep = material == 'wade'
-        m.burst(.004, 112, 611, .22, .061, .017)
-        m.burst(.016, 440, 2600, .16, .071, .018)
-        m.burst(.016, 2120, 6920, .1, .046, .016)
-        m.burst(toe, 260, 1360, .176, .09 if deep else .044, .025)
-        m.dust(.012, 300, .34 if deep else .21, 350 if deep else 760, 5200, .177, True)
-        m.dust(toe, 88, .18, 620 if deep else 820, 3360, .119, True)
-        for _ in range(13):
-            m.chime(toe + rand(.008, .145), rand(236, 1170) * (.8 if deep else 1.4),
-                    rand(.064, .198), .009, -.43, .001)
-    m.room()
-    m.save(.226 if material in ('wade', 'puddle') else .185)
+    seconds, level, layers = FOLEY[material]
+    m = Mix(f'{material}_{n}', seconds)
+    with ZipFile(Path(__file__).with_name('foley') / 'layers.zip') as bank:
+        for key, weight, at, speed, lo, hi, decay in layers:
+            with wave.open(BytesIO(bank.read(f'{key}_{n}.wav')), 'rb') as source:
+                assert (source.getframerate(), source.getnchannels(), source.getsampwidth()) == (RATE, 1, 2)
+                x = np.frombuffer(source.readframes(source.getnframes()), dtype='<i2').astype(float)
+            # A few milliseconds of independent timing and gentle spectral variation.
+            at = max(0., at + m.rng.uniform(-.003, .003))
+            speed *= m.rng.uniform(.957, 1.046)
+            x = np.interp(np.arange(0, len(x)-1, speed), np.arange(len(x)), x)
+            pad = 1024
+            f = np.fft.rfftfreq(len(x) + 2*pad, 1/RATE)
+            band = (1. - np.exp(-(f/lo)**4)) * np.exp(-(f/hi)**4)
+            x = np.fft.irfft(np.fft.rfft(np.pad(x, pad)) * band, n=len(x) + 2*pad)[pad:-pad]
+            t = np.arange(len(x)) / RATE
+            x *= np.minimum(1., t/.0012) * np.exp(-t/decay) * np.minimum(1., (t[-1]-t)/.018)
+            m.add(at, x * (weight / max(1.e-8, np.linalg.norm(x))))
+    # Match energy at the normal running pace. Keep the attack intact and
+    # leave room for game cues, music, rain and overlapping splashes.
+    x = m.out
+    x *= np.minimum(1., (m.t[-1]-m.t)/.048)
+    x *= level * np.sqrt(RATE*.3) / max(1.e-8, np.linalg.norm(x))
+    x = .27 * np.tanh(x/.27)
+    with wave.open(str(DEST / (m.key + '.wav')), 'wb') as f:
+        f.setparams((1, 2, RATE, 0, 'NONE', ''))
+        f.writeframes(np.rint(32767*x).astype('<i2').tobytes())
 
 
 def strike(kind, n):
@@ -280,10 +299,16 @@ def ambience():
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--footsteps-only', action='store_true', help='Only rebuild the 27 walking sounds')
+    args = parser.parse_args()
     DEST.mkdir(parents=True, exist_ok=True)
-    for surface in STEPS:
+    for surface in FOLEY:
         for take in range(1, 4):
             foot(surface, take)
+    if args.footsteps_only:
+        print('Rebuilt footsteps at', DEST)
+        raise SystemExit
     for weapon in STRIKES:
         for take in range(1, 5):
             strike(weapon, take)

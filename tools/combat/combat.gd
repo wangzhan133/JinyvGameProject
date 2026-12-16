@@ -71,16 +71,16 @@ func cue(id: String, source: Node = null) -> void:
 		_play(id,1.)
 
 
-func at_point(id: String, pos: Vector2) -> void:
+func at_point(id: String, pos: Vector2, gain := 1.0, pitch := 1.0) -> void:
 	var scene := get_tree().current_scene
 	var listener := scene.get_node_or_null("Player") as Node2D if scene else null
 	if listener: _ear = listener.global_position
 	var distance := _ear.distance_to(pos)
 	if distance < AUDIBLE_RADIUS:
-		_play(id,1.-smoothstep(62.,AUDIBLE_RADIUS,distance))
+		_play(id, gain * (1. - smoothstep(62., AUDIBLE_RADIUS, distance)), pitch)
 
 
-func _play(id: String, gain: float) -> void:
+func _play(id: String, gain: float, pitch := 1.0) -> void:
 	if _closing or InputConfig.sound_level<=0 or DisplayServer.get_name()=="headless" or not CUES.has(id) or id in AIR:
 		return
 	var now := Time.get_ticks_msec()
@@ -96,6 +96,7 @@ func _play(id: String, gain: float) -> void:
 		_voices[id] = player
 	var voice: AudioStreamPlayer = _voices[id]
 	_gains[id] = gain
+	voice.pitch_scale = pitch
 	voice.volume_db = linear_to_db(maxf(.0001,InputConfig.sound_level/100.*gain))
 	voice.play()
 	cue_played.emit(id)

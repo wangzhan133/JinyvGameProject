@@ -24,6 +24,7 @@ func _initialize() -> void:
 	game.sandbox = true
 	game._restore({"world_seed":19527,"caught":[],"sky_minutes":540.})
 	root.get_node("InputConfig").sandbox = true
+	root.get_node("Music").set_volume(0)
 	sound.set_volume(64)
 	var distinct := {}
 	for key in Bank.TRACKS:
@@ -66,13 +67,115 @@ func _initialize() -> void:
 				break
 		if found: break
 	_check(found,"雨后内陆能踩出水声")
+	_surfaces(city, wild)
 	if stage._ground:
 		_mix(player,stage._rain)
+		_footsteps(player,stage._rain)
 		sound.set_volume(0)
 		await create_timer(.15,true,false,true).timeout
 		_check((sound._voices.values()+sound._air_voices.values()).all(func(v):return not v.playing),"静音停止全部轨")
+	await _garden()
 	print("[check_sound] %d / %d %s" % [checks-failures,checks,"FAIL" if failures else "PASS"])
 	quit(int(failures>0))
+
+
+func _surfaces(city: Ground, wild: Ground) -> void:
+	var arena := Ground.new("arena", current_scene)
+	_check(arena.foot_material(Vector2(320,190),.55,0.,0.)=="stone","演武场台面是石板")
+	_check(city.foot_material(Vector2(745,640),.55,0.,0.)=="grass","皇城石道旁是草地")
+	_check(wild.foot_material(Vector2(-410,0),.55,0.,0.)=="dirt"
+		and wild.foot_material(Vector2(-445,0),.55,0.,0.)=="grass","土路随画面渐隐")
+	_check(wild.foot_material(Vector2(-258,0),.94,1.,0.)=="wood","暴雨和涨潮都不淹木桥")
+	_check(wild.foot_material(Vector2(-258,0),.55,0.,1.)=="snow","覆雪桥面")
+	_check(wild.foot_material(Vector2(0,60),.55,0.,.50)=="grass"
+		and wild.foot_material(Vector2(0,90),.55,0.,.50)=="snow","融雪时同一区块同时有草和雪")
+	var trail := []
+	for x in [-142,-180,-200,-258,-305,-325,-373]:
+		trail.append(wild.foot_material(Vector2(x,72),.55,0.,0.))
+	_check(trail==["grass","sand","stone","wade","stone","sand","grass"],"穿过河道两岸 "+str(trail))
+	_check(wild.foot_material(Vector2(-205,72),.25,0.,0.)=="stone"
+		and wild.foot_material(Vector2(-205,72),.88,0.,0.)=="wade","同一脚点随潮汐露出石沿")
+	_check(wild.foot_material(Vector2(-258,72),.55,1.,1.)=="wade","雨雪不覆盖河水脚步")
+
+
+func _garden() -> void:
+	change_scene_to_file("res://scenes/home.tscn")
+	await scene_changed
+	var lawn := Ground.new("home", current_scene)
+	var cell := Vector2i(8, 12)
+	var point := Ground.Yard.center(cell)
+	_check(lawn.foot_material(point,.55,0.,0.)=="grass","家园空地是草地")
+	current_scene._select(4)
+	current_scene._place(cell)
+	_check(lawn.foot_material(point,.55,0.,0.)=="dirt","新农田立即切换土壤脚步")
+	current_scene._remove(cell)
+	_check(lawn.foot_material(point,.55,0.,0.)=="grass","移除农田恢复草地")
+
+
+func _footsteps(player: Node2D, rain: Node) -> void:
+	var weather := root.get_node("Weather")
+	weather.waterline = .55
+	weather.cover = 0.
+	var heard: Array[String] = []
+	var capture := func(id: String): heard.append(id)
+	sound.cue_played.connect(capture)
+	rain._step_rng.seed = 31927
+	rain._feet.clear()
+	rain._step_cd = 0.
+	player.cancel_attack()
+	player.show_motion("walk")
+	player.position = Vector2(0,64)
+	rain._footfall(player,0.)
+	player.position.x += 12
+	rain._footfall(player,0.)
+	rain._footfall(player,0.,.3)
+	player.position.x += 4
+	rain._footfall(player,0.)
+	_check(heard.is_empty(),"小幅移动后停步，重走不沿用上次的半步")
+	player.position.x += 12
+	sound._last_played.clear()
+	rain._footfall(player,0.)
+	_check(heard.size()==1 and heard[0].begins_with("grass_"),"起步踩草地")
+	if heard.is_empty():
+		sound.cue_played.disconnect(capture)
+		return
+	var soft: float = sound._gains[heard.back()]
+	player.show_motion("run")
+	player.position.x += 38
+	rain._step_cd = 0.
+	sound._last_played.clear()
+	rain._footfall(player,0.)
+	_check(heard.size()==2 and heard[0]!=heard[1] and sound._gains[heard.back()]>soft,"跑步比慢走重，连续落脚不同声")
+	heard.clear()
+	player.position = Vector2(-180,64)
+	rain._footfall(player,0.)
+	rain._footfall(player,0.,.4)
+	_check(heard.is_empty(),"传送和静止不触发脚步")
+	rain._step_cd = 0.
+	player.position.x = -202
+	rain._footfall(player,0.)
+	player.position.x = -213
+	rain._footfall(player,0.)
+	_check(heard.size()==2 and heard[0].begins_with("stone_") and heard[1].begins_with("wade_"),
+		"从石沿连续踏入浅水不丢水花")
+	if heard.size()==2:
+		_check(sound._gains[heard[1]] < .65,"紧邻岸边落脚使用轻水花")
+	for x in [-200,-213,-200,-213]:
+		player.position.x = x
+		rain._footfall(player,0.)
+	_check(heard.size()==2,"在水线抖动不连发水花")
+	heard.clear()
+	player.position = Vector2(0,64)
+	rain._footfall(player,0.)
+	rain._step_cd = 0.
+	player.show_motion("dash")
+	player.position.x += 30
+	rain._footfall(player,0.)
+	player.show_motion("walk")
+	player.position.x += 4
+	rain._footfall(player,0.)
+	_check(heard.is_empty(),"闪避动作不叠普通脚步，闪避后重计步幅")
+	sound.cue_played.disconnect(capture)
 
 
 func _mix(player: Node2D,rain: Node) -> void:

@@ -39,7 +39,7 @@
 
 入水首步触发飞溅，后续脚步按实际位移触发。站立与传送不会发出脚步声。石砖、草地、土路、落叶、沙地、木板、积雪、雨洼和河水各有三段采样，连续两步会避开相同采样。攻击音在动作接触帧触发。风、树林、水岸和雨声按环境淡入淡出，音量为零时会停止播放。房主负责同图战斗音效，客机按自身与声源的距离混音。
 
-[音效生成器](../tools/build_sound.py) 以事件名生成固定噪声种子，离线合成 75 个 44.1 kHz WAV。安装 NumPy 后执行 `python tools/build_sound.py` 和 `godot --headless --path . --import` 即可重建。游戏运行时直接加载[音效表](../tools/combat/sound_bank.gd)。
+[音效生成器](../tools/build_sound.py) 离线制作 75 个 44.1 kHz WAV。其中 27 个脚步音效由 [CC0 录音](鲸域-地形脚步.md) 混制，其余音效采用固定噪声种子合成。安装 NumPy 后执行 `python tools/build_sound.py --footsteps-only` 单独重建脚步，去掉参数重建全部音效。运行 `godot --headless --path . --import` 更新导入缓存。游戏运行时直接加载[音效表](../tools/combat/sound_bank.gd)。
 
 天空使用相对画面中心的远景坐标，云影以地面世界坐标采样。两者的水平漂移由 [Weather.drift_at](../tools/weather.gd) 对风速积分得出。阵风只改变当前速度，长时间游玩、斜走或暂停恢复都不会重算已经走过的距离。
 

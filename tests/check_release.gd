@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_gs._restore({"caught": [], "gold": 100, "trial_records": {"calm": {"wins": 1}},
 		"hunts_unlocked": true, "reef_materials": {"jelly": 1, "sandcrab": 1}})
 	_check(not FileAccess.file_exists("res://tests/check_release.gd"), "测试脚本位于导出包外")
+	_check(not FileAccess.file_exists("res://tools/foley/layers.zip"), "脚步原始分层留在制作目录")
 	for source in ["pets", "skills", "natures"]:
 		var path := "res://data/%s.json" % source
 		_check(JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary, "读取数据表 " + source)

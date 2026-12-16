@@ -31,6 +31,7 @@ var courtyard: Texture2D
 var size := Vector2i(960,640)
 var zone: String
 var deck := Rect2()
+var _home: Node
 var _tiles: MultiMeshInstance2D
 var _last_angle := INF
 var _centers := PackedVector2Array()
@@ -49,7 +50,9 @@ func _init(area: String, scene: Node) -> void:
 			terrain = window.texture
 			return
 		"city": size = Vector2i(Capital.SIZE)
-		"home": size = Vector2i(Yard.SIZE)
+		"home":
+			size = Vector2i(Yard.SIZE)
+			_home = scene
 		"arena": size = Lens.FRAME
 	if not _surfaces.has(zone):
 		_build_grid()
@@ -163,7 +166,7 @@ func wet(point: Vector2, level: float, rain: float) -> bool:
 		var dist := (grid.get_pixelv(cell).r-.5)*64.
 		if minf(edge.x,edge.y)<0.: dist = minf(dist,minf(edge.x,edge.y)+7.)
 		if dist<(level-.55)*20.: return true
-	return rain>=.01 and puddle_at(point,rain) and not drains_to_water(point)
+	return rain > .01 and puddle_at(point,rain) and not drains_to_water(point)
 
 
 func _height_at(point: Vector2) -> float:
@@ -196,25 +199,68 @@ func drains_to_water(p: Vector2) -> bool:
 
 
 func foot_material(p: Vector2, level: float, rain: float, cover: float) -> String:
-	if deck.has_point(p):
-		return "wood" if cover < .7 else "snow"
-	if wet(p,level,0.):
-		return "wade"
-	if rain>=.01 and wet(p,level,rain):
-		return "puddle"
-	if cover>.48:
+	# 只在落脚时读取世界坐标，不随视角、屏幕缩放或图块切换改变取样位置。
+	p = p.floor()
+	if zone == "arena":
+		return "stone"
+	if wet(p, level, rain):
+		return "wade" if wet(p, level, 0.) else "puddle"
+	if cover > 0. and _snow_at(p, cover):
 		return "snow"
+	if deck.has_point(p):
+		return "wood"
 	if window:
-		var area := window.land.biome_at(p)
-		if area in [Land.BEACH,Land.DESERT]: return "sand"
-		var center := 30.*sin((p.x+227.)*.008)*smoothstep(-180.,40.,p.x)
-		if absf(p.y-center)<12. and absf(p.x)<580.: return "dirt"
-		if area in [Land.FOREST,Land.JUNGLE]: return "leaves"
-		return "grass"
+		return _wild_footing(p, level)
+	if zone == "home":
+		return "dirt" if is_instance_valid(_home) and _home._is_plot(Yard.cell_at(p)) else "grass"
 	var cell := Vector2i((p/SAMPLE).round()).clamp(Vector2i.ZERO,grid.get_size()-Vector2i.ONE)
-	var c := grid.get_pixelv(cell)
-	if c.b>.5: return "stone"
-	return "dirt" if c.g<.5 else "grass"
+	return "stone" if grid.get_pixelv(cell).b > .5 else "grass"
+
+
+## 与 surface.gdshaderinc 的 field() 一致，在重复纹理上做双线性取样。
+static func _field_at(p: Vector2) -> float:
+	var q := p.posmod(512.)
+	var a := Vector2i(q.floor())
+	var b := (a + Vector2i.ONE) % 512
+	var f := q - Vector2(a)
+	var top := lerpf(_noise_image.get_pixelv(a).r, _noise_image.get_pixel(b.x, a.y).r, f.x)
+	var bottom := lerpf(_noise_image.get_pixel(a.x, b.y).r, _noise_image.get_pixelv(b).r, f.x)
+	return lerpf(top, bottom, f.y)
+
+
+static func _snow_at(p: Vector2, cover: float) -> bool:
+	# 与 snow_mask() 共用 2×2 雪斑，融雪时允许相邻的两步踩在不同地表。
+	var s := (p / 2.).floor() * 2.
+	var r := Vector3(s.x, s.y, s.x) * Vector3(.1031, .11369, .13787)
+	r -= r.floor()
+	r += Vector3.ONE * r.dot(Vector3(r.y, r.z, r.x) + Vector3.ONE * 19.19)
+	var speck := fposmod((r.x + r.y) * r.z, 1.)
+	return _field_at(s * 1.43) * .71 + _field_at(s * 6.) * .24 + speck * .05 >= 1.02 - cover * .97
+
+
+func _wild_footing(p: Vector2, level: float) -> String:
+	var c := window.read(p) if window.covers(p) else window.land.climate(p.x, p.y)
+	var height := (c.r - .5) * 192.
+	# 低潮时露出的石沿和后面的沙滩是两种声音。坡面宽度不依赖镜头朝向。
+	if c.a > .5 and height < 51.:
+		var dx := _height_at(p + Vector2(4,0)) - _height_at(p - Vector2(4,0))
+		var dy := _height_at(p + Vector2(0,4)) - _height_at(p - Vector2(0,4))
+		var slope := clampf(Vector2(dx,dy).length() / 8., .70, 3.2)
+		var lip := 7.8 + floorf(_field_at(p * 2.7) * 4.) - level * 1.9
+		if height - (level - .55) * 20. < lip * slope:
+			return "stone"
+	if height < lerpf(58., 40., c.a):
+		return "sand"
+	# soil.gdshader 按湿度与噪声混合沙丘、弯曲土路和林地。
+	var mass := _field_at(p * .59) * .64 + _field_at(p * 1.9) * .14 + _basin_at(p) * .22
+	var moisture := c.g + (mass - .5) * .10
+	if (1. - smoothstep(.414, .465, moisture)) * smoothstep(.50, .55, c.b) > .5:
+		return "sand"
+	var center := 30. * sin((p.x + 227.) * .008) * smoothstep(-180., 40., p.x)
+	var width := 12. - (mass - .5) * 28. - smoothstep(280., 680., absf(p.x)) * 36.
+	if p.x > -860. and p.x < 694. and absf(p.y - center) < width:
+		return "dirt"
+	return "leaves" if moisture > .5475 else "grass"
 
 
 func bed_mix(p: Vector2) -> Vector2:
@@ -229,10 +275,13 @@ func bed_mix(p: Vector2) -> Vector2:
 static var _noise_image: Image
 
 
+static func _basin_at(point: Vector2) -> float:
+	var uv := Vector2i(point.floor().posmod(512))
+	return _basin_image.get_pixelv(uv).r * .67 + _noise_image.get_pixelv(uv).r * .33
+
+
 static func puddle_at(point: Vector2, rain: float) -> bool:
-	var a := _basin_image.get_pixelv(Vector2i(point.floor().posmod(512))).r
-	var b := _noise_image.get_pixelv(Vector2i(point.floor().posmod(512))).r
-	return a*.67+b*.33 >= .89 - .215*rain
+	return _basin_at(point) >= .89 - .215*rain
 
 
 func make_tiles(parent: Node) -> void:

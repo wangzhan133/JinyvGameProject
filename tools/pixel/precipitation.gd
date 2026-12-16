@@ -6,6 +6,9 @@ const Lens := preload("res://tools/pixel/lens.gd")
 const Stride := preload("res://tools/pixel/stride.gd")
 const COUNT := 104
 const FALL := Vector2(-.30,1.)
+const FIRST_STEP := Stride.WALK_STEP * .48
+const STEP_GAP := .16
+const RESET_AFTER := .18
 var flakes: GPUParticles2D
 var _snow_material: ParticleProcessMaterial
 var _lens
@@ -19,7 +22,10 @@ var _feet := {}
 var _rng := RandomNumberGenerator.new()
 var _step_rng := RandomNumberGenerator.new()
 var _sample := 0
+var _previous_sample := -1
+var _right_foot := false
 var _step_cd := 0.
+var _last_wet := false
 var _had_drawing := false
 var _leaves: Array[Vector3] = []
 
@@ -39,7 +45,7 @@ func build(ground, lens, waves: SubViewport) -> void:
 	_ripples.draw.connect(_draw_waves)
 	waves.add_child(_ripples)
 	_snow()
-	_step_rng.seed = 32749
+	_step_rng.randomize()
 	for i in COUNT:
 		_drops.append(_drop(_rng.randf()))
 
@@ -94,36 +100,77 @@ func _snow() -> void:
 	add_child(flakes)
 
 
-func _footfall(actor: Node2D, rain: float) -> void:
+func _footfall(actor: Node2D, rain: float, dt := 1. / 60.) -> void:
 	var pos: Vector2 = actor.visual_position()+Vector2(0,8)
 	var key := actor.get_instance_id()
 	var record: Dictionary = _feet.get(key,{})
 	var distance := pos.distance_to(record.get("at",pos))
 	var wet: bool = _ground.wet(pos,Weather.waterline,rain)
 	# 第一次采样、传送、静止时的潮水变化都不算脚步。
-	if record.is_empty() or distance>40.:
-		_feet[key] = {"at":pos,"travel":0.,"wet":wet}
+	if record.is_empty() or distance > 40.:
+		_feet[key] = {"at":pos, "travel":0., "wet":wet, "rest":0., "first":true, "dash":false}
 		return
 	var entered := wet and not bool(record.wet)
 	record.at = pos
 	record.wet = wet
-	if distance<.001:
+	if distance < .001:
+		record.rest += dt
+		if record.rest >= RESET_AFTER:
+			record.travel = 0.
+			record.first = true
 		return
+	record.rest = 0.
+	var running: bool = actor.anim.animation.begins_with("run_")
+	var dash: bool = actor._dash_t > 0. or actor.anim.animation.begins_with("dash_")
+	var local := actor.name == &"Player"
+	if record.dash and not dash:
+		record.travel = 0.
+		record.first = true
+	record.dash = dash
+	# 起步时鞋跟先落地，持续行走和奔跑仍按动画的实际步幅计步。
+	# 静止后不把上次未走完的一步留到下一次移动。
+	var step_size := Stride.RUN_STEP if running else Stride.WALK_STEP
+	if record.first and not wet and local:
+		step_size = FIRST_STEP
 	record.travel += distance
-	var step_size := Stride.RUN_STEP if actor.anim.animation.begins_with("run_") else Stride.WALK_STEP
 	if not entered and record.travel < step_size:
 		return
-	record.travel = 0. if entered else fmod(record.travel,step_size)
+	record.first = false
+	record.travel = 0. if entered else fmod(record.travel, step_size)
 	if wet:
 		var deep: bool = _ground.wet(pos,Weather.waterline,0.)
 		_waves.append(Vector4(pos.x,pos.y,0.,18. if deep else 14.))
 		_bursts.append(Vector3(pos.x,pos.y,0.))
-	if actor.name == &"Player" and _step_cd <= 0. and InputConfig.sound_level>0 and actor.hp>0. and actor._dash_t<=0.:
-		_step_cd = .17
-		_sample = (_sample + _step_rng.randi_range(1,2)) % 3
-		var surface: String = _ground.foot_material(pos,Weather.waterline,rain,Weather.cover)
-		# 本地屏幕自行取样脚下材质，不把走路事件逐步上行。
-		Combat.at_point(surface+"_"+str(_sample+1),pos)
+	if not local or InputConfig.sound_level <= 0 or actor.hp <= 0. or dash:
+		return
+	# 脚步刚落在岸上就踏进水里时，补轻水花。沿水线反复进出仍受间隔限制。
+	var splash := entered and _step_cd > 0. and not _last_wet
+	if _step_cd > 0. and not splash:
+		return
+	_last_wet = wet
+	_step_cd = STEP_GAP
+	var surface: String = _ground.foot_material(pos, Weather.waterline, rain, Weather.cover)
+	var strength := 1.09 if entered else 1.
+	_play_step(surface, pos, running, .60 if splash else strength)
+
+
+func _play_step(surface: String, pos: Vector2, running: bool, strength: float) -> void:
+	# 不连用同一录音，也尽量避免两个样本机械交替。只在本机发声。
+	var next := (_sample + _step_rng.randi_range(1, 2)) % 3
+	if next == _previous_sample and _step_rng.randf() < .62:
+		next = 3 - _sample - _previous_sample
+	_previous_sample = _sample
+	_sample = next
+	_right_foot = not _right_foot
+	var gain := .92 if running else .72
+	var pitch := 1.025 if running else .985
+	if surface == "wade":
+		var depth := clampf(float(_ground.immersion(pos, Weather.waterline)) / 18., 0., 1.)
+		gain *= lerpf(.76, 1., depth)
+		pitch *= lerpf(1.08, .92, depth)
+	gain *= strength * _step_rng.randf_range(.94, 1.03) * (1. if _right_foot else .96)
+	pitch *= _step_rng.randf_range(.975, 1.025) * (.991 if _right_foot else 1.009)
+	Combat.at_point(surface + "_" + str(_sample + 1), pos, gain, pitch)
 
 
 func _drop(progress: float) -> Vector3:
@@ -177,7 +224,7 @@ func step(dt: float, actors: Array, props: Array = []) -> void:
 		if not actor.is_in_group("player") or not actor.visible:
 			continue
 		visitors[actor.get_instance_id()] = true
-		_footfall(actor,rain)
+		_footfall(actor,rain,dt)
 	for id in _feet.keys():
 		if not visitors.has(id):
 			_feet.erase(id)
