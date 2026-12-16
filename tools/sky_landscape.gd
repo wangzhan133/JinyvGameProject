@@ -15,6 +15,7 @@ func _draw() -> void:
 	var palette: Array = PALETTES[phase]
 	var wet := Clock.conditions(at)
 	var horizon := 51
+	var frost := Clock.cover(at)
 	var sky := Color(palette[0]).lerp(Color("465c7a"), wet.x * 0.38)
 	var haze := Color(palette[1]).lerp(Color("8b9daf"), wet.x * 0.48)
 	for y in range(0, horizon, 2):
@@ -33,7 +34,7 @@ func _draw() -> void:
 	for layer in 2:
 		for x in range(0, int(size.x), 2):
 			var h := 36.0 + layer * 8 + 4 * sin(x * 0.09 + phase + layer) + 2 * cos(x * 0.29 + layer)
-			draw_rect(Rect2(x, floorf(h), 2, horizon - floorf(h)), Color(palette[2 + layer]))
+			draw_rect(Rect2(x, floorf(h), 2, horizon - floorf(h)), Color(palette[2 + layer]).lerp(Color("dcebf0"),frost*.71))
 	# 楼阁、挑檐、灯窗和远岸。
 	var ink := Color(palette[4])
 	var cx := 88 if phase < 2 else 30
@@ -48,6 +49,8 @@ func _draw() -> void:
 			if absi(x) == w:
 				edge -= 2
 			draw_rect(Rect2(cx + x, y - 5 + edge, 1, 8 - edge), ink)
+			if frost > .02:
+				draw_rect(Rect2(cx+x,y-5+edge,1,2),Color("deefff",frost))
 		for x in [-3, 0, 3]:
 			draw_rect(Rect2(cx + x, y + 4, 1, 3), Color("ffcf72") if phase >= 2 else haze)
 	draw_rect(Rect2(0, horizon, size.x, size.y - horizon), Color(palette[5]))
@@ -55,6 +58,10 @@ func _draw() -> void:
 		var width := 5 + i * 13 % 15
 		draw_rect(Rect2(orb.x - width / 2.0 + 3 * sin(i * 5.0), 52 + 3 * i, width, 1), Color(moon, 0.72))
 		draw_rect(Rect2(cx - 14 + i * 2, 51 + i * 2, 28 - i * 4, 1), Color(ink, 0.6))
+	if Clock.weather(at) == Clock.SNOW:
+		for i in 40:
+			var p := Vector2(3+i*39%109,2+(i*i*29+i*3)%63)
+			draw_rect(Rect2(p,Vector2.ONE*(1+i%2)),Color("f3ffffe4"))
 	if wet.y > 0:
 		for i in 42:
 			var p := Vector2(3 + i * 41 % 110, 1 + i * i * 23 % 62)

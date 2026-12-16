@@ -14,21 +14,23 @@ const CROSSFADE := 1.6
 const AFTER_COMBAT := 4.0
 const BATTLE_SECTIONS := 4
 const PRIORITY_CUES := ["caught", "miss", "whale", "tide", "win", "lose", "dodge"]
+enum Reward { NONE, ENCOUNTER, OBJECTIVE }
 
 var _voices: Dictionary[String, AudioStreamPlayer] = {}
 var _power: Dictionary[String, float] = {}
 var _from: Dictionary[String, float] = {}
 var _song := ""
+var _start_at := 0.0
 var _fade := 0.0
 var _duration := 1.0
 var _scene_id := 0
 var _zone := ""
-var _next := {"plain": 0, "forest": 1, "home": 2}
+var _next := {"wild": 0, "home": 2}
 var _explore := ""
 var _bookmark := 0.0
 var _court_time := 0.0
 var _battle_section := 0
-var _last_count := -1
+var _pending := Reward.NONE
 var _hold := 0.0
 var _check_in := 0.0
 var _arena_stage := -1
@@ -47,10 +49,33 @@ func _ready() -> void:
 		_voices[id] = voice
 		_power[id] = 0.0
 	Combat.cue_played.connect(_on_cue)
+	Combat.audio_stopping.connect(_stop)
+	GameState.field_rewarded.connect(_on_field_reward)
+
+
+func _stop() -> void:
+	set_process(false)
+	for voice in _voices.values():
+		voice.stop()
+
+
+func _exit_tree() -> void:
+	_stop()
+	for voice in _voices.values():
+		voice.stream = null
 
 
 func set_volume(level: int) -> void:
+	var muted := InputConfig.music_level == 0
 	InputConfig.music_level = clampi(level, 0, 100)
+	if not muted and InputConfig.music_level == 0:
+		for id in _voices:
+			if _voices[id].playing:
+				if id == _song:
+					_start_at = _voices[id].get_playback_position()
+				_retire(id)
+	elif muted and InputConfig.music_level > 0 and not _song.is_empty():
+		_voices[_song].play(_start_at)
 	_apply_gain()
 
 
@@ -66,7 +91,7 @@ func _process(delta: float) -> void:
 	if scene:
 		if _zone == "arena":
 			_trial(scene)
-		elif _zone in ["plain", "forest"] and not get_tree().paused:
+		elif _zone == "wild" and not get_tree().paused:
 			_field(scene, delta)
 		if _song in OUTSIDE and _ending():
 			_advance_playlist()
@@ -81,7 +106,7 @@ func _enter(scene: Node) -> void:
 	_zone = scene.scene_file_path.get_file().get_basename()
 	_explore = ""
 	_bookmark = 0.0
-	_last_count = -1
+	_pending = Reward.NONE
 	_hold = 0.0
 	_check_in = 0.0
 	_arena_stage = -1
@@ -89,7 +114,7 @@ func _enter(scene: Node) -> void:
 	match _zone:
 		"city":
 			_play("court", 1.1, _court_time)
-		"plain", "forest", "home":
+		"wild", "home":
 			_advance_playlist()
 		"arena":
 			_trial(scene)
@@ -106,6 +131,9 @@ func _advance_playlist() -> void:
 
 
 func _ending() -> bool:
+	# 静音不解码，曲目保留到恢复音量。短尾奏只在结算时播放。
+	if InputConfig.music_level == 0:
+		return _song == "triumph"
 	var voice := _voices[_song]
 	return not voice.playing or voice.stream.get_length() - voice.get_playback_position() <= CROSSFADE
 
@@ -128,28 +156,49 @@ func _battle() -> void:
 	_play("breakers", 0.42, offset)
 
 
+func _on_field_reward(objective_complete: bool) -> void:
+	var scene := get_tree().current_scene
+	if not scene or scene.scene_file_path != "res://scenes/wild.tscn":
+		return
+	if scene.get_instance_id() != _scene_id:
+		_enter(scene)
+	# 第六只精灵会同时结算单次遭遇和整轮探索，合并为一次胜利。
+	if objective_complete:
+		_pending = Reward.OBJECTIVE
+	elif _pending == Reward.NONE:
+		_pending = Reward.ENCOUNTER
+	_check_in = 0.0
+
+
+func _nearby_threat(scene: Node) -> bool:
+	var player := scene.get_node_or_null("Player") as Node2D
+	if not player:
+		return false
+	for enemy in Lan.members(scene, "monsters"):
+		if enemy.get_parent() != scene or enemy.is_queued_for_deletion() or not enemy._spotted:
+			continue
+		if player.position.distance_squared_to(enemy.position) < Combat.AUDIBLE_RADIUS * Combat.AUDIBLE_RADIUS:
+			return true
+	return false
+
+
 func _field(scene: Node, delta: float) -> void:
 	_hold = maxf(0.0, _hold - delta)
 	_check_in -= delta
-	if _check_in > 0.0 and scene.monsters_left == _last_count:
+	if _check_in > 0.0:
 		return
 	_check_in = 0.1
-	# 客机和房主共用警戒状态与剩余数量。数量下降也能识别一击击败和捕获。
-	var count: int = scene.monsters_left
-	var resolved := count < _last_count
-	_last_count = count
-	if resolved and count == 0:
-		_hold = 0.0
-		_play("triumph", 0.55)
-		return
-	var engaged := resolved
-	for enemy in Lan.members(scene, "monsters"):
-		if enemy.get_parent() == scene and not enemy.is_queued_for_deletion() and enemy._spotted:
-			engaged = true
-			break
-	if engaged:
+	# 区块卸载也会减少在场精灵。只依据警戒和本机结算，避免路过边界误播。
+	# 若奖励到账时附近仍在交战，等最后一只解除警戒再奏凯。
+	if _nearby_threat(scene) or _pending == Reward.ENCOUNTER:
+		if _pending == Reward.ENCOUNTER:
+			_pending = Reward.NONE
 		_hold = AFTER_COMBAT
 		_battle()
+	elif _pending == Reward.OBJECTIVE:
+		_pending = Reward.NONE
+		_hold = 0.0
+		_play("triumph", 0.55)
 	elif _song == "breakers" and _hold <= 0.0:
 		_resume()
 
@@ -174,11 +223,21 @@ func _play(id: String, seconds: float, at := 0.0) -> void:
 	# 过渡中再切换也从当前的音量起步，避免突然掐断上一段。
 	_from = _power.duplicate()
 	_song = id
+	_start_at = at
 	_fade = 0.0
 	_duration = seconds
-	if not id.is_empty() and not _voices[id].playing:
+	if InputConfig.music_level > 0 and not id.is_empty() and not _voices[id].playing:
 		_voices[id].volume_linear = 0.0
 		_voices[id].play(at)
+
+
+func _retire(id: String) -> void:
+	var voice := _voices[id]
+	if id == _explore:
+		_bookmark = voice.get_playback_position()
+	elif id == "court":
+		_court_time = voice.get_playback_position()
+	voice.stop()
 
 
 func _mix(seconds: float) -> void:
@@ -193,13 +252,8 @@ func _mix(seconds: float) -> void:
 		var ratio := smoothstep(0.0, _duration, _fade)
 		for id in _voices:
 			_power[id] = lerpf(_from[id], 1.0 if id == _song else 0.0, ratio)
-			var voice := _voices[id]
-			if _fade >= _duration and id != _song and voice.playing:
-				if id == _explore:
-					_bookmark = voice.get_playback_position()
-				elif id == "court":
-					_court_time = voice.get_playback_position()
-				voice.stop()
+			if _fade >= _duration and id != _song and _voices[id].playing:
+				_retire(id)
 	elif old_gain == _gain:
 		return
 	_apply_gain()

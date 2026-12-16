@@ -1,0 +1,279 @@
+extends RefCounted
+## 双网格地形。逻辑格心存水岸距离和地表种类，采样网格错开半格。
+## 四角共享同一份数据，拼接内凹、外凸和对角岸线时也没有分块缝隙。
+const Brush := preload("res://tools/pixel/brush.gd")
+const Capital := preload("res://tools/capital.gd")
+const Land := preload("res://tools/world/land.gd")
+const Yard := preload("res://tools/world/yard.gd")
+const WindowGrid := preload("res://tools/world/surface_window.gd")
+const Lens := preload("res://tools/pixel/lens.gd")
+const Court := preload("res://tools/pixel/courtyard.gd")
+const TILE := 16
+const SAMPLE := 4
+const ZONES := ["wild","city","home","arena"]
+const BASE := [Color("6b9b4c"),Color("cdb88a"),Color("798b85"),Color("c1d5df")]
+const SHADES := [
+	[Color("52813f"),Color("5e9043"),Color("79a44d"),Color("8fb352")],
+	[Color("b9a375"),Color("bba87e"),Color("d9c896"),Color("e5d2a0")],
+	[Color("556c69"),Color("6f827d"),Color("859790"),Color("95a49b")],
+	[Color("92acbf"),Color("aec8d9"),Color("d3e5ed"),Color("e7f1f5")]
+]
+
+static var grain: Texture2D
+static var noise: Texture2D
+static var basins: Texture2D
+static var _basin_image: Image
+static var _surfaces := {}
+var grid: Image
+var terrain: Texture2D
+var window: WindowGrid
+var courtyard: Texture2D
+var size := Vector2i(960,640)
+var zone: String
+var deck := Rect2()
+var _tiles: MultiMeshInstance2D
+var _last_angle := INF
+var _centers := PackedVector2Array()
+
+
+func _init(area: String, scene: Node) -> void:
+	zone = area
+	if not noise:
+		_materials()
+	match area:
+		"wild":
+			window = WindowGrid.new(scene.land)
+			size = Vector2i.ONE * window.SIZE * Land.SAMPLE
+			deck = Land.BRIDGE_RECT
+			grid = window.pixels
+			terrain = window.texture
+			return
+		"city": size = Vector2i(Capital.SIZE)
+		"home": size = Vector2i(Yard.SIZE)
+		"arena": size = Lens.FRAME
+	if not _surfaces.has(zone):
+		_build_grid()
+		terrain = ImageTexture.create_from_image(grid)
+		courtyard = _palace_walls() if zone=="city" else ImageTexture.create_from_image(Court.new().paint(zone))
+		_surfaces[zone] = [grid,terrain,courtyard]
+	var cached: Array = _surfaces[zone]
+	grid = cached[0]
+	terrain = cached[1]
+	courtyard = cached[2]
+
+
+static func _materials() -> void:
+	var field := FastNoiseLite.new()
+	field.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	field.seed = 317
+	field.frequency = .018
+	field.fractal_octaves = 4
+	field.fractal_gain = .54
+	_noise_image = field.get_seamless_image(512,512,false,false,.12)
+	noise = ImageTexture.create_from_image(_noise_image)
+	# 洼地的尺度大于草叶和水中碎光，单独一张缓坡图，避免细粒噪声割裂倒影。
+	field.seed = 756
+	field.frequency = .0056
+	field.fractal_octaves = 2
+	field.fractal_gain = .25
+	_basin_image = field.get_seamless_image(512,512,false,false,.16)
+	basins = ImageTexture.create_from_image(_basin_image)
+	var paper := Brush.new(512,512,8071)
+	for n in 4:
+		var ox := 256*(n%2)
+		var oy := 256*(n/2)
+		paper.bar(ox,oy,256,256,BASE[n])
+		var shades: Array = SHADES[n]
+		for i in range(740 if n == 1 else 440):
+			var x := ox + paper.roll(5,250)
+			var y := oy + paper.roll(4,252)
+			var tone := paper.roll(0,3)
+			paper.bar(x,y,paper.roll(3,4),2 if n!=1 else 1,shades[tone])
+			if i%3==0:
+				paper.bar(x-2,y+1,2,1,shades[mini(3,tone+1)])
+		if n == 0 or n == 3:
+			for i in 125:
+				var x := ox+paper.roll(5,249)
+				var y := oy+paper.roll(6,250)
+				var r := paper.roll(0,2)
+				paper.bar(x-2,y,6,1,shades[1])
+				paper.line(x,y,x-1,y-2,shades[r])
+				paper.line(x+1,y,x+3,y-3,shades[r])
+				paper.bar(x+3,y-3,2,1,shades[3])
+	grain = ImageTexture.create_from_image(paper.image)
+
+
+## 直接从碰撞矩形栅格化台基和花坛。先拼连所有区域，再画外边缘，避免分段接缝。
+func _palace_walls() -> Texture2D:
+	var mask := Image.create_empty(size.x,size.y,false,Image.FORMAT_L8)
+	for area in Capital.BLOCKS:
+		mask.fill_rect(Rect2i(area),Color.WHITE)
+	return ImageTexture.create_from_image(mask)
+
+
+## 皇城 R 为月池岸高、B 为铺装。家园与竞技场没有天然水域，A 标记排水区。
+func _build_grid() -> void:
+	grid = Image.create_empty(size.x/SAMPLE+1,size.y/SAMPLE+1,false,Image.FORMAT_RGBA8)
+	grid.fill(Color(1.,1.,1.,1.))
+	if zone=="arena": return
+	for row in grid.get_height():
+		var y := row*SAMPLE
+		for col in grid.get_width():
+			var x := col*SAMPLE
+			var p := Vector2(x,y)
+			if zone=="home":
+				var dry := not Yard.grass_at(p) or p.y<84. or minf(minf(p.x,size.x-p.x),size.y-p.y)<30.
+				grid.set_pixel(col,row,Color(1.,1.,0.,float(dry)))
+				continue
+			var q := (p-Capital.CENTER).abs()
+			var avenue := q.x<103. or absf(q.y-126.)<45.
+			var court := q.length()<152. or absf(q.y-245.)<62.
+			var side := absf(q.x-358.)<49. or absf(q.x-690.)<49.
+			var paving := float((avenue or court or side) and y>180 and y<1110)
+			var shore := _box(q,Vector2(524,0),Vector2(137,45))
+			grid.set_pixel(col,row,Color(clampf(.5+shore/64.,0.,1.),1.,paving,0.))
+
+
+static func _box(p: Vector2, center: Vector2, extent: Vector2) -> float:
+	var q := (p-center).abs()-extent
+	return q.max(Vector2.ZERO).length()+minf(maxf(q.x,q.y),0)
+
+
+func bind(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("field_map",terrain)
+	if zone=="city": mat.set_shader_parameter("depth_map",courtyard)
+	elif courtyard: mat.set_shader_parameter("court_map",courtyard)
+	mat.set_shader_parameter("land_size",Vector2(size))
+	mat.set_shader_parameter("zone",ZONES.find(zone))
+	mat.set_shader_parameter("bridge",Vector4(deck.position.x,deck.position.y,deck.end.x,deck.end.y))
+	mat.set_shader_parameter("grain_map",grain)
+	mat.set_shader_parameter("noise_map",noise)
+	mat.set_shader_parameter("basin_map",basins)
+
+
+func wet(point: Vector2, level: float, rain: float) -> bool:
+	if deck.has_point(point):
+		return false
+	if window:
+		var d := _height_at(point)
+		if d < (level-.55)*20.: return true
+	elif zone=="city":
+		var cell := Vector2i((point/SAMPLE).round()).clamp(Vector2i.ZERO,grid.get_size()-Vector2i.ONE)
+		var edge := point.min(Vector2(size)-point)
+		var dist := (grid.get_pixelv(cell).r-.5)*64.
+		if minf(edge.x,edge.y)<0.: dist = minf(dist,minf(edge.x,edge.y)+7.)
+		if dist<(level-.55)*20.: return true
+	return rain>=.01 and puddle_at(point,rain) and not drains_to_water(point)
+
+
+func _height_at(point: Vector2) -> float:
+	if window.covers(point):
+		return (window.read(point.floor()).r-.5)*192.
+	return (window.land.climate(point.x,point.y).r-.5)*192.
+
+
+## 水位在脚底之上多少个原画像素。雨洼只反光，不会淹没靴子。
+func immersion(p: Vector2, level: float) -> float:
+	if not window or deck.has_point(p): return 0.
+	var d := (level-.55)*20.-_height_at(p)
+	if d<=0.: return 0.
+	return roundf(smoothstep(0.,24.,d)*(12.+10.*level))
+
+
+func drains_to_water(p: Vector2) -> bool:
+	p = p.floor()
+	if not window:
+		var cell := Vector2i((p/SAMPLE).round()).clamp(Vector2i.ZERO,grid.get_size()-Vector2i.ONE)
+		if zone=="city":
+			var edge := p.min(Vector2(size)-p)
+			return minf(edge.x,edge.y)<20. or (grid.get_pixelv(cell).r-.5)*64.<26.
+		return grid.get_pixelv(cell).a>.5
+	if deck.grow(18.).has_point(p) or _height_at(p)<48.: return true
+	for offset in [Vector2(-26,0),Vector2(26,0),Vector2(0,-26),Vector2(0,26),
+			Vector2(-18,-18),Vector2(18,-18),Vector2(-18,18),Vector2(18,18)]:
+		if _height_at(p+offset)<18.: return true
+	return false
+
+
+func foot_material(p: Vector2, level: float, rain: float, cover: float) -> String:
+	if deck.has_point(p):
+		return "wood" if cover < .7 else "snow"
+	if wet(p,level,0.):
+		return "wade"
+	if rain>=.01 and wet(p,level,rain):
+		return "puddle"
+	if cover>.48:
+		return "snow"
+	if window:
+		var area := window.land.biome_at(p)
+		if area in [Land.BEACH,Land.DESERT]: return "sand"
+		var center := 30.*sin((p.x+227.)*.008)*smoothstep(-180.,40.,p.x)
+		if absf(p.y-center)<12. and absf(p.x)<580.: return "dirt"
+		if area in [Land.FOREST,Land.JUNGLE]: return "leaves"
+		return "grass"
+	var cell := Vector2i((p/SAMPLE).round()).clamp(Vector2i.ZERO,grid.get_size()-Vector2i.ONE)
+	var c := grid.get_pixelv(cell)
+	if c.b>.5: return "stone"
+	return "dirt" if c.g<.5 else "grass"
+
+
+func bed_mix(p: Vector2) -> Vector2:
+	if not window:
+		return Vector2(.21 if zone=="home" else .09,0.)
+	var c := window.land.climate(p.x,p.y)
+	var trees := smoothstep(.504,.602,c.g)
+	var water := 1.-smoothstep(.3,.88,c.r)
+	return Vector2(trees*(1.-water),water*lerpf(1.,.54,c.a))
+
+
+static var _noise_image: Image
+
+
+static func puddle_at(point: Vector2, rain: float) -> bool:
+	var a := _basin_image.get_pixelv(Vector2i(point.floor().posmod(512))).r
+	var b := _noise_image.get_pixelv(Vector2i(point.floor().posmod(512))).r
+	return a*.67+b*.33 >= .89 - .215*rain
+
+
+func make_tiles(parent: Node) -> void:
+	if zone!="city": return
+	# 自制菱形 TileMap 用同一块 QuadMesh 和定长印花，转向时只重算格心。
+	var tile := QuadMesh.new()
+	tile.size = Vector2(32,16)
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_2D
+	batch.use_custom_data = true
+	batch.mesh = tile
+	for y in size.y/TILE:
+		for x in size.x/TILE:
+			_centers.append(Vector2(x*TILE+8,y*TILE+8))
+	batch.instance_count = _centers.size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4984
+	for i in _centers.size():
+		var data := grid.get_pixelv(Vector2i(_centers[i])/SAMPLE)
+		batch.set_instance_custom_data(i,Color(rng.randf(),data.g,data.b,data.r))
+	_tiles = MultiMeshInstance2D.new()
+	_tiles.name = "LogicalDiamonds"
+	_tiles.multimesh = batch
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://tools/pixel/diamonds.gdshader")
+	m.set_shader_parameter("zone",ZONES.find(zone))
+	_tiles.material = m
+	parent.add_child(_tiles)
+
+
+func project(lens) -> void:
+	if window:
+		window.project(lens.focus,lens.zoom)
+		return
+	if not _tiles: return
+	var t: Transform2D = lens.world_to_view
+	_tiles.position = t.origin.round()
+	_tiles.scale = Vector2.ONE * lens.zoom
+	if is_equal_approx(lens.bearing,_last_angle):
+		return
+	_last_angle = lens.bearing
+	for i in _centers.size():
+		var center := (t.basis_xform(_centers[i]) / float(lens.zoom)).round()
+		_tiles.multimesh.set_instance_transform_2d(i,Transform2D(0,center))

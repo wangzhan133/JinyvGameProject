@@ -5,7 +5,7 @@ const UI := preload("res://tools/harbor_ui.gd")
 const Replicas := preload("res://tools/lan/replicas.gd")
 const CITY_SPAWNS := [Vector2(54, 4), Vector2(-54, 4), Vector2(0, 47)]
 const FIELD_SPAWNS := [Vector2(64, -32), Vector2(-64, -32), Vector2(0, 68)]
-const DIRECTIONS := ["东", "东南", "南", "西南", "西", "西北", "北", "东北"]
+const Lens := preload("res://tools/pixel/lens.gd")
 
 var scene: Node2D
 var zone := "city"
@@ -127,9 +127,10 @@ func close_map() -> void:
 func _add_tag(id: int) -> void:
 	var hero: Node = heroes[id]
 	var color := UI.SEA if id == Lan.local_id else UI.GOLD if id == 1 else Color("b5d9ff")
-	var label := UI.label(hero, Rect2(-72, -61, 144, 17), "", 10, color, HORIZONTAL_ALIGNMENT_CENTER)
+	var label := UI.label(hero.get_node("Upright"), Rect2(-72, -93, 144, 17), "", 10, color, HORIZONTAL_ALIGNMENT_CENTER)
 	DisplayConfig.adapt(label, Vector2(0.5, 1))
-	label.z_index = 15
+	label.z_as_relative = false
+	label.z_index = 3320
 	label.add_theme_color_override("font_outline_color", Color("0b1828"))
 	label.add_theme_constant_override("outline_size", 3)
 	_tags[id] = label
@@ -154,7 +155,7 @@ func _update_tag(id: int) -> void:
 
 
 func update_directions() -> void:
-	var top := 88
+	var top := 38 if zone == "city" else 119
 	for id in _markers:
 		var hero: Node2D = heroes[id]
 		var marker: Label = _markers[id]
@@ -163,8 +164,8 @@ func update_directions() -> void:
 		if not marker.visible:
 			continue
 		var offset: Vector2 = hero.position - heroes[Lan.local_id].position
-		var index := posmod(roundi(offset.angle() * 4.0 / PI), 8)
-		marker.text = "  %s    %s  %d 格" % [Lan.roster[id], DIRECTIONS[index], ceili(offset.length() / 16.0)]
+		var direction := Lens.arrow(hero.get_canvas_transform().basis_xform(offset))
+		marker.text = "  %s    %s  %d 格" % [Lan.roster[id], direction, ceili(offset.length() / 16.0)]
 		marker.position.y = top
 		top += 19
 
@@ -173,6 +174,7 @@ func _add_member(id: int) -> void:
 	var hero = load("res://tools/hero.gd").new()
 	hero.name = "Crew%d" % id
 	hero.peer_id = id
+	hero.net_buttons = hero.INPUT_BLOCKED
 	hero.net_input_time = Time.get_ticks_msec()
 	hero.peaceful = zone == "city"
 	hero.collision_layer = 0
@@ -187,7 +189,7 @@ func _add_member(id: int) -> void:
 	if Lan.hosting:
 		var slot := Lan.roster.keys().find(id) - 1
 		if zone != "city":
-			hero.position = Vector2(scene.map_w / 2, scene.map_h / 2) * 16 + FIELD_SPAWNS[slot]
+			hero.position = scene.SPAWN + FIELD_SPAWNS[slot]
 		else:
 			hero.position = scene._spawn + CITY_SPAWNS[slot]
 		var collider := CollisionShape2D.new()
@@ -297,13 +299,16 @@ func snapshot() -> Array:
 		var p: Node = pets[id]
 		crew[id] = {
 			"sky_minutes": GameState.sky.local_minutes,
+			"lock": h.locked_enemy.get_instance_id() if is_instance_valid(h.locked_enemy) else 0,
+			"facing": h.facing_vec, "pace": h.anim.speed_scale,
 			"pos": h.position, "dir": h._last_dir, "walk": h.velocity != Vector2.ZERO,
+			"stride": h.anim.animation.get_slice("_", 0), "foot": h.anim.frame + h.anim.frame_progress,
 			"hp": h.hp, "capacity": h.max_hp, "revive": h.revive_time, "shield": h.shield, "tide": h.tide,
 			"flood": h.flood_t, "cmd": h.pet_cmd, "fruit": h.used_fruit,
 			"dash": h._dash_cd, "skill": h._skill_cd, "ball": h._catch_cd,
 			"balls": h.inventory.available_balls(), "weapon": h.weapon_pose.weapon,
 			"attack": h._attack_cd, "aim": h.weapon_pose.aim,
-			"motion": h.weapon_pose.action, "elapsed": h.weapon_pose.elapsed,
+			"motion": h.weapon_pose.action, "elapsed": h.weapon_pose.elapsed, "cut": h.weapon_pose.cut,
 			"pet": p.position, "moving": p.velocity, "family": p.instance.get("family_id", ""),
 			"stage": p._stage, "level": p._last_level, "health": p.hp, "max": p.max_hp,
 			"down": p._downed_t, "cooldown": p._skill_cd, "buried": p.concealed()
@@ -330,21 +335,22 @@ func apply_snapshot(state: Array) -> void:
 		var p: Node = pets[id]
 		var same_capacity := is_equal_approx(h.max_hp, data.capacity)
 		if not fresh and same_capacity and h.hp > data.hp:
-			Combat.damage_number(scene, h.position + Vector2(0, -24), h.hp - data.hp, "player")
+			Combat.damage_number(scene, h.position, h.hp - data.hp, "player")
 			Combat.flash(h, Color(2.2, 0.8, 0.8))
 		elif not fresh and same_capacity and zone != "city" and h.hp < data.hp:
-			Combat.damage_number(scene, h.position + Vector2(0, -24), data.hp - h.hp, "heal")
+			Combat.damage_number(scene, h.position, data.hp - h.hp, "heal")
 		if not fresh and h.shield < data.shield:
 			p._spawn_ring_fx(data.pos, 27, Color("99e7ff"))
-		if data.dash > h._dash_cd:
-			h._spawn_afterimage()
 		if id != Lan.local_id:
 			h.inventory.equipped_weapon = data.weapon
 		h._last_dir = data.dir
-		h.anim.play(("walk_" if data.walk else "idle_") + h.DIR_NAMES[data.dir])
-		h._face_direction()
+		h.facing_vec = data.facing
+		h.anim.speed_scale = data.pace
+		h.show_motion(data.get("stride", "walk" if data.walk else "idle"), data.get("foot", -1.))
+		if data.dash > h._dash_cd and not fresh:
+			h._spawn_afterimage()
 		if h.inventory.equipped_weapon == data.weapon:
-			h.weapon_pose.pose_at(data.motion, data.aim, data.elapsed)
+			h.weapon_pose.pose_at(data.motion, data.aim, data.elapsed, data.get("cut", 0))
 		# 客机刚换装时可能收到旧快照。保留本地新上限，只同步房主计算的生命比例。
 		if id != Lan.local_id:
 			h.hp = data.hp
@@ -358,7 +364,7 @@ func apply_snapshot(state: Array) -> void:
 			var jelly: bool = data.family == "jelly"
 			var surge := SkillData.get_skill("whale_light" if jelly else "sandstorm")
 			p._spawn_ring_fx(data.pet, surge.radius, Color("89f8ea") if jelly else Color("ffc361"))
-			Combat.popup_text(scene, data.pet + Vector2(0, -28), surge.name, UI.SEA if jelly else UI.GOLD)
+			Combat.popup_text(scene, data.pet, surge.name, UI.SEA if jelly else UI.GOLD)
 		h.flood_t = data.flood
 		h.pet_cmd = data.cmd
 		h.used_fruit = data.fruit
@@ -389,6 +395,8 @@ func apply_snapshot(state: Array) -> void:
 		_destinations[p] = data.pet
 	if not state[1].is_empty():
 		_replicas.apply_state(state[1])
+		for id in heroes:
+			heroes[id].locked_enemy = _replicas.monsters.get(state[0].get(id, {}).get("lock", 0))
 
 
 func interpolate(delta: float) -> void:
@@ -401,5 +409,9 @@ func interpolate(delta: float) -> void:
 		if node.position.distance_squared_to(goal) > 6400.0:
 			node.position = goal
 		else:
-			node.position = node.position.lerp(goal, blend)
+			var draw_at: Vector2 = node.position.lerp(goal, blend)
+			# 两个合法快照连成的弦也可能穿过凹进的海湾。这时用房主已验证的终点。
+			if zone=="wild" and node.is_in_group("player") and not scene.land.can_stand(draw_at+Vector2(0,8)):
+				draw_at = goal
+			node.position = draw_at
 	_replicas.interpolate(blend)

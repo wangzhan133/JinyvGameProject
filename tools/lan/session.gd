@@ -6,10 +6,10 @@ signal message(text: String)
 
 const PORT := 24870
 const BEACON_PORT := 24871
-# 同步分图序号与角色技能。旧版缺少技能配置，不能混用。
-const PROTOCOL := "WhaleRealm/7"
+# 房间握手同步野外世界种子，旧版本的两张固定地图已移除。
+const PROTOCOL := "WhaleRealm/10"
 const CAPACITY := 4
-const MAPS := ["city", "plain", "forest"]
+const MAPS := ["city", "wild"]
 const TIMEOUT_MS := 8000
 const LOAD_TIMEOUT_MS := 6000
 const PART_BYTES := 1150
@@ -23,6 +23,7 @@ var local_id := 1
 var nickname := ""
 var port := PORT
 var zone := "city"
+var room_seed := 0
 var world
 var locations := {}
 # 仅房主保存每张有队员的地图。world 始终指向本机正在操作的地图。
@@ -138,6 +139,7 @@ func host(player_name: String, number := PORT) -> void:
 	if nickname.is_empty():
 		nickname = "领航员"
 	hosting = true
+	room_seed = GameState.world_seed
 	active = true
 	roster = {1: nickname}
 	locations = {1: zone}
@@ -224,7 +226,7 @@ func _peer_left(id: int) -> void:
 	locations.erase(id)
 	_generations.erase(id)
 	_depart(id, area)
-	_sync_roster.rpc(roster, locations)
+	_sync_roster.rpc(roster, locations, room_seed)
 	changed.emit()
 	notify(previous + " 离开了房间。")
 
@@ -250,6 +252,7 @@ func leave(reason := "已离开房间。") -> void:
 		world = null
 	active = false
 	hosting = false
+	room_seed = 0
 	GameState.sky.remote_minutes = -1.0
 	connecting = false
 	chat.clear_room()
@@ -318,13 +321,13 @@ func _register(version: String, requested: String) -> void:
 	locations[id] = "city"
 	_generations[id] = 0
 	_loading[id] = Time.get_ticks_msec() + LOAD_TIMEOUT_MS
-	_sync_roster.rpc(roster, locations)
+	_sync_roster.rpc(roster, locations, room_seed)
 	changed.emit()
 	notify(candidate + " 加入了房间。")
 
 
 @rpc("authority", "reliable")
-func _sync_roster(names: Dictionary, areas: Dictionary) -> void:
+func _sync_roster(names: Dictionary, areas: Dictionary, world_id: int) -> void:
 	if hosting or not (connecting or active):
 		return
 	local_id = multiplayer.get_unique_id()
@@ -340,6 +343,7 @@ func _sync_roster(names: Dictionary, areas: Dictionary) -> void:
 			if not roster.has(id):
 				notify(str(names[id]) + " 加入了房间。")
 	roster = names
+	room_seed = world_id
 	locations = areas
 	if connecting:
 		connecting = false
@@ -403,7 +407,7 @@ func _move_guest(id: int, destination: String, reason: String) -> void:
 	_loading[id] = Time.get_ticks_msec() + LOAD_TIMEOUT_MS
 	_depart(id, previous)
 	_change_map.rpc_id(id, destination, _generations[id], reason)
-	_sync_roster.rpc(roster, locations)
+	_sync_roster.rpc(roster, locations, room_seed)
 	changed.emit()
 
 
@@ -448,7 +452,7 @@ func _move_host(destination: String, reason: String) -> void:
 		rooms[zone] = world
 	tree.current_scene = world.scene
 	_switching = false
-	_sync_roster.rpc(roster, locations)
+	_sync_roster.rpc(roster, locations, room_seed)
 	changed.emit()
 
 
@@ -545,7 +549,7 @@ func _process(delta: float) -> void:
 		world.interpolate(delta)
 		var player: Node = world.heroes[local_id]
 		var blocked := PauseMenu.is_open() or GameState.bag_open or typing()
-		var buttons: int = 0 if blocked else player.read_buttons()
+		var buttons: int = player.INPUT_BLOCKED if blocked else player.read_buttons()
 		if now >= _next_tick or buttons != _last_buttons:
 			_next_tick = now + 33
 			_last_buttons = buttons
@@ -586,7 +590,7 @@ func _input_state(generation: int, direction: Vector2, aim: Vector2, buttons: in
 	var hero: Node = room.heroes[id]
 	hero.net_move = direction
 	hero.external_aim = aim
-	hero.net_buttons = buttons & 7
+	hero.net_buttons = buttons & hero.BUTTON_MASK
 	hero.net_input_time = Time.get_ticks_msec()
 
 
@@ -602,11 +606,28 @@ func _action(generation: int, action: String, point: Vector2) -> void:
 	var room = rooms.get(locations[id])
 	if not room or not room.heroes.has(id):
 		return
-	if room.zone != "city" and point.is_finite() and point.length_squared() < 100000000:
+	if room.zone != "city" and point.is_finite():
 		if action == "hunt":
 			room.scene._start_hunt(room.heroes[id])
-		else:
+		elif action in ["pet_cmd","heal"] or point.distance_squared_to(room.heroes[id].position)<4096.*4096.:
 			room.heroes[id].perform_action(action, point)
+
+
+func broadcast_cue(source: Node2D, key: String) -> void:
+	if not hosting:
+		return
+	for room in rooms.values():
+		if room.zone=="city" or room.scene.get_viewport()!=source.get_viewport():
+			continue
+		for id in room.heroes:
+			if id!=1 and source.global_position.distance_squared_to(room.heroes[id].position)<420.*420.:
+				_sound.rpc_id(id,_generations[id],key,source.global_position)
+
+
+@rpc("authority","call_remote","unreliable",2)
+func _sound(generation: int, key: String, point: Vector2) -> void:
+	if is_guest() and world and generation==_generation and not _switching and zone=="wild":
+		Combat.at_point(key,point)
 
 
 ## 大量箭矢同时在场时可能超过单包 MTU。只应用最新完整帧，缺片时等下一帧自愈。

@@ -7,11 +7,10 @@ const Landscape := preload("res://tools/sky_landscape.gd")
 const UI := preload("res://tools/harbor_ui.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
 const Art := preload("res://tools/tide_art.gd")
-const WHALE = preload("res://assets/tide/whale_spirit.png")
 const DESTINATIONS := [
-	["plain", "朱雀门 · 平原", "小火狐、岩壳虫、水滴猫", "河流 · 灯水母    沙滩 · 沙蟹"],
-	["forest", "玄武门 · 树林", "树妖、草芽兔、水滴猫"],
-	["home", "安澜居", "建造与种植"],
+	["wild", "出城 · 旷野", "群系随行进自动生成", "河流 · 灯水母  沙滩 · 沙蟹"],
+	["notice", "告示坊", "探索与追猎规则"],
+	["home", "安澜居", "琉璃院与整片草地", "按 B 建造或开垦农田"],
 	["herb", "药草堂", "购买潮露果"],
 	["pc", "精灵仓库", "存入或取出伙伴"],
 	["shop", "潮汐商店", "捕捉球、木甲、潮鳞冠与靴"]
@@ -73,21 +72,13 @@ func open(page: String, from_guide := false, notice := "") -> void:
 
 func _city_map() -> void:
 	var map := TextureRect.new()
-	map.texture = Capital.MAP
+	map.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	map.texture = Capital.chart()
 	map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	map.position = Vector2(16, 46)
 	map.size = Vector2(333, 222)
 	_items.add_child(map)
-	# 名牌跟随同一套建筑坐标，玩家标在脚下的道路上。
 	var scale_xy := map.size / Capital.SIZE
-	for gate in Capital.GATES:
-		var title: String = gate.title
-		var size := Vector2(title.length() * 9 + 6, 15)
-		var pos: Vector2 = gate.sign * Capital.SCALE * scale_xy
-		var label := UI.label(map, Rect2((pos - size * 0.5).round(), size),
-			title, 9, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-		var color := Color("562424ef") if gate.action in ["forest", "plain"] else Color("0c2032e8")
-		label.add_theme_stylebox_override("normal", UI.box(color, Color("cda664"), 2))
 	var player := get_parent().get_node("Player") as Node2D
 	var dot := UI.label(map, Rect2((player.position + Capital.FEET) * scale_xy - Vector2(9, 9),
 		Vector2(18, 18)), "◆", 13, UI.SEA, HORIZONTAL_ALIGNMENT_CENTER)
@@ -95,15 +86,15 @@ func _city_map() -> void:
 	dot.add_theme_color_override("font_outline_color", UI.INK)
 	UI.label(_items, Rect2(363, 46, 198, 20), "◆ 你的位置    ·    上北下南", 11, UI.SEA)
 	var lines := [
-		["南北御道", "北出玄武门去树林", "南出朱雀门去平原"],
-		["西市", "横街买药、补给", "南街打造装备、查看告示"],
-		["东坊", "横街存取精灵、查询进化", "南街参加试炼、返回家园"]
+		["御道", "北侧承天殿    南侧朱雀门", "中央鲸尾广场，东西横街相连"],
+		["西市", "药草堂    潮汐商店", "告示坊    铁砧铺"],
+		["东坊", "精灵仓库    进化祭坛", "安澜居        演武场"]
 	]
 	for i in lines.size():
 		var y := 70 + i * 55
 		UI.label(_items, Rect2(363, y, 195, 17), lines[i][0], 11, UI.GOLD)
 		UI.label(_items, Rect2(363, y + 16, 199, 36), lines[i][1] + "\n" + lines[i][2], 11)
-	UI.label(_items, Rect2(363, 241, 199, 26), "到门前按 %s 交互" % InputConfig.primary_text("interact"), 11, UI.GOLD)
+	UI.label(_items, Rect2(363, 241, 199, 26), "南出朱雀门 · 前往无尽旷野", 11, UI.GOLD)
 
 
 func _destinations() -> void:
@@ -114,7 +105,8 @@ func _destinations() -> void:
 		sky.text = "房主授时"
 	var arena := UI.button(_items, Rect2(16, 49, 186, 184), "", open.bind("arena", true), true)
 	var art := TextureRect.new()
-	art.texture = Art.region(WHALE, Rect2(28, 80, 720, 362))
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	art.texture = Art.whale()
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -128,13 +120,22 @@ func _destinations() -> void:
 		var data: Array = DESTINATIONS[i]
 		var at := Vector2(213 + (i % 2) * 179, 49 + floori(i / 2.0) * 64)
 		var b := UI.button(_items, Rect2(at, Vector2(170, 56)), "", _visit.bind(data[0]))
+		var badge: Texture2D
+		match data[0]:
+			"wild": badge = Art.portrait("jelly")
+			"notice": badge = Art.home_icon("tree")
+			"home": badge = Art.home_icon("house")
+			"herb": badge = Art.harbor_icon("fruit")
+			"pc": badge = Art.portrait("watercat")
+			"shop": badge = Art.harbor_icon("bag")
+		UI.icon(b,Rect2(6,11,29,32),badge)
 		if data.size() > 3:
-			UI.label(b, Rect2(10, 2, 150, 19), data[1], 13)
-			UI.label(b, Rect2(10, 21, 150, 15), data[2], 10, UI.MUTED)
-			UI.label(b, Rect2(10, 36, 150, 16), data[3], 10, UI.SEA)
+			UI.label(b, Rect2(38, 2, 129, 19), data[1], 13)
+			UI.label(b, Rect2(38, 21, 129, 15), data[2], 10, UI.MUTED)
+			UI.label(b, Rect2(38, 36, 129, 16), data[3], 10, UI.SEA)
 		else:
-			UI.label(b, Rect2(12, 6, 148, 22), data[1], 13)
-			UI.label(b, Rect2(9, 28, 152, 20), data[2], 10, UI.MUTED)
+			UI.label(b, Rect2(38, 6, 129, 22), data[1], 13)
+			UI.label(b, Rect2(38, 28, 129, 20), data[2], 10, UI.MUTED)
 	var growing := 0
 	var ripe := 0
 	for plot in GameState.home_buildings:

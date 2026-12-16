@@ -1,9 +1,8 @@
 extends Node2D
-## 鲸阙皇城。从鲸纹广场沿御道往返南北两门，横街贯通西市与东坊。
+## 鲸阙皇城。北向承天殿，南向朱雀门，东西坊市由横街贯通。
 const Capital := preload("res://tools/capital.gd")
-const Art := preload("res://tools/tide_art.gd")
+const Lens := preload("res://tools/pixel/lens.gd")
 const UI := preload("res://tools/harbor_ui.gd")
-const PLAZA_VIEW := -106.0
 
 var _hint: Label
 var _toast: Label
@@ -34,32 +33,16 @@ func _ready() -> void:
 		_show_toast(GameState.return_message, 5.5)
 		GameState.return_message = ""
 	elif not Lan.active:
-		_show_toast("西市补给与打造  ·  东坊精灵与家园  ·  %s 查看舆图  ·  Esc 联机" % InputConfig.primary_text("map_return"), 4.0)
+		_show_toast("%s / %s 旋转    ·    滚轮缩放    ·    %s 皇城指南    ·    Esc 设置与联机" % [
+			InputConfig.primary_text("turn_left"), InputConfig.primary_text("turn_right"),
+			InputConfig.primary_text("map_return")], 5.5)
 		_showing_intro = true
 
 
 func _build_spots() -> void:
 	for gate in Capital.GATES:
-		var pos: Vector2 = gate.at * Capital.SCALE - Capital.FEET
+		var pos: Vector2 = gate.at - Capital.FEET
 		_spots.append({"pos": pos, "label": gate.label, "action": gate.action})
-		var title := str(gate.title)
-		if gate.action == "forest":
-			title += "  ↑ 树林"
-		elif gate.action == "plain":
-			title += "  ↓ 平原"
-		var w := maxf(51.0, title.length() * 10.0 + 14.0)
-		var xy: Vector2 = (gate.sign * Capital.SCALE - Vector2(w / 2, 9)).round()
-		var plate := UI.label(self, Rect2(xy, Vector2(w, 18)), title, 10, Color("ffe7ac"), HORIZONTAL_ALIGNMENT_CENTER)
-		plate.z_index = 4
-		plate.add_theme_stylebox_override("normal", UI.box(Color("401b1aea"), Color("c49a5d"), 2))
-		DisplayConfig.adapt(plate, Vector2(0.5, 0.5))
-	for npc in Capital.ATTENDANTS:
-		var sprite := Sprite2D.new()
-		sprite.texture = Art.harbor_icon(npc)
-		sprite.scale = Vector2.ONE * 32.0 / sprite.texture.get_height()
-		sprite.position = Capital.ATTENDANTS[npc] * Capital.SCALE
-		sprite.offset.y = -sprite.texture.get_height() * 0.5
-		add_child(sprite)
 
 
 func _build_uis() -> void:
@@ -83,9 +66,9 @@ func _build_uis() -> void:
 
 
 func companion_start(origin: Vector2) -> Vector2:
-	var feet := (origin + Capital.FEET) / Capital.SCALE
+	var feet := (origin + Capital.FEET)
 	for offset in [Vector2(-30, 8), Vector2(30, 8), Vector2.UP * 30, Vector2.DOWN * 30]:
-		var end: Vector2 = feet + offset / Capital.SCALE
+		var end: Vector2 = feet + offset
 		var lane := Rect2(feet, Vector2.ZERO).expand(end)
 		var clear := true
 		for area in Capital.BLOCKS:
@@ -105,7 +88,6 @@ func _build_actors() -> void:
 	pet.position = _spawn + Vector2(-30, 10)
 	pet.set_script(load("res://tools/pet.gd"))
 	var ps := Sprite2D.new()
-	ps.texture = load("res://assets/pixels/pet_watercat.png")
 	pet.add_child(ps)
 	pet.collision_layer = 0
 	pet.collision_mask = 0
@@ -133,9 +115,6 @@ func _build_hud() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	# 南行时逐步把视野让给前方的门楼和两条侧路，避免交互按钮挡住城门。
-	var south := clampf(($Player.position.y - Capital.SPAWN.y) / 125.0, 0.0, 1.0)
-	$Player/Camera2D.position.y = lerpf(PLAZA_VIEW, -55.0, south)
 	_toast_t = maxf(0.0, _toast_t - delta)
 	_toast.visible = _toast_t > 0.0 and not (_showing_intro and Lan.active)
 	if _toast.visible:
@@ -151,8 +130,11 @@ func _physics_process(delta: float) -> void:
 	_hint.text = "鲸阙皇城    能量币 %d    捕捉球 %d    图鉴 %d/%d" % [
 		GameState.gold, GameState.balls, GameState.dex_count(), PetData.families().size()
 	]
-	_route.text = "↑ 树林  ↓ 平原    %s 交互    %s 行囊    %s 皇城指南" % [
-		key, InputConfig.primary_text("bag"), InputConfig.primary_text("map_return")
+	var view := get_canvas_transform()
+	var north := Lens.arrow(view.basis_xform(_spots[0].pos - $Player.position))
+	var south := Lens.arrow(view.basis_xform(_spots[1].pos - $Player.position))
+	_route.text = "%s 舆图   %s 旷野    %s 交互    %s 行囊    %s 指南" % [
+		north, south, key, InputConfig.primary_text("bag"), InputConfig.primary_text("map_return")
 	]
 
 
@@ -172,6 +154,9 @@ func _nearest(pos: Vector2) -> Dictionary:
 	var bd := 37.0
 	for s in _spots:
 		var d := pos.distance_to(s["pos"])
+		if s.action=="wild":
+			var entry: Vector2 = s.pos
+			d = pos.distance_to(Vector2(entry.x,clampf(pos.y,entry.y-145.,entry.y)))
 		if d < bd:
 			bd = d
 			best = s
@@ -179,7 +164,7 @@ func _nearest(pos: Vector2) -> Dictionary:
 
 
 func _do_action(action: String, _spot: Dictionary) -> void:
-	if Lan.active and action in ["plain", "forest"]:
+	if Lan.active and action == "wild":
 		Lan.travel(action)
 		return
 	if Lan.active and action in ["home", "arena"]:
@@ -192,20 +177,17 @@ func _do_action(action: String, _spot: Dictionary) -> void:
 		"pc":
 			if _pc_ui:
 				_pc_ui.call("toggle")
-		"plain":
-			get_tree().change_scene_to_file("res://scenes/plain.tscn")
-		"forest":
-			get_tree().change_scene_to_file("res://scenes/forest.tscn")
+		"wild":
+			GameState.save()
+			get_tree().change_scene_to_file("res://scenes/wild.tscn")
 		"home":
 			get_tree().change_scene_to_file("res://scenes/home.tscn")
 		"map":
 			_guide.open("map", true)
 		"herb", "arena", "smith":
 			_guide.open(action)
-		"trial_notice":
-			_show_toast("武英殿 · 试炼告示\n沿御道南行，向东到演武场。涨潮竞技场共五波，单人可选三档难度。", 6.0)
 		"notice":
-			_show_toast("每片野外有 6 只精灵。伙伴达到 12 级后，清图可继续追猎二阶精英。\n%s 标记目标让伙伴留血，%s 朝鼠标方向投球。" % [
+			_show_toast("每击败或捕捉 6 只完成一次探索。伙伴达到 12 级后可追猎二阶精英。\n%s 标记目标让伙伴留血，%s 朝鼠标方向投球。" % [
 				InputConfig.primary_text("mark"), InputConfig.primary_text("catch")], 6.0)
 		"altar":
 			var active := GameState.pet_inst
@@ -263,9 +245,7 @@ func _make_hero() -> CharacterBody2D:
 	cam.limit_top = 0
 	cam.limit_right = int(Capital.SIZE.x)
 	cam.limit_bottom = int(Capital.SIZE.y)
-	# 十字街向北留出视野，让出生时可以看见城门、御道和两侧店面。
-	cam.position = Vector2(0, PLAZA_VIEW)
-	cam.zoom = Vector2.ONE * 0.8
+	cam.position = Vector2(0, -64)
 	var zs := OS.get_environment("WL_ZOOM")
 	if zs != "":
 		cam.zoom = Vector2(float(zs), float(zs))

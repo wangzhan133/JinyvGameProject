@@ -12,10 +12,10 @@ func _initialize() -> void:
 	await process_frame
 	gs = root.get_node("GameState")
 	gs.guest_inventory = true
-	gs.sandbox = true
-	gs._restore({"gold": 0, "caught": [], "pet_index": -1, "hunts_unlocked": true})
+	gs._restore({"gold": 0, "caught": [], "pet_index": -1, "hunts_unlocked": true, "world_seed": 19527})
 	var controls := root.get_node("InputConfig")
 	controls.sandbox = true
+	root.get_node("Combat").set_volume(0)
 	music = root.get_node("Music")
 	music.set_process(false)
 	music.set_volume(30)
@@ -41,8 +41,10 @@ func _initialize() -> void:
 	menu._on_reset()
 	_check(controls.sound_level == 45 and controls.music_level == 0 and music._voices.court.volume_linear == 0,
 		"恢复键位保留独立静音与音效音量")
+	_check(not music._voices.court.playing, "静音后释放播放实例")
 	menu._music.value = 30
 	menu.close_menu()
+	_only("court", "暂停菜单恢复音乐")
 	music._on_cue("whale")
 	music._mix(0.1)
 	_check(music._voices.court.volume_linear < 0.18, "为鲸歌降低配乐")
@@ -57,6 +59,10 @@ func _initialize() -> void:
 		_only(next, "渐变结束")
 	await _fields()
 	await _arena()
+	root.get_node("Combat").set_volume(0)
+	music._stop()
+	OS.delay_msec(200)
+	await process_frame
 	print("[check_music] %d / %d %s" % [checks - failures, checks, "PASS" if failures == 0 else "FAIL"])
 	quit(0 if failures == 0 else 1)
 
@@ -111,10 +117,28 @@ func _near_end() -> void:
 
 
 func _fields() -> void:
-	await _travel("plain")
-	_only("bridges", "平原初访")
-	var enemy: Node = get_nodes_in_group("monsters")[0]
+	await _travel("wild")
+	_only("bridges", "旷野初访")
 	var actor: Node = current_scene.get_node("Player")
+	var start: Vector2 = actor.position
+	var wild := current_scene
+	for mob in get_nodes_in_group("monsters"):
+		wild._discard(mob)
+	music._process(0.5)
+	_check(wild.monsters_left == 0 and wild.progress == 0, "卸载不会奖励")
+	_only("bridges", "区块卸空不触发战斗或胜利")
+	actor.position = Vector2(-26624, 41216)
+	wild._refresh(true)
+	actor.position = start
+	wild._refresh(true)
+	music._process(0.5)
+	_only("bridges", "跨区块往返")
+	var enemy: Node = get_nodes_in_group("monsters")[0]
+	enemy._spotted = true
+	enemy.position = start + Vector2(900, 0)
+	music._process(0.2)
+	_only("bridges", "远方警戒不切歌")
+	enemy._spotted = false
 	actor._attack_at(Vector2.RIGHT)
 	music._process(0.12)
 	_only("bridges", "空挥不触发战斗曲")
@@ -144,32 +168,55 @@ func _fields() -> void:
 	_only("bridges", "脱战续播")
 	OS.delay_msec(120)
 	_check(music._voices.bridges.get_playback_position() >= 19.0, "野外曲从原位置接续")
-	enemy.retire()
+	enemy._die()
 	music._process(0.6)
 	_only("breakers", "瞬时解决一只野怪")
 	OS.delay_msec(120)
 	_check(music._voices.breakers.get_playback_position() > 24.0, "第二场从另一个乐段起奏")
-	for other in get_nodes_in_group("monsters"):
-		other.retire()
+	var others := get_nodes_in_group("monsters")
+	var threat := others.back() as Node2D
+	threat.position = start + Vector2(32, 0)
+	threat._spot_check()
+	for i in 5:
+		others[i]._die()
 	music._process(0.7)
-	_only("triumph", "清场奏凯")
+	_check(wild.completed == 1 and wild.progress == 0 and wild.monsters_left > 0, "第六只结算，旷野仍有精灵")
+	_only("breakers", "交战时先保留战斗曲")
+	threat._spotted = false
+	music._process(0.7)
+	_only("triumph", "探索完成后奏凯")
 	_near_end()
 	music._process(1.7)
 	_only("bridges", "尾奏结束恢复探索")
-	current_scene._start_hunt()
+	wild._hunt_type = 0
+	wild._start_hunt()
 	music._process(0.55)
 	_only("breakers", "精英追猎")
+	actor.position = Vector2(-26624, 41216)
+	wild._refresh(true)
+	music._process(4.5)
+	_only("bridges", "离开追猎区不奏凯")
+	actor.position = start
+	wild._refresh(true)
+	wild._start_hunt()
+	music._process(0.6)
+	_only("breakers", "重新接取追猎")
+	wild._quarry._die()
+	music._process(0.7)
+	_only("triumph", "追猎完成奏凯")
 	await _travel("city")
-	_only("court", "战中回城清除战斗状态")
-	await _travel("forest")
-	_only("ginkgo", "树林初访")
-	await _travel("plain")
+	_only("court", "回城清除结算状态")
+	await _travel("wild")
 	_only("ginkgo", "再次出城轮换曲目")
 	# 混音过渡尚未完成时又回城，旧通道也须退出。
-	get_nodes_in_group("monsters")[0]._spotted = true
+	gs.reward_capture_assist(false)
 	music._process(0.16)
+	_check(music._song == "breakers", "捕捉协助触发战斗余音")
 	await _travel("city")
 	_only("court", "快速切图")
+	gs.reward_capture_assist(true)
+	music._process(0.7)
+	_only("court", "城内忽略野外结算")
 
 
 func _arena() -> void:

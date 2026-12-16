@@ -33,6 +33,10 @@ func _draw() -> void:
 		draw_circle(Vector2(13, 10), 4.0, cloud)
 		draw_circle(Vector2(17, 12), 3.0, cloud)
 		draw_rect(Rect2(9, 11, 8, 4), cloud)
+		if kind == Clock.SNOW:
+			for x in [10, 16]:
+				draw_rect(Rect2(x, 16, 1, 3), Color("e0faff"))
+				draw_rect(Rect2(x-1, 17, 3, 1), Color("e0faff"))
 		if kind == Clock.RAIN:
 			for x in [10, 14, 18]:
 				draw_line(Vector2(x, 16), Vector2(x - 1, 19), Color("81e5ff"), 1.5)

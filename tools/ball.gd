@@ -21,39 +21,17 @@ func _ready() -> void:
 		queue_free()
 		return
 	z_index = 10
+	Combat.cue("throw",self)
 	add_to_group("capture_balls")
 	draw_ball(self)
 
 
 static func draw_ball(parent: Node2D) -> void:
-	var top := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for i in 12:
-		var a := PI + PI * float(i) / 11.0
-		pts.append(Vector2(cos(a), sin(a)) * 5.0)
-	top.polygon = pts
-	top.color = Color(0.9, 0.25, 0.25)
-	parent.add_child(top)
-	var bot := Polygon2D.new()
-	var pts2 := PackedVector2Array()
-	for i in 12:
-		var a := PI * float(i) / 11.0
-		pts2.append(Vector2(cos(a), sin(a)) * 5.0)
-	bot.polygon = pts2
-	bot.color = Color(0.92, 0.92, 0.95)
-	parent.add_child(bot)
-	var band := Polygon2D.new()
-	band.polygon = PackedVector2Array([Vector2(-5, -0.8), Vector2(5, -0.8), Vector2(5, 0.8), Vector2(-5, 0.8)])
-	band.color = Color(0.15, 0.15, 0.2)
-	parent.add_child(band)
-	var dot := Polygon2D.new()
-	var pts3 := PackedVector2Array()
-	for i in 8:
-		var a := TAU * float(i) / 8.0
-		pts3.append(Vector2(cos(a), sin(a)) * 1.8)
-	dot.polygon = pts3
-	dot.color = Color(0.92, 0.92, 0.95)
-	parent.add_child(dot)
+	var globe := Sprite2D.new()
+	globe.texture = preload("res://tools/tide_art.gd").equipment_icon("ball")
+	globe.scale = Vector2(.5,.5)
+	parent.add_child(globe)
+	PixelStage.mount(parent,[globe]).set_meta("effect",true)
 
 
 func _exit_tree() -> void:
@@ -132,16 +110,14 @@ func _spawn_flash(pos: Vector2, result: String, ok: bool, rate: float) -> void:
 	label.text = "%s\n本次概率 %d%%" % [result, roundi(rate * 100.0)]
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.size.x = 160
-	label.position = pos + Vector2(-80, -40)
 	label.z_index = 75
 	label.add_theme_font_size_override("font_size", 11)
 	label.add_theme_constant_override("outline_size", 3)
 	label.add_theme_color_override("font_outline_color", Color("0b1a28"))
 	label.add_theme_color_override("font_color", Color("97ffca") if ok else Color("ff9b88"))
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DisplayConfig.adapt(label, Vector2(0.5, 1))
-	get_parent().add_child(label)
-	var tween := label.create_tween()
+	var pin := Combat.feedback(get_parent(),pos,label,52.)
+	var tween := pin.create_tween()
 	tween.tween_property(label, "position:y", label.position.y - 26, 3.0)
 	tween.parallel().tween_property(label, "modulate:a", 0.0, 1.0).set_delay(2.0)
-	tween.tween_callback(label.queue_free)
+	tween.tween_callback(pin.queue_free)

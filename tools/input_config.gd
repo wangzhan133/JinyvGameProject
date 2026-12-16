@@ -12,7 +12,7 @@ const SCALE_STEP := 0.01
 const ACTION_ORDER := [
 	"move_up", "move_down", "move_left", "move_right",
 	"attack", "dash", "skill", "pet_cmd", "mark", "catch",
-	"interact", "bag", "map_return", "heal",
+	"interact", "bag", "map_return", "heal", "turn_left", "turn_right",
 ]
 
 const DEFAULTS := {
@@ -29,6 +29,8 @@ const DEFAULTS := {
 	"interact": {"name": "交互", "keys": [KEY_F], "mouse": -1},
 	"bag": {"name": "背包", "keys": [KEY_TAB], "mouse": -1},
 	"heal": {"name": "使用潮露果", "keys": [KEY_C], "mouse": -1},
+	"turn_left": {"name": "视角左转", "keys": [KEY_Z], "mouse": -1},
+	"turn_right": {"name": "视角右转", "keys": [KEY_X], "mouse": -1},
 	"map_return": {"name": "皇城指南 / 回城", "keys": [KEY_M], "mouse": -1},
 }
 
@@ -122,6 +124,8 @@ func rebind(id: String, key: int, mouse: int) -> String:
 		return "没有捕获到按键"
 	if key == KEY_ESCAPE:
 		return "Esc 已用于菜单"
+	if mouse in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		return "鼠标滚轮用于调整视野"
 	if key == KEY_B or (key >= KEY_1 and key <= KEY_6):
 		return "B 与数字 1–6 用于建造和精灵管理"
 	var conflict := find_conflict(id, key, mouse)
@@ -219,14 +223,19 @@ func _load() -> void:
 			var kk := int(k)
 			if kk > 0:
 				keys.append(kk)
-		bindings[id] = {"keys": keys, "mouse": int(s.get("mouse", -1))}
-	# 旧档可能把 C 分配给了其他操作，优先保留旧配置。
-	if not saved.has("heal") and find_conflict("heal", KEY_C, -1) != "":
-		for alternate in [KEY_V, KEY_H, KEY_G, KEY_X, KEY_Z]:
-			if find_conflict("heal", alternate, -1).is_empty():
-				bindings["heal"]["keys"] = [alternate]
-				return
-		bindings["heal"]["keys"] = []
+		var mouse := int(s.get("mouse", -1))
+		if mouse in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			continue
+		bindings[id] = {"keys": keys, "mouse": mouse}
+	# 旧档绑定优先，为后续新增的按键选择空闲键。
+	for id in ["heal", "turn_left", "turn_right"]:
+		if saved.has(id) or find_conflict(id, DEFAULTS[id].keys[0], -1).is_empty():
+			continue
+		bindings[id]["keys"] = []
+		for alternate in [KEY_V, KEY_H, KEY_G, KEY_X, KEY_Z, KEY_COMMA, KEY_PERIOD]:
+			if find_conflict(id, alternate, -1).is_empty():
+				bindings[id]["keys"] = [alternate]
+				break
 
 
 func _key_name(k: int) -> String:

@@ -7,13 +7,13 @@ const RATE := DAY / (DAY_MINUTES * 60.0)
 const START := 540.0
 const HOURS := [6, 12, 18, 22]
 const PERIODS := ["清晨", "白天", "黄昏", "夜晚"]
-enum { CLEAR, CLOUD, RAIN }
-const NAMES := ["晴", "多云", "小雨"]
+enum { CLEAR, CLOUD, RAIN, SNOW }
+const NAMES := ["晴", "多云", "小雨", "飞雪"]
 # 每三小时一段，整点前半小时开始转场。第一天九点从晴天开始。
 const FORECAST := [
 	CLOUD, CLEAR, CLEAR, CLEAR, CLOUD, RAIN, CLEAR, RAIN,
-	RAIN, CLOUD, CLEAR, CLOUD, CLEAR, CLEAR, CLOUD, CLEAR,
-	CLEAR, CLOUD, RAIN, CLEAR, CLEAR, CLOUD, RAIN, CLOUD
+	RAIN, CLOUD, SNOW, SNOW, CLEAR, CLEAR, CLOUD, CLEAR,
+	CLEAR, CLOUD, RAIN, CLEAR, CLEAR, CLOUD, SNOW, SNOW
 ]
 const CYCLE := DAY * 3
 
@@ -66,8 +66,27 @@ static func conditions(at: float) -> Vector2:
 	var slot := fposmod(at + 30.0, 180.0)
 	var before := weather(at - slot - 1.0)
 	var current := weather(at)
-	var amounts := [Vector2.ZERO, Vector2(0.8, 0.0), Vector2.ONE]
+	var amounts := [Vector2.ZERO, Vector2(0.8, 0.0), Vector2.ONE, Vector2(0.62, 0.0)]
 	return amounts[before].lerp(amounts[current], smoothstep(0.0, 18.0, slot))
+
+
+## 同一游戏分钟决定飘雪和地面积雪，跳时、读档、客机入场可以直接重建。
+static func snowfall(at: float) -> float:
+	var slot := fposmod(at + 30.0, 180.0)
+	return lerpf(float(weather(at-slot-1.0) == SNOW), float(weather(at) == SNOW), smoothstep(0.0,18.0,slot))
+
+
+static func cover(at: float) -> float:
+	var slot := fposmod(at + 30.0, 180.0)
+	var before := float(weather(at - slot - 1.0) == SNOW)
+	var now := float(weather(at) == SNOW)
+	return lerpf(before, now, smoothstep(0.0, 108.0 if now > 0 else 148.0, slot))
+
+
+static func waterline(at: float) -> float:
+	# 一昼夜两次潮汐，雨后涨水，回落时露出浅滩。
+	var tide := 0.48 + 0.19 * sin(at / DAY * TAU * 2.0)
+	return tide + 0.20*conditions(at).y + 0.10*conditions(at-50).y
 
 
 static func darkness(at: float) -> float:

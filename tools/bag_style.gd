@@ -3,8 +3,6 @@ extends RefCounted
 
 const UI := preload("res://tools/harbor_ui.gd")
 const Art := preload("res://tools/tide_art.gd")
-const SHEET := preload("res://assets/tide/satchel.png")
-const HARBOR := preload("res://assets/tide/harbor_dawn.png")
 const TEXT := Color("fff0d1")
 const GOLD := Color("ffd27a")
 const MUTED := Color("d6b48f")
@@ -14,29 +12,13 @@ const INK := Color("25151a")
 const EDGE := Color("af7542")
 const PANEL := Color("40241d")
 const DARK := Color("2c1918")
-const ICONS := {
-	"wood_bow": Rect2(16, 12, 331, 347), "wood_armor": Rect2(398, 31, 288, 331),
-	"ball": Rect2(735, 42, 333, 320), "coin": Rect2(1102, 60, 333, 297),
-	"jelly": Rect2(28, 398, 316, 306), "sandcrab": Rect2(365, 388, 335, 317),
-	"skills": Rect2(716, 407, 372, 299), "bag": Rect2(1099, 391, 337, 315),
-	"power": Rect2(9, 722, 334, 342), "guard": Rect2(395, 727, 294, 344),
-	"tide": Rect2(730, 745, 337, 321), "compass": Rect2(1091, 728, 351, 346)
-}
-
-
 static func texture(id: String) -> Texture2D:
-	if id == "tide_sword":
-		return preload("res://assets/tide/tide_sword.png")
-	if ICONS.has(id):
-		return Art.region(SHEET, ICONS[id])
-	if id == "fruit":
-		return Art.home_icon(id)
 	if id in GameState.CHARMS:
 		return Art.harbor_icon(GameState.CHARMS[id].icon)
 	return Art.equipment_icon(id)
 
 
-static func box(fill: Color, edge: Color, radius := 3) -> StyleBoxFlat:
+static func box(fill: Color, edge: Color, radius := 3) -> StyleBoxTexture:
 	var style := UI.box(fill, edge, radius)
 	style.set_content_margin_all(0)
 	return style
@@ -94,9 +76,7 @@ static func slot(parent: Node, area: Rect2, callback: Callable, selected := fals
 	var b := UI.button(parent, area, "", callback)
 	var rim := GOLD if selected else SEA if worn else Color("9d6236")
 	var fill := Color("8c5128") if selected else Color("274842") if worn else Color("5e331f")
-	var normal := box(fill, rim)
-	if selected:
-		normal.set_border_width_all(2)
+	var normal := box(fill, rim,5 if selected else 3)
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", box(Color("875430"), Color("fff2ac")))
 	b.add_theme_stylebox_override("pressed", box(DARK, GOLD))

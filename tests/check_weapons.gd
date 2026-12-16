@@ -16,7 +16,7 @@ func _initialize() -> void:
 	root.get_node("InputConfig").reset_defaults()
 	_save_compatibility()
 	await _outfit()
-	change_scene_to_file("res://scenes/forest.tscn")
+	change_scene_to_file("res://scenes/wild.tscn")
 	await scene_changed
 	hero = current_scene.get_node("Player")
 	pose = hero.weapon_pose
@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_bow()
 	_interruptions()
 	_controls()
+	await physics_frame
 	_moving_attacks()
 	if DisplayServer.get_name() != "headless":
 		await _render_attacks()
@@ -51,7 +52,7 @@ func _save_compatibility() -> void:
 		_check(gs.equipped_weapon == "none", "徒手或未知武器不会显示木弓")
 	_check(not gs.toggle_weapon("reef_helm"), "拒绝将其他装备当作武器")
 	_check(not gs._valid_save({"caught": [], "equipped_weapon": []}), "拒绝损坏的武器字段")
-	for w in ["none", "tide_sword", "wood_bow"]:
+	for w in ["none", "tide_sword", "twin_lance", "wood_bow"]:
 		gs.equipped_weapon = w
 		var snapshot: Dictionary = JSON.parse_string(JSON.stringify(gs._snapshot()))
 		gs.equipped_weapon = "none"
@@ -69,20 +70,21 @@ func _outfit() -> void:
 	for direction in 8:
 		hero._last_dir = direction
 		hero.anim.play("walk_" + hero.DIR_NAMES[direction])
-		for col in 4:
+		for col in 8:
 			hero.anim.frame = col
 			hero._face_direction()
-			var hand: Vector2 = pose._hand(direction, col)
+			var view := posmod(direction + int(hero._view_offset), 8)
+			var hand: Vector2 = pose._hand(view, col)
 			var forward := Vector2.from_angle(pose._rest_angle(hand))
-			_check(pose._dir == direction and pose._column == col and hand.x * forward.x > 0,
+			_check(pose.display_dir == view and pose._column == col and hand.x * forward.x > 0,
 				"步行握点与内侧弓弦 %d/%d" % [direction, col])
 	var bag := current_scene.get_node("Bag")
 	_key(KEY_TAB, true)
 	_key(KEY_TAB, false)
 	await process_frame
-	_check(bag._cells.has("wood_bow") and bag._cells.has("tide_sword") and not bag._cells.has("reef_mail"),
-		"两把初始武器均可切换，未获得的护甲依然隐藏")
-	for w in ["tide_sword", "none", "wood_bow"]:
+	_check(bag._cells.has("wood_bow") and bag._cells.has("tide_sword") and bag._cells.has("twin_lance") and not bag._cells.has("reef_mail"),
+		"三把初始武器均可切换，未获得的护甲依然隐藏")
+	for w in ["tide_sword", "none", "twin_lance", "wood_bow"]:
 		if w != "none":
 			bag._cells[w].pressed.emit()
 		bag._equip_button.pressed.emit()
@@ -198,21 +200,35 @@ func _controls() -> void:
 
 
 func _moving_attacks() -> void:
+	# 移开近战用的两个靶子，单独验证没有仇恨目标时的自由瞄准与步幅。
+	for m in get_nodes_in_group("monsters"):
+		m.position = hero.position + Vector2(250,250)
 	hero.external_move = Vector2.RIGHT
 	hero._physics_process(1.0 / 60.0)
-	for direction in 8:
-		var aim: Vector2 = hero._dir_vec(direction)
-		for col in 4:
-			hero.anim.set_frame_and_progress(col, 0.6)
-			hero._face_direction()
-			hero._attack_at(aim)
-			_check(pose.action == pose.BASIC and pose.aim.is_equal_approx(aim)
-				and hero.anim.animation == &"walk_E" and pose._column == col
-				and is_equal_approx(hero.anim.frame_progress, 0.6), "侧移起手保留步幅 %d/%d" % [direction, col])
-			hero._physics_process(0.01)
-			hero.cancel_attack()
-			_check(hero.anim.visible and hero.anim.frame == col and pose.action == pose.IDLE,
-				"中断后恢复同一步行帧 %d/%d" % [direction, col])
+	_check(hero.anim.animation == &"start_E", "侧移先经历起步")
+	hero._physics_process(.14)
+	# 起跑时间比过去短。每个样本独立进入稳定步态，不在 64 次调用中途切换动作表。
+	var start: Vector2 = hero.position
+	for clip in ["walk","run"]:
+		var frames: Array = hero.stride.CLIPS[clip]
+		for direction in 8:
+			var aim: Vector2 = hero._dir_vec(direction)
+			for col in frames.size():
+				hero.position = start
+				hero.stride._moving_for = .16 if clip=="walk" else 1.
+				hero.stride.play(clip)
+				hero.show_motion(clip)
+				hero.anim.set_frame_and_progress(col, 0.6)
+				hero._face_direction()
+				hero._attack_at(aim)
+				var sample := "%s %d/%d" % [clip,direction,col]
+				_check(pose.action == pose.BASIC and pose.aim.is_equal_approx(aim)
+					and hero.anim.animation == StringName(clip+"_E") and pose._column == frames[col]
+					and is_equal_approx(hero.anim.frame_progress, 0.6), "侧移起手保留步幅 "+sample)
+				hero._physics_process(0.01)
+				hero.cancel_attack()
+				_check(hero.anim.visible and hero.anim.frame == col and pose.action == pose.IDLE
+					and hero.anim.animation == StringName(clip+"_E"), "中断后恢复同一步幅 "+sample)
 	hero.external_move = Vector2.ZERO
 
 
@@ -220,12 +236,12 @@ func _moving_attacks() -> void:
 func _render_attacks() -> void:
 	var view := SubViewport.new()
 	view.transparent_bg = true
-	view.size = Vector2i(1600, 800)
+	view.size = Vector2i(2048, 2048)
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(view)
-	for i in 32:
+	for i in 64:
 		var sample: Node2D = pose.get_script().new()
-		sample.position = Vector2(100 + (i % 8) * 200, 126 + floori(i / 8.0) * 200)
+		sample.position = Vector2(128 + (i % 8) * 256, 172 + floori(i / 8.0) * 256)
 		sample.scale = Vector2.ONE * 2
 		view.add_child(sample)
 	for item in ["wood_bow", "tide_sword", "none"]:
@@ -246,13 +262,19 @@ func _render_attacks() -> void:
 
 
 func _body_intact(image: Image, center: Vector2i) -> bool:
-	# 从头到下摆要连续，腰带以下的衣料也应向两边展开，不能缩成腰带宽度。
-	for y in range(-50, 1):
-		for x in range(-3, 4):
-			if image.get_pixel(center.x + x, center.y + y).a < 0.5:
-				return false
-	var width := 0
-	for x in range(-18, 18):
-		if image.get_pixel(center.x + x, center.y - 7).a >= 0.5:
-			width += 1
-	return width >= 22
+	# 新角色从颈下到衣摆连续，侧身时每一行的躯干中心可以跟随重心移动。
+	# 在 2 倍采样中追踪实际连续实心区间，肩线 -45，腰带 -33，衣摆 -24。
+	var previous := Vector2i(-18, 18)
+	for y in range(-90, -47):
+		var best := Vector2i.ZERO
+		var start := -24
+		for x in range(-24, 25):
+			if x < 24 and image.get_pixel(center.x + x, center.y + y).a >= .5:
+				continue
+			if x - start > best.y - best.x and mini(x, previous.y) - maxi(start, previous.x) >= 6:
+				best = Vector2i(start, x)
+			start = x + 1
+		if best.y - best.x < 15:
+			return false
+		previous = best
+	return true

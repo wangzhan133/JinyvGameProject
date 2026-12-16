@@ -9,10 +9,12 @@ func _initialize() -> void:
 	await process_frame
 	var gs := root.get_node("GameState")
 	gs.guest_inventory = true
+	root.get_node("Music").set_volume(0)
+	root.get_node("Combat").set_volume(0)
 	var cat := PetData.make_instance("watercat", 0, 11, "renzhen")
 	var fox := PetData.make_instance("emberfox", 1, 14, "renzhen")
-	gs._restore({"caught": [cat, fox], "pet_index": 0})
-	for zone in ["plain", "forest", "arena"]:
+	gs._restore({"caught": [cat, fox], "pet_index": 0, "world_seed": 19527})
+	for zone in ["wild", "arena"]:
 		change_scene_to_file("res://scenes/" + zone + ".tscn")
 		await scene_changed
 		var pet := current_scene.get_node("Pet")
@@ -27,7 +29,10 @@ func _initialize() -> void:
 		hero.tide = 24
 		await process_frame
 		await process_frame
-		_check(hud._hero_face.picture.texture.atlas == Art.HERO_SHEET and hud._hero_face.is_visible_in_tree(),
+		var still := Art.hero_frame(0, Art.Stride.STILL) as AtlasTexture
+		var hero_face := hud._hero_face.picture.texture as AtlasTexture
+		_check(hero_face and hero_face.atlas == still.atlas and still.region.encloses(hero_face.region)
+			and hud._hero_face.is_visible_in_tree(),
 			zone + " 主角头像")
 		_check(hud._pet_face.is_visible_in_tree() and hud._pet_face.picture.texture != null, zone + " 伙伴头像")
 		_check(hud._hero_face.get_rect().end.x < hud._health.position.x
@@ -41,10 +46,9 @@ func _initialize() -> void:
 		var panel: Panel = hud._hero_face.get_parent()
 		_check(Rect2(Vector2.ZERO, panel.size).encloses(hud._hero_face.get_rect())
 			and Rect2(Vector2.ZERO, panel.size).encloses(hud._pet_face.get_rect()), zone + " 头像落在面板内")
-		if zone == "plain":
+		if zone == "wild":
 			_switch(gs, hud, pet)
-		if zone == "forest":
-			_all_forms(hud, pet)
+		_all_forms(hud, pet)
 	print("[check_hud] %d / %d %s" % [checks - failures, checks, "PASS" if failures == 0 else "FAIL"])
 	quit(1 if failures else 0)
 
@@ -88,11 +92,11 @@ func _all_forms(hud: Node, pet: Node) -> void:
 			pet._deploy(PetData.make_instance(family.id, stage, [5, 12, 24][stage], "renzhen"))
 			hud._update_partner()
 			var tile := hud._pet_face.picture.texture as AtlasTexture
-			var sheet := Art.REEF_SHEET if family.id in ["jelly", "sandcrab"] else Art.PET_SHEET
-			_check(tile != null and tile.atlas == sheet and Rect2(Vector2.ZERO, sheet.get_size()).encloses(tile.region)
-				and not regions.has(tile.region), pet.instance.form_name + " 头像取样")
+			var frame := Art.portrait(family.id, stage) as AtlasTexture
+			_check(tile != null and tile.atlas == frame.atlas and frame.region.encloses(tile.region)
+				and not regions.has(tile.atlas), pet.instance.form_name + " 头像取样")
 			if tile:
-				regions[tile.region] = true
+				regions[tile.atlas] = true
 
 
 func _check(ok: bool, title: String) -> void:

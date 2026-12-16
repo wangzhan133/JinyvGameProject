@@ -119,9 +119,7 @@ func _branch(path: String, y: int) -> void:
 		var b := Style.slot(self, Rect2(51 + 48 * i, y, 42, 41), _select.bind(path, tier))
 		var fill: Color = COLORS_DARK[path] if learned else Style.DARK
 		var edge: Color = color if learned or ready else Color("825034")
-		var face := Style.box(fill, Style.GOLD if selected else edge, 4)
-		if selected:
-			face.set_border_width_all(2)
+		var face := Style.box(fill, Style.GOLD if selected else edge, 5 if selected else 4)
 		b.add_theme_stylebox_override("normal", face)
 		var ink := Style.TEXT if learned or ready or selected else Style.MUTED
 		Style.label(b, Rect2(1, 3, 40, 18), route.steps[i], 11, ink, HORIZONTAL_ALIGNMENT_CENTER)
@@ -183,10 +181,11 @@ func _confirmation() -> void:
 
 
 func _abilities() -> void:
-	var bow := GameState.equipped_weapon == "wood_bow"
+	var id := GameState.equipped_weapon
+	# 徒手沿用短剑的回旋斩。
+	var weapon: Dictionary = GameState.WEAPONS.get(id, GameState.WEAPONS.tide_sword)
 	var skills := [
-		["power", "箭雨" if bow else "回旋斩", InputConfig.primary_text("skill"),
-			"向前方扇形区域射出五支箭。" if bow else "对周围敌人造成 120% 攻击伤害。"],
+		[id if id == "twin_lance" else "power", weapon.skill, InputConfig.primary_text("skill"), weapon.skill_text],
 		["guard", "闪避", InputConfig.primary_text("dash"), "冲刺躲避攻击，完美闪避可积攒潮汐。"],
 		["tide", "涨潮", "自动", "潮汐蓄满时提高移动速度和攻击伤害。"]
 	]
@@ -197,4 +196,4 @@ func _abilities() -> void:
 		Style.label(row, Rect2(63, 8, 125, 24), info[1], 14, Style.GOLD)
 		Style.label(row, Rect2(176, 8, 99, 24), info[2], 11, Style.SEA, HORIZONTAL_ALIGNMENT_RIGHT)
 		Style.label(row, Rect2(63, 33, 217, 28), info[3], 11)
-	hint.emit("在装备栏换上木弓或潮汐短剑，切换箭雨和回旋斩。")
+	hint.emit("战技随武器切换。在行囊的装备页选择武器，点击「装备」即可更换。")
