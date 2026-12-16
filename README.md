@@ -1,160 +1,167 @@
 # 鲸域
 
-《鲸域》是一款用 Godot 4.7 和 GDScript 开发的 2D 俯视像素 RPG。你从鲸阙皇城出发，带着精灵探索平原与树林。在即时战斗中，你可以和伙伴合力击败对手，也可以让伙伴留手，趁捕捉率升高时投球收服它。
+《鲸域》是一款支持 1–4 人局域网联机的 2D 等距像素 RPG。带着精灵从鲸阙皇城出发，沿河找灯水母，去沙滩找沙蟹。可以击败它们收集锻造材料，也可以指挥伙伴留手，投球捕捉。回城后能培养精灵、学习战技、打理家园，或进入演武场挑战五波对手。
 
-![七族精灵的三阶行走动画](docs/鲸域-七族精灵行走.gif)
+**开发者从这里开始**　[运行项目](#运行项目) · [开发交接](#开发交接) · [主城接手步骤](#主城接手步骤) · [回归测试](#回归测试) · [渲染与素材](docs/pixel-rendering.md)
+
+![鲸阙皇城的鲸尾广场、两侧月池与环城河](docs/capital.png)
 
 ## 运行项目
 
-1. 安装 Godot 4.7.x，项目开发使用 4.7.2。
-2. 在 Godot 项目管理器中导入仓库根目录的 [project.godot](project.godot)，等待首次资源导入完成。
-3. 按 F5 运行项目，从[鲸阙皇城](scenes/city.tscn)开始冒险。
+使用 **Godot 4.7.2 标准版**、GDScript 和 GL Compatibility 渲染器。用项目管理器导入仓库根目录的 [project.godot](project.godot)，等纹理、音效和脚本导入完成，按 **F5**。主场景是 [city.tscn](scenes/city.tscn)。
 
-如果已将 Godot 加入 PATH，也可以在仓库根目录执行 `godot --path .`。
+如果已将 Godot 加入 PATH，可在仓库根目录执行以下命令。第一次拉取或替换大量资源后先做一次导入。
 
-## 昼夜与天气
+```sh
+godot --headless --path . --import
+godot --path .
+```
 
-皇城、平原、树林和安澜居共用一个时钟。现实约 8 分钟走完一昼夜，单人暂停时停表。晴天、多云和小雨按三日预报循环，日落后宫灯亮起，晴夜野外可见流萤。天气不改变战斗数值，竞技场保留原有照明。
-
-单人在皇城按 **M → 天时** 查看预报，按 **1–4** 或点击按钮等到清晨、白天、黄昏或夜晚。休息免费，农田仍按原有冒险规则生长。时钟跟随存档，旧档从上午九点开始。联机时房主决定全队天色，客机离房后继续自己的时间。
-
-## 局域网联机与聊天
-
-使用同一版本的游戏，最多 **4 人**（含房主）一起探索。每位玩家在自己的电脑上进入鲸阙皇城。
-
-1. **创建房间**　按 **Esc → 局域网联机**，填写昵称，点击「创建房间」。默认游戏端口为 UDP 24870。
-2. **加入房间**　队友打开相同菜单，在「附近的房间」中点击加入。若没有发现房间，输入房主面板上的局域网 IPv4 地址和端口。多网卡电脑可点「切换」选择与队友同网段的地址，点地址即可复制。
-3. **自由出城**　每人都能从城门或皇城指南独自前往平原、树林，按 **M** 单独回城。Esc 联机面板会显示每个人所在的地图。进入同一地图即可会合，最后一人离开后这张地图的探索结束。房主在野外时，新队员也能从皇城加入。
-4. **队伍聊天**　按 **Enter** 或点左下角的聊天按钮，输入后回车发送，按 **Esc** 取消。每条最多 80 字，打开聊天框可翻看最近 60 条消息。切换地图保留消息，离房时清空。
-
-聊天全房间可见。**同一地图内**共享右键标记、击败掉落和清图奖励，任何队员都能接取已开放的追猎。捕捉成功时，投球者获得精灵和捕捉奖励，同图队友获得协作经验和能量币。投球和使用潮露果只消耗本人的物品，进度保存在各自电脑上。
-
-联机时聊天和菜单不会暂停战斗。野外按 **Tab** 直接打开装备页，换装立即同步给房主。换宠、放生和加点仍在皇城进行。同图还有队友站立时，倒下的角色会在 8 秒后恢复一半生命。一张地图全员倒下时，只有该图队员回城。解散房间后，所有人回城。家园与竞技场需离房后进入。
-
-若连接超时，确认双方处于同一局域网、路由器允许设备互访，并检查防火墙是否允许游戏使用所选 UDP 端口。自动发现另用 UDP 24871。
+正式图集和音效已随仓库提供，运行无需 Python、素材生成器或参考视频。默认窗口 1280 × 720，画面保持 16∶9。在 **Esc → 设置** 里选择分辨率和界面比例，点「应用」生效。界面可自动适配，也可从 0.25× 到 1.00× 手动调节。
 
 ## 第一次出城
 
-1. 从鲸纹广场向南，到朱雀门按 **F** 进入平原。向北沿台阶到玄武门可去树林。向西直走是潮汐商店和药草堂，向东直走是精灵仓库和进化祭坛。按 **M → 查看舆图** 可查看当前位置和各处地名。
-2. 用鼠标右键标记一只小火狐，伙伴会优先攻击它并留血。如果同行的是树妖，先按 **R** 切换到进攻模式。
-3. 观察目标的捕捉率。捕捉率升高后，停止普攻，朝目标按 **Q** 投球。
-4. 按 **Tab** 查看新伙伴、调整编队，按 **M** 回城。完成首次精灵进化后，野外会开放精英追猎，可以捕捉二阶伙伴。
+1. 按 **M → 查看舆图** 熟悉皇城。鲸尾广场以西有药草堂、商店和铁砧铺，以东有精灵仓库、进化祭坛、安澜居和演武场。到南侧朱雀门按 **F**，或按 **M → 出城 · 旷野**。
+2. 出城后向西找木桥。草地、河流、森林、丛林、沙漠、沙滩和海洋相连，边走边生成。河流可以涉水或过桥，走路和闪避都会被海岸挡住。再次出城时同一存档的地貌不变。
+3. 接敌后角色会面向锁定目标。要捕捉时，**右键标记**让伙伴和自动近战保留目标最后 1 点生命，松开手动攻击，指向目标按 **Q**。手动攻击仍能击败目标。
+4. 每击败或捕捉 6 只普通精灵完成一次探索，结算奖励并催熟农田。伙伴达到 12 级后可解锁二阶精英追猎。单人回城或联机最后一人离开旷野后，本轮遭遇结束。
+5. 制作潮鳞甲要击败河里的灯水母和沙滩上的沙蟹，带 **水母凝珠、沙蟹甲片各一份** 去西侧铁砧铺。击败同族精英也能取得材料。
 
+![雨后渡口的木桥、石岸、深水和岸边草地](docs/shore.png)
 
-## 冒险行囊
+### 常用操作
 
-在皇城、平原、树林、安澜居和竞技场都可以按 **Tab → 装备** 穿戴、替换或卸下已有装备，无需脱战。点击左侧穿戴槽可直接选中当前装备。改变生命上限时保留当前生命比例，竞技场强化继续生效。安澜居的农田管理从右下角按钮进入。
+| 场景 | 默认操作 |
+| --- | --- |
+| 移动 | WASD 或方向键。起步约 0.25 秒加到满速，松键后约 0.14 秒停下 |
+| 皇城、旷野 | Z / X 每次转动 90°，滚轮在 0.385× 到 1.75× 间缩放，红针指北 |
+| 战斗 | 鼠标左键手动瞄准，J 普攻，E 战技，空格闪避，C 使用潮露果 |
+| 伙伴 | R 切换指令，右键标记，Q 投球，1–6 切换出战伙伴 |
+| 交互 | F 与附近设施互动，Tab 打开行囊，M 打开皇城指南或回城 |
+| 家园 | B 开关建造模式，1–5 选建筑，左键放置，右键移除 |
+| 系统 | Esc 打开菜单，联机时 Enter 打开聊天或发送消息 |
 
-按 **Tab** 打开行囊。左侧查看角色与伙伴，点穿戴槽可定位到对应装备。右侧按「全部、装备、道具、精灵、图鉴」切换，物品格只显示实际持有的物品。按 **1–6** 快速切换出战精灵。点击物品栏上方的 **技能** 可加点、查看战技说明或重置。
+### 装备与成长
 
-### 武器与战技
+新旅人默认装备[双月长枪](docs/traveler.png)。按 **Tab** 打开行囊，右侧只显示已获得物品。点左侧穿戴槽可定位当前装备。四个场景都可随时换装，生命按原比例换算，演武场强化保留。切换武器会中止当前攻击。
 
-新旧存档都自带木弓和潮汐短剑。切换武器时会中断原来的攻击动作，角色预览和场景外观立即更新。同图队友也能看到持械外观和攻击动作。
-
-| 装备 | 左键或 J 普攻 | E 战技 |
+| 武器 | 普攻 | E 战技 |
 | --- | --- | --- |
-| 木弓 | 拉弓后松弦射出一支箭 | 箭雨，向前方扇形射出五支箭 |
-| 潮汐短剑 | 朝目标挥砍，剑刃扫到目标时命中 | 回旋斩，攻击周围敌人 |
-| 徒手 | 近身出拳 | 保留回旋斩 |
+| 双月长枪 | 近身自动四段连击 | 破晓，向前突刺，连段中可快速衔接 |
+| 潮汐短剑 | 近身自动挥砍，剑刃接触时命中 | 回旋斩，攻击身边目标 |
+| 木弓 | 手动拉弓射击 | 箭雨，向前方扇形射出五支箭 |
+| 徒手 | 手动出拳 | 回旋斩 |
 
-攻击在起手时锁定鼠标方向。按住普攻可以连续攻击，按空格闪避可以打断尚未出手的动作。
+锁定时可边后撤边攻击，**J** 和 **E** 优先朝向锁定目标。投球后自动攻击暂停 1.5 秒，聊天、行囊或菜单打开时也会暂停自动出手。
 
-## 玩家升级与技能树
+玩家和精灵分别升级。击败普通精灵得 12 点玩家经验，击败追猎精英得 40 点。首次升级需要 36 点经验，之后每级多 12 点。每级获得 1 点，最高 16 级。按 **Tab → 技能** 逐阶学习，脱战后可免费重置。
 
-玩家从 1 级开始，最高 16 级。击败普通野怪获得 **12** 点玩家经验，击败追猎精英获得 **40** 点。联机时同图玩家各得一份。竞技场五波全胜后，平潮、涨潮、大潮分别奖励 60、96、144 点玩家经验。捕捉、协助捕捉与清图保留原有伙伴奖励。
+| 路线 | 五阶各自新增 | 满阶额外效果 |
+| --- | --- | --- |
+| 破浪 | 伤害 +2%、4%、7%、11%、18% | 常态战技冷却缩短 1 秒 |
+| 磐礁 | 生命上限 +3、6、10、16、25 | 每次击败怪物回复 4 点生命 |
+| 逐潮 | 潮汐获取量 +4%、7%、11%、16%、22% | 涨潮持续时间延长 2 秒 |
 
-首次升级需要 36 经验，之后每级需求增加 12。升级会结转经验，每升一级获得 **1 个技能点**。按 **Tab → 技能** 选中节点，点击「学习」消耗 1 点。每条路线依次学习，脱战后可免费重置，确认后返还全部已用点数。联机时在城内加点。
+## 家园与天时
 
-| 路线 | 各阶新增效果 | 满阶总加成 | 满阶额外效果 |
-| --- | --- | --- | --- |
-| 破浪 | 普攻和战技伤害 +2%、4%、7%、11%、18% | +42% | 常态战技冷却缩短 1 秒 |
-| 磐礁 | 生命上限 +3、6、10、16、25 | +60 | 击败怪物回复 4 点生命 |
-| 逐潮 | 潮汐获取量 +4%、7%、11%、16%、22% | +60% | 涨潮从 8 秒延长至 10 秒 |
+在皇城按 **M → 安澜居**，进入一整块 **78 × 40 格**的院地。下图是建造示例，新存档从空地开始。
 
-旧存档会从玩家 1 级开始，保留原有精灵、装备和物品。局域网成员需使用相同版本。
+![安澜居建造示例，三座琉璃院与成片农田](docs/home.png)
 
-## 默认操作
+- 按 **B**，用 **1–5** 依次选择琉璃院、栅栏、花、装饰树和农田。琉璃院需要连续 **9 × 5** 格空地。草地可以种树，围墙不能占用。
+- 再按 **B** 退出建造，点击农田或靠近按 **F**。播种花费 8 能量币，完成一次旷野探索或赢得竞技场后成熟，每块田收获一枚潮露果。顶部「农田管理」支持批量处理。有作物的田须先收获再移除。
+- 皇城、旷野和家园共享昼夜与天气。约 8 分钟走完一昼夜。雨后低洼处有积水，河水随潮汐涨落，夜晚能看到宫灯和星空倒影，雪停后积雪逐渐融化。单人可在皇城按 **M → 天时** 查看预报并等到指定时段，休息不会催熟作物。
 
-| 操作 | 键位 |
-| --- | --- |
-| 移动 | WASD 或方向键 |
-| 普攻 / 标记目标 | 鼠标左键或 J / 鼠标右键 |
-| 闪避 / 战技 | 空格 / E |
-| 伙伴指令 / 投球 | R / Q |
-| 使用潮露果 | C |
-| 交互 / 背包 | F / Tab |
-| 皇城指南 / 野外回城 | M |
+## 局域网联机
 
-按 **Esc** 打开暂停菜单，在控制设置中修改键位。自定义键位保存在 `user://controls.json`。
+所有玩家使用同一版本，协议为 **`WhaleRealm/10`**。一个房间最多 4 人，含房主。
 
-## 开发导航
+1. 房主在皇城按 **Esc → 局域网联机**，填写昵称并创建房间。默认游戏端口为 UDP 24870，自动发现使用 UDP 24871。
+2. 队员在同一菜单选择附近的房间，也可手动填写房主的局域网 IPv4 地址和端口。找不到房间时，检查网卡、局域网设备互访权限和防火墙。
+3. 房主和队员可以分别留在皇城或进入旷野。房间使用房主的世界种子和时钟。进入同一地图后共享标记、掉落与探索进度，捕捉到的精灵归投球者。队员离房后恢复各自的世界种子和时间。
+4. **Enter** 打开聊天，回车发送，Esc 取消。消息全房间可见，每条最多 80 字，保留最近 60 条。切图保留，离房清空。
 
-| 入口 | 用途 |
-| --- | --- |
-| [scenes/](scenes/) | 城镇、野外等场景 |
-| [tools/game_state.gd](tools/game_state.gd) | 游戏进度、伙伴数据和存档 |
-| [tools/combat/](tools/combat/) · [tools/skills/](tools/skills/) | 战斗逻辑与技能实现 |
-| [tools/input_config.gd](tools/input_config.gd) | 默认键位与自定义按键 |
-| [tools/player_skills.gd](tools/player_skills.gd) · [tools/bag_skills.gd](tools/bag_skills.gd) | 玩家成长、技能树规则和加点界面 |
-| [tools/lan/](tools/lan/) | 房间发现、队伍聊天、场景切换、战斗同步与奖励结算 |
-| [assets/](assets/) · [data/](data/) | 游戏资源与数据 |
+联机时聊天和菜单不会暂停战斗。野外可换装，换宠和技能加点需回城。只要同图还有队友站立，倒下者会在 8 秒后恢复一半生命。全员倒下时仅该地图的队员回城。**安澜居和演武场目前为单人区域**，请先离开房间。
 
-项目采用 640 × 360 的内部视口，默认窗口为 1280 × 720，使用等比缩放和 GL Compatibility 渲染器。按 Esc 进入设置可调整分辨率和界面比例。
+## 开发交接
 
-## 回归测试
+这次更新替换了世界绘制、角色材质、音效库和野外地图系统。与此前的 [`main` 提交 eb08cca](https://github.com/wangzhan133/JinyvGameProject/commit/eb08cca85dc7e0ca3acf1f35cfaa5f9b962528aa) 相比，**当前主城采用环城河、双月池和可旋转镜头**。请从最新 `main` 开分支。旧版[框架总览](docs/鲸域-游戏框架总览.md)保留作历史记录，里面的地图名、截图和部分调用关系已经过时。
 
-首次导入资源后，在仓库根目录分别运行以下命令，依次检查冒险与装备、玩家技能树、武器动作、战斗、操作设置、精灵战斗风格、竞技场、显示设置、河滩栖息地、皇城入口和精灵动作。
+第一次接手先按 F5，从皇城出城再回城，转动视角，进入家园放置和移除一块农田。这样能同时确认资源导入、入口、镜头切换和鼠标定位。遇到地图只有碰撞、缺少画面的情况，先检查 [project.godot](project.godot) 的自动加载项和 Godot 输出里的首条脚本错误。
 
-```sh
-godot --headless --path . --script res://tests/check_adventure.gd
-godot --headless --path . --script res://tests/check_player_skills.gd
-godot --headless --path . --script res://tests/check_weapons.gd
-godot --headless --path . --script res://tests/check_combat.gd
-godot --headless --path . --script res://tests/check_controls.gd
-godot --headless --path . --script res://tests/check_pet_styles.gd
-godot --headless --path . --script res://tests/check_trial.gd
-godot --headless --path . --script res://tests/check_display.gd
-godot --headless --path . --script res://tests/check_riverbank.gd
-godot --headless --path . --script res://tests/check_capital.gd
-godot --headless --path . --script res://tests/check_companion_walk.gd
-godot --path . --script res://tests/check_weather.gd
-```
+### 主城接手步骤
 
-检查移动攻击贴图时，运行 `godot --path . --script res://tests/check_weapons.gd`。图形模式会额外检查八个朝向、四个步行帧的角色轮廓和衣摆接缝。
+后续主城改造可以独立进行。建议先保留现有路线做一栋建筑的验证，再批量移动。以下文件按实际修改顺序排列。
 
-联机回归需在两个终端中依次启动房主与客机，第二条命令在房主启动后 14 秒内执行。测试仅使用内存中的游戏进度，覆盖聊天、移动、捕捉、结算、切图、断线与重新加入。
+| 要改的内容 | 从哪里开始 | 需要一起检查 |
+| --- | --- | --- |
+| 城区范围、建筑门址、出生位 | [capital.gd](tools/capital.gd) 的 `SIZE`、`SPAWN`、`GATES` | [city.gd](tools/city.gd) 的角色、碰撞和交互提示，[lan/world.gd](tools/lan/world.gd) 的 `CITY_SPAWNS`，以及 [pet.gd](tools/pet.gd) 的跟随 |
+| 地基与通道 | `Capital.footprint()`、`base()`、`BLOCKS`、`POOLS` | 当前朱雀门中间留 50 单位通道。房屋、池塘、河岸的阻挡要与显示对齐 |
+| 屋顶、立面、树木、灯位 | [pavilion.gd](tools/pixel/pavilion.gd) → [atlas.gd](tools/pixel/atlas.gd) → [batches.gd](tools/pixel/batches.gd) | 四个方向的遮挡顺序、门口人物、倒影、积雪和夜灯。房屋以台基前沿排序 |
+| 道路、广场、河岸 | [ground.gd](tools/pixel/ground.gd) 的 `_build_grid()`、`_palace_walls()`、`make_tiles()` | [diamonds](tools/pixel/diamonds.gdshader)、[soil](tools/pixel/soil.gdshader)、[surface](tools/pixel/surface.gdshaderinc) 和 [riverbank](tools/riverbank.gdshader) 共同决定地表和水域 |
+| 舆图与功能入口 | `Capital.chart()`、[port_guide.gd](tools/port_guide.gd)、`City._do_action()` | 舆图指北，底图道路有独立绘制坐标。保留 `action` 标识，核对 F 和 M 到达同一功能 |
 
-```sh
-godot --headless --path . --script res://tests/check_lan.gd -- host 24980
-godot --headless --path . --script res://tests/check_lan.gd -- guest 24980
-```
+**坐标要以脚底为准。** 皇城逻辑范围为 1920 × 1280。`GATES[].at` 表示门口的脚底坐标，交互位置为 `gate.at - Capital.FEET`，偏移量是 `(0, 8)`。`SPAWN` 已经是玩家节点位置，联机出生偏移直接加在它上面。场景文件只提供入口，实际地面和建筑在运行时生成。修改 `assets/palace/capital.png` 不会改变当前主城。
 
-四人分图测试同时运行以下四个进程，检查三张地图并行、同图协作、异图隔离和分队回城。
+改完先跑 `capital`、`rooms`、`pixel_render` 和两组联机测试。验收时从四个朝向检查 10 个入口与 4 个出生位，再拉远到 0.385× 看河岸。主城和旷野的默认镜头均为 1×、45°。如果两地人物看起来不同，先比对镜头倍率、朝向、角色脚点和装备，再检查图集。
 
-```sh
-godot --headless --path . --script res://tests/check_lan_groups.gd -- host 24981
-godot --headless --path . --script res://tests/check_lan_groups.gd -- east 24981
-godot --headless --path . --script res://tests/check_lan_groups.gd -- west 24981
-godot --headless --path . --script res://tests/check_lan_groups.gd -- north 24981
-```
+### 渲染与素材
 
-## Windows 导出验证
+1. [PixelStage](tools/pixel/stage.gd) 是自动加载的纯 2D 渲染入口。[Lens](tools/pixel/lens.gd) 保存正逆变换。角色和景物的根点参与投影，`Upright` 保持立绘直立。碰撞、怪物、寻路和网络使用世界坐标。新增点击逻辑需把屏幕坐标反投影。
+2. 本地场景有三个 640 × 360 离屏视口。`Mirror` 画天空与倒影，`Waves` 画雨滴和脚步波纹，`Terrain` 合成地形和水面。UI 单独缩放。无图形模式和后台联机房间不会建立这套视口，改着色器后务必做图形测试。
+3. [Ground.ZONES](tools/pixel/ground.gd) 的顺序对应着色器里的区域编号。雨雪朝向由[降水脚本](tools/pixel/precipitation.gd)控制，落点再换算到世界中。排查水域时把 `PixelStage.debug_layer` 临时设为 `6`，红为水面、绿为石岸、蓝为积水及反光外缘，完成后恢复 `0`。
+4. 角色使用 [assets/pixel](assets/pixel/) 的正式图集。改动作同时检查[步态](tools/pixel/stride.gd)、[持械姿势](tools/combat/weapon_pose.gd)、[角色控制](tools/hero.gd)与[锁定](tools/combat/targeting.gd)。步速基准为 128 单位/秒，走跑画格和脚步声要与位移一致。修改攻击前摇时也要校对实际命中时刻、取消和连段衔接。
+5. [渲染与素材说明](docs/pixel-rendering.md)列出人物原画烘焙、八向透明静态帧、动作表导出和调试方法。音效由 [build_sound.py](tools/build_sound.py) 离线生成，75 个 WAV 由 [sound_bank.gd](tools/combat/sound_bank.gd) 引用。生成后重新导入并提交对应资源与 `.import`、`.uid`，不要提交 `.godot/`。旧版 `assets/palace`、`assets/tide`、`assets/pixels` 和 `assets/companion_walk` 已从正式导出中排除。
 
-安装匹配的 Godot 导出模板后，在仓库根目录用 PowerShell 运行以下命令。测试从构建目录读取单文件程序中的资源，避免源目录里的同名文件掩盖缺失资源。脚本使用内存中的测试进度，检查数据表、图集、着色器、音效及五个场景中的关键操作。
+### 地图、存档与联机
+
+| 模块 | 当前约定 | 修改时的风险 |
+| --- | --- | --- |
+| 旷野 | 入口只有 [wild.tscn](scenes/wild.tscn)。[Land](tools/world/land.gd) 按种子和世界坐标生成地貌，每区块 16 × 16 格，边长 256。旧的 `plain.tscn` 和 `forest.tscn` 已移除 | 改动地形公式会改变旧种子的地貌。保留渡口、负坐标跨块、栖息地、涨潮海岸拦截和临水禁积水检查 |
+| 区块 | [wild.gd](tools/world/wild.gd) 在单人或房主端取所有旷野玩家周围 5 × 5 区块的并集。[surface_window.gd](tools/world/surface_window.gd) 为本机提供 9 × 9 区块的环形地表纹理 | 生成精灵和绘制地表各自有范围。卸载区块不能计入击败、奖励或探索进度，客机不能重复生成野怪 |
+| 家园 | [Yard](tools/world/yard.gd) 定义 80 × 42 格含围墙的区域，原点 `(0, 48)`，每格 16 单位。可用范围 `gx=1…78`、`gy=1…40`，由原先 760 格扩到 3,120 格 | 保留旧格号。旧房变宽可能覆盖旧田，按原锚点优先选中。新放置才检查完整地基。改动 [home.gd](tools/home.gd) 后检查保存失败的撤销与 `row_changed`，避免删掉物件后留下影子或灯光 |
+| 固定镜头 | 安澜居和竞技场各自固定一屏，外围无水。家园地面按 1280 × 720 逻辑范围投影，演员倍率独立，农田每格在画框中为 8 × 8 像素 | 从固定场景回城要恢复原朝向和滚轮档位。不要将固定场景的 `frame_room()` 用到皇城或旷野 |
+| 局域网 | [session.gd](tools/lan/session.gd) 管房间、切图和分片，[world.gd](tools/lan/world.gd) 管各地图的玩家与快照，[replicas.gd](tools/lan/replicas.gd) 在客机回放精灵与特效 | 同一进程可能同时运行皇城和后台旷野。按所在地图查找对象，使用 `Lan.members()`。伤害和奖励由房主结算。变更网络数据时同步修改收发端、协议号和联机测试 |
+
+Windows 存档目录为 `%APPDATA%\WhaleRealm\`。替换版本前可备份整个目录，尤其是主存档和备用文件。键位、音量、分辨率和 UI 比例保存在 `controls.json`。
+
+- [GameState](tools/game_state.gd) 的存档版本为 **8**，包含 `world_seed`。旧进度保留精灵、装备、技能和家园格位。早期存档缺少武器字段时沿用木弓，新档默认长枪。旧版缺少种子时，首次成功保存后固定地貌。
+- 加载顺序是 `save.json`、`save.json.bak`、`save.json.tmp`。主档和备份都不存在时还会查找旧版目录。发现文件但全部无法读取时会保护原件。本次游戏不会覆盖原存档，先备份，再排查格式和目录权限。
+- 新增存档字段应同时检查 `_snapshot()`、`_valid_save()` 和 `_restore()`。联机时房主种子和时间只供房间使用，离房后应恢复玩家自己的本地数据。
+
+### 回归测试
+
+Windows 下建议使用 [tests/run.ps1](tests/run.ps1)。先完成资源导入，把下面的 `$godot` 换成本机 Godot 控制台可执行文件的路径。脚本为每个测试进程隔离存档，日志写入 `build/test-*/`。无参数时会运行全部常规测试，含双人和四人本机联机。发布包另行验证。
 
 ```powershell
-$buildDir = New-Item -ItemType Directory -Path build -Force
-$appFile = Join-Path $buildDir.FullName 'whale_realm.exe'
-$checkFile = (Resolve-Path -LiteralPath 'tests/check_release.gd').Path
-godot --headless --path . --export-release 'Windows Desktop' $appFile
-if ($LASTEXITCODE -ne 0) { throw '导出失败' }
-godot --headless --path $buildDir.FullName --main-pack $appFile --script $checkFile
-if ($LASTEXITCODE -ne 0) { throw '导出验证失败' }
+$godot = 'Godot_v4.7.2-stable_win64_console.exe'
+& $godot --headless --path . --import
+& ./tests/run.ps1 -Godot $godot
+& ./tests/run.ps1 -Godot $godot -Graphics -Suite capital,rooms,yard,pixel_render,watershed
+& ./tests/run.ps1 -Godot $godot -Graphics -Suite lan,lan_groups
 ```
 
-## 设计文档
+| 改动 | 建议优先执行的测试 |
+| --- | --- |
+| 入口、家园、相机 | `capital`、`rooms`、`yard`、`display`、`controls` |
+| 水岸、雪雨、声音 | `riverbank`、`watershed`、`weather`、`pixel_render`、`sound` |
+| 角色、战斗和养成 | `traveler`、`handling`、`weapons`、`player_skills`、`combat`、`trial`、`adventure` |
+| 伙伴与跨图同步 | `companion_walk`、`pet_styles`、`lan`、`lan_groups` |
 
-- [游戏框架总览](docs/鲸域-游戏框架总览.md)
-- [战斗模式设计](docs/战斗模式设计-v1.md)
-- [精灵战斗风格设计](docs/精灵战斗风格设计-v1.md)
-- [暂停菜单与改键实现记录](docs/暂停菜单与改键-落地记录.md)
+需要单项排查时，可在仓库根目录直接运行 `godot --headless --path . --script res://tests/check_capital.gd`。实际回读渲染缓冲时请去掉 `--headless`。手动启动联机测试时，每个角色各用一个进程，房主先启动。双人用 `check_lan.gd` 加 `-- host 24980`、`-- guest 24980`，四人用 `check_lan_groups.gd` 加 `-- host 24981`、`-- east 24981`、`-- west 24981`、`-- north 24981`。这些测试连接本机回环地址。交付前如有多台设备，再实测房间发现、手动加入和不同网卡下的连接。
+
+### Windows 导出
+
+安装与 Godot 版本匹配的 Windows 导出模板，使用仓库的 [Windows Desktop 预设](export_presets.cfg)。在仓库根目录执行以下 PowerShell 命令，沿用上面的 `$godot`。验证时工作目录指向构建目录，从包外指定 [check_release.gd](tests/check_release.gd)，以便暴露开发目录掩盖的漏打包问题。
+
+```powershell
+$dir = New-Item -ItemType Directory -Force -Path 'build/WhaleRealm-Pixel'
+$app = Join-Path $dir.FullName 'WhaleRealm.exe'
+$check = (Resolve-Path -LiteralPath 'tests/check_release.gd').Path
+& $godot --headless --path . --export-release 'Windows Desktop' $app
+if ($LASTEXITCODE -ne 0) { throw '导出失败' }
+& $godot --path $dir.FullName --main-pack $app --script $check
+if ($LASTEXITCODE -ne 0) { throw '发布包检查失败' }
+```
+
+`build/` 由 Git 忽略。分发时使用导出的程序，仓库保留源码、运行资源、测试与文档。

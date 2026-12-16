@@ -1,64 +1,17 @@
 extends RefCounted
-## 新图集的各帧按脚底对齐。水平镜像只用于左右对称的朝向。
+## 游戏和图鉴共用的像素配方缓存。每个形态只在首次出现时生成。
+const Equipment := preload("res://tools/pixel/equipment.gd")
+const Traveler := preload("res://tools/pixel/traveler.gd")
+const Stride := preload("res://tools/pixel/stride.gd")
+const Fauna := preload("res://tools/pixel/fauna.gd")
+const Cottage := preload("res://tools/pixel/cottage.gd")
+const Grove := preload("res://tools/pixel/grove.gd")
+const Relic := preload("res://tools/pixel/relic.gd")
+const DIRECTIONS := ["S","SE","E","NE","N","NW","W","SW"]
 
-const HERO_SHEET = preload("res://assets/tide/hero_steps.png")
-const HOME_SHEET = preload("res://assets/tide/homestead.png")
-const PET_SHEET = preload("res://assets/tide/companions.png")
-const REEF_SHEET = preload("res://assets/tide/reef.png")
-const REEF_REGIONS := {
-	"jelly": [Rect2(88, 124, 240, 234), Rect2(431, 65, 320, 325), Rect2(796, 9, 439, 399)],
-	"sandcrab": [Rect2(42, 542, 275, 204), Rect2(378, 482, 369, 282), Rect2(780, 430, 463, 350)]
-}
-const EQUIPMENT_REGIONS := {
-	"reef_helm": Rect2(53, 852, 291, 361),
-	"reef_mail": Rect2(396, 874, 390, 315),
-	"reef_boots": Rect2(852, 893, 368, 274)
-}
-const DIRECTIONS := ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
-const HERO_X := [154, 395, 630, 871]
-const HERO_FEET := [
-	[287, 287, 287, 287],
-	[577, 574, 577, 575],
-	[858, 858, 858, 860],
-	[1150, 1150, 1150, 1146],
-	[1452, 1452, 1452, 1452]
-]
-const FAMILIES := ["watercat", "emberfox", "grass", "rock", "treant"]
-const PET_REGIONS := [
-	[Rect2(78, 69, 189, 175), Rect2(391, 81, 202, 163), Rect2(722, 39, 158, 207),
-		Rect2(1037, 121, 180, 126), Rect2(1366, 39, 180, 206)],
-	[Rect2(48, 299, 246, 230), Rect2(361, 311, 262, 221), Rect2(693, 294, 194, 237),
-		Rect2(983, 333, 240, 196), Rect2(1317, 289, 266, 247)],
-	[Rect2(12, 579, 293, 327), Rect2(327, 585, 318, 320), Rect2(655, 569, 268, 336),
-		Rect2(944, 613, 319, 292), Rect2(1294, 569, 315, 337)]
-]
-
-const HOME_REGIONS := {
-	"house": Rect2(0, 7, 442, 432), "fence": Rect2(469, 149, 394, 260),
-	"flower": Rect2(915, 104, 369, 307), "tree": Rect2(1345, 0, 418, 440),
-	"farm": Rect2(22, 506, 400, 326), "growing": Rect2(460, 506, 400, 326),
-	"ripe": Rect2(911, 506, 400, 326), "fruit": Rect2(1380, 489, 326, 362)
-}
-
-const FACADES := {
-	"council": Rect2(0, 8, 439, 307), "watch": Rect2(457, 9, 377, 306),
-	"lab": Rect2(854, 9, 390, 307), "ear": Rect2(1271, 29, 401, 288),
-	"shop": Rect2(0, 356, 437, 247), "smith": Rect2(441, 320, 398, 283),
-	"home": Rect2(852, 363, 392, 242), "herb": Rect2(1262, 354, 410, 249),
-	"dock": Rect2(0, 649, 417, 267), "arena": Rect2(422, 630, 425, 289),
-	"fish": Rect2(862, 677, 371, 242), "guest": Rect2(1265, 655, 402, 262)
-}
-const LANDMARKS := {
-	"tower": Rect2(77, 0, 218, 392), "fountain": Rect2(380, 80, 328, 315),
-	"altar": Rect2(753, 34, 276, 361), "gate": Rect2(1055, 63, 376, 330),
-	"lamp": Rect2(114, 411, 170, 299), "bench": Rect2(383, 483, 313, 222),
-	"map": Rect2(739, 420, 301, 292), "seller": Rect2(1114, 415, 284, 301),
-	"keeper": Rect2(81, 722, 237, 361), "tide": Rect2(444, 740, 195, 332),
-	"bell": Rect2(726, 748, 317, 297), "fin": Rect2(1095, 750, 306, 305)
-}
-
-static var _hero_frames: SpriteFrames
-static var _portraits := {}
+static var _direction_sets := {}
+static var _pictures := {}
+static var _gaits := {}
 
 
 static func region(sheet: Texture2D, area: Rect2) -> AtlasTexture:
@@ -69,63 +22,129 @@ static func region(sheet: Texture2D, area: Rect2) -> AtlasTexture:
 	return texture
 
 
-static func hero_frame(row: int, column: int) -> AtlasTexture:
-	return region(HERO_SHEET, Rect2(HERO_X[column] - 78, HERO_FEET[row][column] - 254, 156, 260))
+static func traveler_cell(index: int) -> Texture2D:
+	if not _pictures.has(index):
+		var sheet: Texture2D = load("res://assets/pixel/traveler.png")
+		_pictures[index] = region(sheet, Traveler.area(index))
+	return _pictures[index]
 
 
-static func hero_frames() -> SpriteFrames:
-	if _hero_frames:
-		return _hero_frames
-	_hero_frames = SpriteFrames.new()
+static func hero_frame(row: int, column: int, layer := Traveler.UNARMED) -> Texture2D:
+	return traveler_cell(Traveler.cell(row, column, layer))
+
+
+static func lance_frame(index: int, flash := false) -> Texture2D:
+	var key := Vector2i(index, int(flash))
+	if not _pictures.has(key):
+		var sheet: Texture2D = load("res://assets/pixel/lance_flash.png" if flash else "res://assets/pixel/lance_body.png")
+		var tile := Vector2i(index % 8, index / 8) * Traveler.ATTACK_SIZE
+		_pictures[key] = region(sheet, Rect2i(tile, Traveler.ATTACK_SIZE))
+	return _pictures[key]
+
+
+static func hero_frames(view_offset := 0, lance := false) -> SpriteFrames:
+	var key := Vector2i(view_offset, int(lance))
+	if _direction_sets.has(key):
+		return _direction_sets[key]
+	var _hero_frames := SpriteFrames.new()
+	_direction_sets[key] = _hero_frames
 	_hero_frames.remove_animation("default")
 	for i in DIRECTIONS.size():
-		var row := mini(i, 8 - i)
-		var idle: String = "idle_" + DIRECTIONS[i]
-		var walking: String = "walk_" + DIRECTIONS[i]
-		_hero_frames.add_animation(idle)
-		_hero_frames.add_frame(idle, hero_frame(row, 1))
-		_hero_frames.add_animation(walking)
-		_hero_frames.set_animation_speed(walking, 8.0)
-		for col in 4:
-			_hero_frames.add_frame(walking, hero_frame(row, col))
+		var direction := posmod(i+view_offset,8)
+		var row := mini(direction,8-direction)
+		for clip in Stride.CLIPS:
+			var name: String = clip + "_" + DIRECTIONS[i]
+			_hero_frames.add_animation(name)
+			_hero_frames.set_animation_speed(name, Stride.FPS[clip])
+			_hero_frames.set_animation_loop(name, clip in Stride.LOOP)
+			for col in Stride.CLIPS[clip]:
+				_hero_frames.add_frame(name, hero_frame(row, col, int(lance)))
 	return _hero_frames
 
 
+## 将同一身体的 6 个实时构造姿态合并到一块显存，便于多只同族精灵批绘。
+static func gait(family: String, stage: int, span: int) -> Array[AtlasTexture]:
+	var key := "%s_%d_%d" % [family,stage,span]
+	if not _gaits.has(key):
+		var canvas := Image.create_empty(span * 6,span,false,Image.FORMAT_RGBA8)
+		for i in 6:
+			var body := Fauna.new(span,stage,i)
+			canvas.blit_rect(body.pose(family),Rect2i(0,0,span,span),Vector2i(span*i,0))
+		var atlas := ImageTexture.create_from_image(canvas)
+		var poses: Array[AtlasTexture] = []
+		for i in 6:
+			poses.append(region(atlas,Rect2(i*span,0,span,span)))
+		_gaits[key] = poses
+	return _gaits[key]
+
+
 static func portrait(family: String, stage := 0) -> Texture2D:
-	if REEF_REGIONS.has(family):
-		var form := clampi(stage, 0, 2)
-		var id := "%s_%d" % [family, form]
-		if not _portraits.has(id):
-			_portraits[id] = region(REEF_SHEET, REEF_REGIONS[family][form])
-		return _portraits[id]
-	var column := FAMILIES.find(family)
-	if column < 0:
+	if family not in Fauna.FAMILIES:
 		return null
-	var key := Vector2i(column, clampi(stage, 0, 2))
-	if not _portraits.has(key):
-		_portraits[key] = region(PET_SHEET, PET_REGIONS[key.y][key.x])
-	return _portraits[key]
-
-
-static func equipment_icon(id: String) -> Texture2D:
-	return region(REEF_SHEET, EQUIPMENT_REGIONS[id])
+	stage = clampi(stage,0,2)
+	return gait(family,stage,26+stage*7)[0]
 
 
 static func set_companion(sprite: Sprite2D, family: String, stage: int, span: float) -> void:
-	var texture := portrait(family, stage)
-	if not texture:
+	if family not in Fauna.FAMILIES:
 		return
-	sprite.texture = texture
-	var size := texture.get_size()
-	sprite.scale = Vector2.ONE * span / maxf(size.x, size.y)
-	sprite.position.y = 8.0 - sprite.scale.y * size.y * 0.5
+	sprite.texture = gait(family,clampi(stage,0,2),roundi(span))[0]
+	sprite.scale = Vector2.ONE
+	sprite.position.y = 8.0 - floorf(span*.5)
 
 
-static func home_icon(id: String) -> AtlasTexture:
-	return region(HOME_SHEET, HOME_REGIONS.get(id, HOME_REGIONS.fence))
+static func equipment_icon(id: String) -> Texture2D:
+	if not _pictures.has(id):
+		var icon: Image
+		match id:
+			"tide_core": icon = Relic.new(28,34).crystal()
+			"water_bolt","glow_bubble","seed_bolt": icon = Relic.new(14,14).projectile(id)
+			"wood_bow": icon = Equipment.new().bow()
+			"tide_sword": icon = Equipment.new().sword()
+			"twin_lance": icon = Equipment.new().lance()
+			"vista": icon = Relic.new(276,115).vista()
+			"seller","keeper": return traveler_cell(Traveler.NPC_START + int(id == "keeper"))
+			"farm","growing","ripe": icon = Relic.new(8,14).plot(id)
+			"house":
+				var house := home_icon("house").get_image()
+				icon = house.get_region(house.get_used_rect())
+			"fence": icon = Relic.new(8,12).fence()
+			"flower","tree","lamp":
+				var item := Grove.new(4).grow({"tree":"fir","flower":"flowers"}.get(id,id))
+				icon = item.get_region(item.get_used_rect())
+			_: icon = Relic.new().icon(id)
+		_pictures[id] = ImageTexture.create_from_image(icon)
+	return _pictures[id]
 
 
-static func harbor_icon(id: String) -> AtlasTexture:
-	if FACADES.has(id):
-		return region(load("res://assets/tide/harbor.png"), FACADES[id])
-	return region(load("res://assets/tide/landmarks.png"), LANDMARKS[id])
+static func home_icon(id: String) -> Texture2D:
+	if id=="house":
+		if not _pictures.has("cottage"):
+			_pictures.cottage = ImageTexture.create_from_image(Cottage.new().build())
+		return _pictures.cottage
+	if id=="tree":
+		if not _pictures.has("garden_fir"):
+			_pictures.garden_fir = ImageTexture.create_from_image(Grove.new(4).grow("fir"))
+		return _pictures.garden_fir
+	return equipment_icon(id)
+
+
+static func harbor_icon(id: String) -> Texture2D:
+	return equipment_icon(id)
+
+
+static func home_anchor(id: String, size: Vector2i) -> Vector2i:
+	var baseline := size.y-1
+	match id:
+		"farm","growing","ripe": baseline = 10
+		"house": return Cottage.ANCHOR
+		"tree": return Grove.ROOT
+		"fence": baseline = 9
+	return Vector2i(size.x/2,baseline)
+
+
+static func whale(frame := 0) -> Texture2D:
+	var id := "whale%d" % frame
+	if not _pictures.has(id):
+		_pictures[id] = ImageTexture.create_from_image(Relic.new(146,86).whale(frame))
+	return _pictures[id]

@@ -63,7 +63,7 @@ func _initialize() -> void:
 		var day := await _brightness()
 		_check(day > night + 0.10 and night > 0.07, "实机夜景变暗且仍可辨识")
 		sky.local_minutes = 1320
-	for zone in ["plain", "forest", "home", "arena", "city"]:
+	for zone in ["wild", "home", "arena", "city"]:
 		change_scene_to_file("res://scenes/" + zone + ".tscn")
 		await scene_changed
 		await process_frame

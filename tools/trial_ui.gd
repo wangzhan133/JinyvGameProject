@@ -4,7 +4,6 @@ extends CanvasLayer
 const UI := preload("res://tools/harbor_ui.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
 const Art := preload("res://tools/tide_art.gd")
-const WHALE = preload("res://assets/tide/whale_spirit.png")
 enum Page { CLOSED, CHOICES, EXIT, RESULT, REPORT }
 
 var page := Page.CLOSED
@@ -99,7 +98,7 @@ func _cancel_exit() -> void:
 func show_result(won: bool) -> void:
 	_show(Page.RESULT)
 	var pic := TextureRect.new()
-	pic.texture = Art.region(WHALE, Rect2(28, 70, 720, 385))
+	pic.texture = Art.whale()
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.position = Vector2(21, 24)

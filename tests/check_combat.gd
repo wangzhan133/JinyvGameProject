@@ -15,15 +15,15 @@ func _initialize() -> void:
 	_check(load("res://tools/combat/combat.gd") != null, "战斗反馈脚本可加载")
 	_check(load("res://tools/combat/telegraph.gd") != null, "预警脚本可加载")
 
-	var scene: Node = load("res://scenes/plain.tscn").instantiate()
+	var scene: Node = load("res://scenes/wild.tscn").instantiate()
 	root.add_child(scene)
 	await process_frame
 	await physics_frame
 
 	var player := scene.get_node_or_null("Player")
 	var pet := scene.get_node_or_null("Pet")
-	_check(player != null, "平原场景有 Player")
-	_check(pet != null, "平原场景有 Pet")
+	_check(player != null, "旷野场景有 Player")
+	_check(pet != null, "旷野场景有 Pet")
 	if player == null:
 		_finish()
 		return
@@ -35,7 +35,7 @@ func _initialize() -> void:
 	_check(float(player.get("tide")) == 0.0, "初始潮汐为 0")
 
 	var monsters := get_nodes_in_group("monsters")
-	_check(monsters.size() > 0, "平原刷出了怪（实际 %d 只）" % monsters.size())
+	_check(monsters.size() > 0, "旷野刷出了怪（实际 %d 只）" % monsters.size())
 	if monsters.size() > 0:
 		var m: Node = monsters[0]
 		_check(m.has_method("take_hit"), "怪有受击方法")

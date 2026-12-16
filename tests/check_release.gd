@@ -25,25 +25,50 @@ func _initialize() -> void:
 	for source in ["pets", "skills", "natures"]:
 		var path := "res://data/%s.json" % source
 		_check(JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary, "读取数据表 " + source)
+	var art = load("res://tools/tide_art.gd")
 	for family in PetData.families():
-		var sheet := "res://assets/companion_walk/%s.png" % family.id
-		_check(load(sheet) is Texture2D, "行走图集 " + family.id)
-	for resource in ["assets/palace/capital.png", "assets/tide/reef.png", "assets/tide/riverbank.png", "tools/riverbank.gdshader",
-			"assets/tide/wood_bow.png", "assets/tide/tide_sword.png", "tools/combat/weapon_pose.gd",
-			"assets/tide/whale_spirit.png", "assets/sound/whale.wav",
-			"assets/tide/satchel.png", "assets/tide/harbor_dawn.png"]:
-		_check(load("res://" + resource) != null, "加载 " + resource)
-	for area in ["city", "plain", "forest", "home", "arena"]:
+		var frames: Array = art.gait(family.id,0,32)
+		_check(frames.size()==6 and frames[0].atlas.get_width()==192, "生成行走帧 " + family.id)
+	for id in ["wood_bow","twin_lance","tide_sword","vista","ball","bag","reef_mail"]:
+		_check(art.equipment_icon(id) is Texture2D,"绘制 "+id)
+	for source in ["scenes/plain.tscn","scenes/forest.tscn","tools/pixel/artwork/motion.png","assets/palace/capital.png","assets/tide/wood_bow.png","assets/tide/riverbank.png",
+			"assets/pixels/tiles3.png","assets/pixels/tree/atk_01.png","assets/companion_walk/watercat.png"]:
+		_check(not ResourceLoader.exists("res://"+source),"已排除旧材质 "+source)
+	for resource in ["assets/pixel/traveler.png","assets/pixel/lance_body.png","assets/pixel/lance_flash.png",
+			"assets/pixel/tidelight.png","tools/pixel/stage.gd",
+			"tools/pixel/soil.gdshader","tools/pixel/firmament.gdshader","tools/pixel/sprite.gdshader",
+			"tools/pixel/wave.gdshader","tools/pixel/diamonds.gdshader","tools/pixel/courtyard.gd",
+			"tools/pixel/pavilion.gd","tools/pixel/cottage.gd","tools/world/yard.gd","tools/riverbank.gdshader",
+			"tools/sky_light.gdshader","tools/combat/weapon_pose.gd","assets/sound/whale.wav",
+			"tools/combat/targeting.gd","tools/pixel/traveler.gdshader","tools/pixel/present.gdshader",
+			"assets/sound/wade_1.wav","assets/sound/wade_2.wav","assets/sound/wade_3.wav",
+			"assets/sound/puddle_1.wav","assets/sound/puddle_2.wav","assets/sound/puddle_3.wav"]:
+		_check(load("res://" + resource)!=null,"加载 "+resource)
+	var sound := root.get_node("Combat")
+	_check(sound.CUES.size()==75,"正式音效库")
+	for id in sound.CUES:
+		var sample: AudioStreamWAV = sound.CUES[id]
+		_check(sample.mix_rate==44100 and sample.get_length()>.1 and
+				((id in sound.AIR)==(sample.loop_mode==AudioStreamWAV.LOOP_FORWARD)),"可播放 "+id)
+	_gs.world_seed = 19527
+	for area in ["city", "wild", "home", "arena"]:
 		if change_scene_to_file("res://scenes/%s.tscn" % area) != OK:
 			_check(false, "加载场景 " + area)
 			continue
 		await scene_changed
 		await physics_frame
 		_check(current_scene.has_node("Player"), "进入 " + area)
+		var stage := root.get_node("PixelStage")
+		_check(stage.zone==area and current_scene.get_node("Player").has_node("Upright"),"等距场景 "+area)
+		if DisplayServer.get_name()!="headless":
+			await RenderingServer.frame_post_draw
+			_check(stage._views.size()==3 and not stage._views.Terrain.get_texture().get_image().is_empty(),
+				"离屏渲染 "+area)
 		match area:
 			"city":
 				_check_harbor()
-			"plain", "forest":
+			"wild":
+				await _check_handling()
 				_check_field(area)
 			"home":
 				_check_farm()
@@ -56,6 +81,17 @@ func _initialize() -> void:
 				_press(KEY_M)
 				await scene_changed
 				_check(not paused and current_scene.name == "City", "回港恢复操作")
+	# 以真实时钟等待结算音播放完，避免主循环在音频线程还持有 WAV 时直接退出。
+	if DisplayServer.get_name()!="headless":
+		var until := Time.get_ticks_msec()+2500
+		for voice in sound._voices.values():
+			if voice is AudioStreamPlayer:
+				while voice.playing and Time.get_ticks_msec()<until:
+					await process_frame
+				_check(not voice.playing,"结算后音效正常结束")
+		sound.set_volume(0)
+		await create_timer(.12,true,false,true).timeout
+		_check(sound._air_voices.values().all(func(v): return not v.playing),"静音立即停止循环环境声")
 	print("[check_release] %d / %d %s" % [_checks - _failures, _checks, "PASS" if not _failures else "FAIL"])
 	quit(1 if _failures else 0)
 
@@ -87,14 +123,45 @@ func _check_harbor() -> void:
 	_press(KEY_ESCAPE)
 
 
+func _check_handling() -> void:
+	var stage := root.get_node("PixelStage")
+	var hero := current_scene.get_node("Player")
+	var original: String = _gs.equipped_weapon
+	_gs.equipped_weapon = "twin_lance"
+	var target := get_first_node_in_group("monsters") as Node2D
+	for enemy in get_nodes_in_group("monsters"):
+		enemy.set_physics_process(false)
+		enemy.position = hero.position + Vector2(250,250)
+	target.position = hero.position + Vector2(30,0)
+	var zoom: int = stage.lens.zoom_step
+	var event := InputEventMouseButton.new()
+	event.pressed = true
+	event.position = Vector2(320,190)
+	event.button_index = MOUSE_BUTTON_WHEEL_UP
+	root.push_input(event,true)
+	_check(stage.lens.zoom_step == zoom+1, "发布包接收滚轮缩放")
+	stage.lens.scroll(-1)
+	hero.external_move = Vector2.LEFT
+	await physics_frame
+	await physics_frame
+	_check(hero.velocity.x < 0. and hero.velocity.length() < hero.speed, "发布包起步逐步加速")
+	_check(hero.locked_enemy == target and hero.facing_vec.x > .99, "发布包后撤锁敌")
+	_check(hero._automatic and hero.weapon_pose.action == hero.weapon_pose.BASIC, "发布包近战自动起手")
+	hero.external_move = Vector2.ZERO
+	_gs.equipped_weapon = original
+
+
 func _check_field(area: String) -> void:
 	_check(current_scene.get_node("Player").max_hp == 103, "切图保留玩家技能 " + area)
 	var families := {}
+	var total := get_nodes_in_group("monsters").size()
 	for monster in get_nodes_in_group("monsters"):
 		families[monster.family_id] = true
 		monster.retire()
 	for family in ["jelly", "sandcrab"]:
-		_check(families.has(family) == (area == "plain"), "河滩栖息地 %s / %s" % [area, family])
+		_check(families.has(family), "河滩栖息地 %s / %s" % [area, family])
+	_check(current_scene.completed==int(total/6) and current_scene.progress==total%6,"完成探索")
+	current_scene._hunt_type=current_scene.Land.CRAB
 	_press(KEY_F)
 	_check(current_scene.hunt_started and current_scene.monsters_left == 1, "精英追猎 " + area)
 

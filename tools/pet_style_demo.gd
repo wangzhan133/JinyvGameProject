@@ -98,7 +98,7 @@ func _switch(i: int) -> void:
 		if off.length() < 95.0:
 			off = off.normalized() * 120.0 if off.length() > 1.0 else Vector2(120, 0)
 		_spawn_monster(player.position + off, int(ti))
-	Combat.popup_text(self, player.position + Vector2(0, -54),
+	Combat.popup_text(self, player.position,
 		"%s · %s" % [_names[i], _roles[i]], Color(0.75, 0.95, 1.0), 18)
 	if _banner:
 		_banner.text = "%s · %s" % [_names[i], _roles[i]]

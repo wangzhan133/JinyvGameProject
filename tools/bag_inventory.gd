@@ -58,15 +58,14 @@ static func title(id: String) -> String:
 
 
 static func effect(id: String) -> String:
+	if id in GameState.WEAPONS:
+		var weapon: Dictionary = GameState.WEAPONS[id]
+		return "基础攻击 %d 点，战技为%s" % [weapon.attack, weapon.skill]
 	match id:
 		"ball":
 			return "命中才消耗，投空自动飞回"
 		"fruit":
 			return "恢复 %d 点生命" % GameState.FRUIT_HEAL
-		"wood_bow":
-			return "基础攻击 18 点，战技为箭雨"
-		"tide_sword":
-			return "基础攻击 25 点，战技为回旋斩"
 		"jelly", "sandcrab":
 			return "潮鳞甲的专属打造材料"
 		_:
@@ -74,13 +73,13 @@ static func effect(id: String) -> String:
 
 
 static func source(id: String) -> String:
+	if id in GameState.WEAPONS:
+		return "初始武器 · 卸下后可徒手战斗"
 	match id:
 		"ball":
 			return "按 %s 投球，潮汐杂货可补给" % InputConfig.primary_text("catch")
 		"fruit":
 			return "按 %s 使用，每次冒险限用 1 个" % InputConfig.primary_text("heal")
-		"wood_bow", "tide_sword":
-			return "初始武器 · 卸下后可徒手战斗"
 		"jelly", "sandcrab":
 			return "%s · 击败%s掉落" % [GameState.REEF_RECIPE[id].area, PetData.get_family(id).name]
 		"reef_mail":

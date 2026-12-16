@@ -126,12 +126,8 @@ func _label(text: String, pos: Vector2, size: Vector2, fs: int, color: Color) ->
 	return l
 
 
-func _btn_style(bg: Color, border: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(3)
+func _btn_style(bg: Color, border: Color) -> StyleBoxTexture:
+	var sb := UI.box(bg,border,3)
 	sb.set_content_margin_all(3)
 	return sb
 
@@ -145,8 +141,8 @@ func _button(text: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
 	b.add_theme_font_size_override("font_size", 12)
 	b.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
 	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-	b.add_theme_stylebox_override("normal", _btn_style(Color(0.12, 0.16, 0.22, 0.98), Color(0.35, 0.55, 0.72, 0.8)))
-	b.add_theme_stylebox_override("hover", _btn_style(Color(0.18, 0.25, 0.34, 0.98), Color(0.55, 0.78, 0.95, 0.95)))
+	b.add_theme_stylebox_override("normal", _btn_style(UI.CARD, UI.EDGE))
+	b.add_theme_stylebox_override("hover", _btn_style(Color("275961"), UI.GOLD))
 	b.add_theme_stylebox_override("pressed", _btn_style(Color(0.08, 0.11, 0.16, 0.98), Color(0.55, 0.78, 0.95, 0.95)))
 	b.add_theme_stylebox_override("focus", _btn_style(Color(0.12, 0.16, 0.22, 0.98), Color(0.55, 0.78, 0.95, 0.95)))
 	b.pressed.connect(cb)
@@ -154,12 +150,7 @@ func _button(text: String, pos: Vector2, size: Vector2, cb: Callable) -> Button:
 
 
 func _panel_style(panel: Panel) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.075, 0.09, 0.13, 0.97)
-	sb.border_color = Color(0.35, 0.55, 0.72, 0.9)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(4)
-	panel.add_theme_stylebox_override("panel", sb)
+	panel.add_theme_stylebox_override("panel",UI.box(UI.INK,Color("b28a55"),5))
 
 
 func _build() -> void:
@@ -209,6 +200,7 @@ func _build() -> void:
 	_volume_label = _label("", Vector2(268, 12), Vector2(90, 20), 11, Color("9be8d8"))
 	_settings_panel.add_child(_volume_label)
 	_volume = HSlider.new()
+	UI.Enamel.slider(_volume)
 	_volume.position = Vector2(350, 9)
 	_volume.size = Vector2(167, 22)
 	_volume.step = 5
@@ -239,20 +231,20 @@ func _build() -> void:
 		var v := VBoxContainer.new()
 		v.custom_minimum_size = Vector2(248, 0)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.add_theme_constant_override("separation", 2)
+		v.add_theme_constant_override("separation", 1)
 		cols.add_child(v)
 		var start := col * half
 		var stop := mini(start + half, actions.size())
 		for i in range(start, stop):
 			var id := str(actions[i])
 			var row := HBoxContainer.new()
-			row.custom_minimum_size = Vector2(248, 24)
-			var name_label := _label(InputConfig.action_name(id), Vector2.ZERO, Vector2(100, 24), 10, Color(0.9, 0.94, 1.0))
-			name_label.custom_minimum_size = Vector2(100, 24)
+			row.custom_minimum_size = Vector2(248, 21)
+			var name_label := _label(InputConfig.action_name(id), Vector2.ZERO, Vector2(100, 21), 10, Color(0.9, 0.94, 1.0))
+			name_label.custom_minimum_size = Vector2(100, 21)
 			name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			var bind_btn := Button.new()
 			bind_btn.text = InputConfig.action_text(id)
-			bind_btn.custom_minimum_size = Vector2(140, 24)
+			bind_btn.custom_minimum_size = Vector2(140, 21)
 			bind_btn.add_theme_font_override("font", _font)
 			bind_btn.add_theme_font_size_override("font_size", 10)
 			bind_btn.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
@@ -278,6 +270,7 @@ func _build_scale_row() -> void:
 	UI.label(_settings_panel, Rect2(16, 69, 68, 28), "UI 缩放", 12)
 	UI.label(_settings_panel, Rect2(83, 69, 34, 28), "0.25", 10, UI.MUTED)
 	_scale_slider = HSlider.new()
+	UI.Enamel.slider(_scale_slider)
 	_scale_slider.position = Vector2(120, 70)
 	_scale_slider.size = Vector2(155, 26)
 	_scale_slider.min_value = InputConfig.MIN_UI_SCALE
@@ -395,7 +388,7 @@ func _on_resume() -> void:
 func _on_quit() -> void:
 	Lan.leave()
 	GameState.save()
-	get_tree().quit()
+	Combat.finish()
 
 
 func _on_settings() -> void:

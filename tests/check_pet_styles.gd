@@ -16,8 +16,8 @@ func _initialize() -> void:
 	for id in ["water_bolt", "tide_surge", "claw", "flame_dash", "rock_wall", "taunt", "earth_spikes", "seed_shot", "spore_trap"]:
 		_check(not SkillData.get_skill(id).is_empty(), "技能表有 %s" % id)
 
-	var scene: Node = load("res://scenes/plain.tscn").instantiate()
-	scene.encounter_seed = 101
+	var scene: Node = load("res://scenes/wild.tscn").instantiate()
+	scene.world_seed = 101
 	root.add_child(scene)
 	await process_frame
 	await physics_frame

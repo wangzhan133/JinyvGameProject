@@ -1,9 +1,10 @@
 extends RefCounted
 ## 鲸阙皇城的行囊、仓库、商店共用像素尺寸与配色。
 
-const INK := Color("102335")
-const CARD := Color("172f42")
-const EDGE := Color("345368")
+const Enamel := preload("res://tools/pixel/enamel.gd")
+const INK := Color("102730")
+const CARD := Color("183944")
+const EDGE := Color("48676e")
 const TEXT := Color("f0f5f4")
 const MUTED := Color("a6c2cd")
 const SEA := Color("77e3cd")
@@ -21,14 +22,8 @@ static func font() -> Font:
 	return _font
 
 
-static func box(fill: Color, border: Color, radius := 4) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	style.set_content_margin_all(2)
-	return style
+static func box(fill: Color, border: Color, weight := 4) -> StyleBoxTexture:
+	return Enamel.frame(fill,border,weight)
 
 
 static func rect(parent: Node, area: Rect2, color: Color) -> ColorRect:
@@ -56,7 +51,8 @@ static func modal(layer: CanvasLayer, size: Vector2) -> Panel:
 	# 遮罩独立覆盖整幅画面，只有内容面板围绕中心缩放。
 	var dim := rect(layer, Rect2(0, 0, 640, 360), Color(0.02, 0.06, 0.11, 0.65))
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	var panel := card(layer, Rect2(pos, size), INK, Color("558497"))
+	var panel := card(layer, Rect2(pos, size), INK, EDGE)
+	panel.add_theme_stylebox_override("panel",box(INK,Color("b28a55"),5))
 	DisplayConfig.adapt(panel)
 	panel.visibility_changed.connect(func(): dim.visible = panel.visible)
 	panel.hide()
@@ -93,9 +89,10 @@ static func button(parent: Node, area: Rect2, text: String, callback: Callable,
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	b.add_theme_color_override("font_disabled_color", Color("91a7b2"))
 	b.add_theme_stylebox_override("normal", box(Color("17494e"), SEA) if active else box(CARD, EDGE))
-	b.add_theme_stylebox_override("hover", box(Color("26566a"), SEA))
+	b.add_theme_stylebox_override("hover", box(Color("275961"), GOLD,5))
 	b.add_theme_stylebox_override("pressed", box(Color("173f4a"), SEA))
 	b.add_theme_stylebox_override("disabled", box(Color("152939"), Color("283f50")))
+	b.pressed.connect(Combat.cue.bind("ui"))
 	b.pressed.connect(callback)
 	parent.add_child(b)
 	return b

@@ -7,6 +7,12 @@ signal flooded
 const ATTACK := 1
 const DASH := 2
 const SKILL := 4
+const MANUAL_AIM := 8
+const INPUT_BLOCKED := 16
+const BUTTON_MASK := ATTACK | DASH | SKILL | MANUAL_AIM | INPUT_BLOCKED
+const Targeting := preload("res://tools/combat/targeting.gd")
+const ACCEL_SECONDS := .25
+const BRAKE_SECONDS := .14
 
 var inventory: Node
 var peer_id := 1
@@ -18,14 +24,16 @@ var display_balls := 0
 var _gear_health := 0
 var _gear_speed := 0
 var speed_scale := 1.0
+var _sound_take := 0
 var _dodge_healed := false
 
 @export var peaceful := false:
 	set(value):
 		peaceful = value
 		if value and is_node_ready():
+			locked_enemy = null
 			cancel_attack()
-@export var speed: float = 80.0
+@export var speed: float = preload("res://tools/pixel/stride.gd").BASE_SPEED
 @export var max_hp: float = 100.0
 @export var atk: float = 25.0
 @export var dash_speed: float = 320.0
@@ -34,9 +42,22 @@ var _dodge_healed := false
 
 var hp: float = 100.0
 var facing_vec := Vector2.DOWN
+var locked_enemy: Node2D:
+	get:
+		# 命中、抓捕或联机快照可能在两次物理步之间移除目标。
+		return locked_enemy if is_instance_valid(locked_enemy) and not locked_enemy.is_queued_for_deletion() else null
+var _automatic := false
+var _previous_position := Vector2.ZERO
+var _motion_end := Vector2.ZERO
+var _draw_position := Vector2.INF
 var _last_dir: int = 0
 var _attack_cd: float = 0.0
 var _queued_skill := Vector2.ZERO
+var _queued_tap := Vector2.ZERO
+var _was_attacking := false
+var _chain_time := 0.0
+var _next_cut := 0
+var stride := preload("res://tools/pixel/stride.gd").new()
 var _catch_cd: float = 0.0
 var _invuln: float = 0.0
 var _dash_t: float = 0.0
@@ -80,9 +101,17 @@ func _ready() -> void:
 	hp = max_hp
 	add_to_group("player")
 	_set_player_sprite()
+	var detail := ShaderMaterial.new()
+	detail.shader = preload("res://tools/pixel/traveler.gdshader")
+	anim.material = detail
+	weapon_pose.material = detail
 	weapon_pose.name = "WeaponPose"
 	weapon_pose.actor = anim
+	weapon_pose.scale = Vector2.ONE * Art.Traveler.WORLD_SCALE
+	weapon_pose.position = Art.Traveler.WORLD_OFFSET
 	add_child(weapon_pose)
+	var visuals := PixelStage.mount(self, [anim,weapon_pose])
+	visuals.draw.connect(_draw_shadow.bind(visuals))
 	inventory.weapon_changed.connect(_weapon_changed)
 	_face_direction()
 
@@ -99,33 +128,83 @@ func refresh_gear() -> void:
 	_gear_speed = movement
 
 
-func _draw() -> void:
-	draw_set_transform(Vector2(0, 11), 0.0, Vector2(1.0, 0.35))
-	draw_circle(Vector2.ZERO, 11.0, Color("0f1b2a50"))
+func _draw_shadow(visuals: Node2D) -> void:
+	visuals.draw_set_transform(Vector2(0,8),0.,Vector2(1.,.5))
+	visuals.draw_circle(Vector2.ZERO,12.,Color("0f1b2a50"))
 
 
 func _set_player_sprite() -> void:
-	anim.sprite_frames = Art.hero_frames()
-	anim.scale = Vector2.ONE * 0.20
-	anim.position = Vector2(0, -13)
+	anim.sprite_frames = Art.hero_frames(0, inventory.equipped_weapon == "twin_lance")
+	anim.scale = Vector2.ONE * Art.Traveler.WORLD_SCALE
+	anim.position = Art.Traveler.WORLD_OFFSET + (Vector2(Art.Traveler.SIZE) * .5 - Art.Traveler.ORIGIN) * anim.scale
 	anim.play("idle_S")
 	anim.frame_changed.connect(_face_direction)
 
 
+var _view_offset := 0
+var _locked_view_dir := -1
+
+
+func update_bearing(angle: float, pitch := .5) -> void:
+	weapon_pose.set_bearing(angle,pitch)
+	var step := posmod(-roundi(angle / (PI * 0.25)),8)
+	# 等距投影压缩纵轴。锁定时先投影朝向，再选身体和武器共用的八向格。
+	if locked_enemy and not anim.animation.begins_with("dash_") and not facing_vec.is_zero_approx():
+		var look := weapon_pose.screen_direction(facing_vec)
+		if _locked_view_dir < 0 or look.dot(_dir_vec(_locked_view_dir)) < cos(PI/8.+.045):
+			_locked_view_dir = weapon_pose.facing_index(look)
+		step = posmod(_locked_view_dir-_last_dir,8)
+	else:
+		_locked_view_dir = -1
+	if step == _view_offset:
+		return
+	_view_offset = step
+	_refresh_frames()
+
+
+func _refresh_frames() -> void:
+	var state := anim.animation
+	var frame := anim.frame
+	var progress := anim.frame_progress
+	anim.sprite_frames = Art.hero_frames(_view_offset, inventory.equipped_weapon == "twin_lance")
+	anim.play(state)
+	anim.set_frame_and_progress(frame,progress)
+	_face_direction()
+
+
 func _face_direction() -> void:
-	anim.flip_h = _last_dir > 4
-	if _last_dir == 0 or _last_dir == 4:
-		anim.flip_h = anim.frame >= 2
-	weapon_pose.carry(inventory.equipped_weapon, _last_dir, _sprite_column())
+	var direction := posmod(_last_dir+_view_offset,8)
+	anim.flip_h = direction > 4
+	weapon_pose.carry(inventory.equipped_weapon, direction, _sprite_column())
 
 
 func _sprite_column() -> int:
-	return anim.frame if anim.animation.begins_with("walk_") else 1
+	return Art.Stride.column(anim.animation, anim.frame)
+
+
+## 朝向变化保留步幅。客户端按房主的动作和帧内进度播放，旋转镜头只换朝向图集。
+func show_motion(clip: String, at := -1.0) -> void:
+	if not Art.Stride.CLIPS.has(clip):
+		return
+	if clip not in ["walk", "run"]:
+		anim.speed_scale = 1.
+	var name := StringName(clip + "_" + DIR_NAMES[_last_dir])
+	if anim.animation != name:
+		var same := anim.animation.begins_with(clip + "_")
+		var frame := anim.frame
+		var progress := anim.frame_progress
+		anim.play(name)
+		if same:
+			anim.set_frame_and_progress(frame, progress)
+	if at >= 0.:
+		var last := anim.sprite_frames.get_frame_count(name) - 1
+		anim.set_frame_and_progress(mini(floori(at), last), minf(1., at - mini(floori(at), last)))
+	_face_direction()
 
 
 func _weapon_changed() -> void:
 	cancel_attack()
-	_face_direction()
+	_refresh_frames()
 
 
 # ---------------------------------------------------------------- 受击 / 潮汐
@@ -141,19 +220,24 @@ func take_damage(dmg: float) -> void:
 		shield -= absorbed
 		real -= absorbed
 		if absorbed > 0.0:
-			Combat.popup_text(get_parent(), global_position + Vector2(0, -30),
+			Combat.popup_text(get_parent(), global_position,
 				"格挡", Color(0.75, 0.9, 1.0), 11)
 	if real > 0.0:
 		Combat.cue("hurt", self)
 		damage_taken += minf(real, hp)
 		hp = maxf(hp - real, 0.0)
-		Combat.damage_number(get_parent(), global_position + Vector2(0, -18), real, "player")
+		Combat.damage_number(get_parent(), global_position, real, "player")
 	Combat.flash(self, Color(2.6, 0.8, 0.8), 0.1)
 	Combat.shake(_camera(), 3.0, 0.14)
 	if hp > 0.0:
+		if real > 0.0 and not is_dodging():
+			show_motion(stride.play("hurt"))
 		add_tide(5.0)
 	else:
+		locked_enemy = null
 		cancel_attack()
+		velocity = Vector2.ZERO
+		show_motion(stride.play("down"))
 		if Lan.in_field(get_parent()):
 			revive_time = 8.0
 			_dash_t = 0.0
@@ -171,6 +255,7 @@ func take_damage(dmg: float) -> void:
 			hp = max_hp
 			tide = 0.0
 			flood_t = 0.0
+			show_motion(stride.play("rise"))
 
 
 func heal(amount: float) -> void:
@@ -179,7 +264,7 @@ func heal(amount: float) -> void:
 	var recovered := minf(max_hp - hp, amount)
 	if recovered > 0.0:
 		hp += recovered
-		Combat.damage_number(get_parent(), global_position + Vector2(0, -32), recovered, "heal")
+		Combat.damage_number(get_parent(), global_position, recovered, "heal")
 
 
 func _use_fruit() -> void:
@@ -189,6 +274,7 @@ func _use_fruit() -> void:
 	elif hp >= max_hp:
 		notice = "生命已满"
 	elif inventory.use_fruit():
+		Combat.cue("heal",self)
 		used_fruit = true
 		heal(GameState.FRUIT_HEAL)
 		if peer_id != 1:
@@ -196,7 +282,7 @@ func _use_fruit() -> void:
 		return
 	else:
 		notice = "暂无潮露果 · 药草堂可购买"
-	Combat.popup_text(get_parent(), position + Vector2(-28, -36), notice, Color("ffda98"), 11)
+	Combat.popup_text(get_parent(), position, notice, Color("ffda98"), 11)
 
 
 func is_dodging() -> bool:
@@ -217,7 +303,7 @@ func on_perfect_dodge() -> void:
 		heal(5.0)
 	add_tide(15.0)
 	_combat_t = 6.0
-	Combat.popup_text(get_parent(), global_position + Vector2(0, -26),
+	Combat.popup_text(get_parent(), global_position,
 		"闪避!", Color(0.55, 0.95, 1.0), 12)
 	Combat.hitstop(0.1)
 	Combat.shake(_camera(), 2.0, 0.1)
@@ -257,14 +343,14 @@ func on_monster_killed() -> void:
 
 
 func in_combat() -> bool:
-	return in_trial or _combat_t > 0.0
+	return in_trial or _combat_t > 0.0 or Targeting.live(locked_enemy)
 
 
 # ---------------------------------------------------------------- 主循环
 
 func read_move() -> Vector2:
 	if external_move != Vector2.ZERO:
-		return external_move.normalized()
+		return external_move.limit_length()
 	var movement := Vector2.ZERO
 	if InputConfig.is_pressed("move_left"):
 		movement.x -= 1
@@ -274,18 +360,94 @@ func read_move() -> Vector2:
 		movement.y -= 1
 	if InputConfig.is_pressed("move_down"):
 		movement.y += 1
-	return movement.normalized()
+	return get_canvas_transform().affine_inverse().basis_xform(movement).normalized()
 
 
 func read_buttons() -> int:
 	var buttons := 0
 	if InputConfig.is_pressed("attack"):
 		buttons |= ATTACK
+		var mouse := int(InputConfig.bindings.attack.mouse)
+		if mouse > 0 and Input.is_mouse_button_pressed(mouse):
+			buttons |= MANUAL_AIM
 	if InputConfig.is_pressed("dash"):
 		buttons |= DASH
 	if InputConfig.is_pressed("skill"):
 		buttons |= SKILL
+	if external_aim != Vector2.INF:
+		buttons |= MANUAL_AIM
 	return buttons
+
+
+func visual_position() -> Vector2:
+	# 只在连续的物理步之间补画，传送、切图和联机快照已经有各自的位置。
+	if not is_physics_processing() or global_position != _motion_end:
+		_draw_position = global_position
+	elif not get_tree().paused or not _draw_position.is_finite():
+		_draw_position = _previous_position.lerp(_motion_end, Engine.get_physics_interpolation_fraction())
+	return _draw_position
+
+
+func _move_body() -> void:
+	_previous_position = global_position
+	move_and_slide()
+	# 普通移动、自动朝向下的后撤和闪避共用海岸线。滑过坡面时保留沿岸的速度。
+	var field := get_parent()
+	if field and field.has_method("constrain_travel"):
+		var safe: Vector2 = field.constrain_travel(_previous_position,global_position)
+		if safe!=global_position:
+			global_position = safe
+			velocity = (safe-_previous_position)/maxf(.00001,get_physics_process_delta_time())
+	_motion_end = global_position
+
+
+func _steer(input: Vector2, delta: float) -> void:
+	var top := speed * (1.2 if flood_t > 0.0 else 1.0)
+	var target := input.limit_length() * top
+	var braking := input.is_zero_approx() or velocity.dot(target) < 0.
+	var rate := top / (BRAKE_SECONDS if braking else ACCEL_SECONDS)
+	velocity = velocity.move_toward(target, rate * delta)
+
+
+func _lock_direction() -> Vector2:
+	if Targeting.live(locked_enemy):
+		return global_position.direction_to(locked_enemy.global_position)
+	return Vector2.ZERO
+
+
+func _combat_aim(buttons: int) -> Vector2:
+	var locked := _lock_direction()
+	return _aim_dir() if buttons & MANUAL_AIM or locked.is_zero_approx() else locked
+
+
+func _can_auto_attack() -> bool:
+	if not Targeting.live(locked_enemy) or _catch_cd > 0. or _queued_skill != Vector2.ZERO:
+		return false
+	if not in_trial and locked_enemy == Lan.marks(get_parent()).marked_monster and locked_enemy.hp <= 1.:
+		return false
+	return Targeting.in_reach(weapon_pose.weapon, locked_enemy.global_position - global_position, locked_enemy.hit_radius)
+
+
+func _move_and_face(input: Vector2, delta: float, blocked: bool) -> void:
+	if blocked:
+		velocity = Vector2.ZERO
+	else:
+		_steer(input, delta)
+	_move_body()
+	locked_enemy = null if peaceful or _returning or hp <= 0. or blocked else Targeting.pick(
+		self, Lan.members(self, "monsters"), Lan.marks(get_parent()).marked_monster)
+	var look := _lock_direction()
+	if look.is_zero_approx():
+		look = input
+	if not look.is_zero_approx():
+		facing_vec = look.normalized()
+		if not locked_enemy or facing_vec.dot(_dir_vec(_last_dir)) < cos(PI/8.+.045):
+			_dir8(facing_vec)
+	# 撞墙停步，沿墙滑动或加速时按实际速度调整腿部循环，不改变攻击和闪避时序。
+	var walking := input if velocity.length_squared()>.25 else Vector2.ZERO
+	var clip := stride.step(delta, walking, flood_t > 0., locked_enemy != null)
+	anim.speed_scale = Art.Stride.rate(clip,velocity,facing_vec)
+	show_motion(clip)
 
 
 func _physics_process(delta: float) -> void:
@@ -294,9 +456,11 @@ func _physics_process(delta: float) -> void:
 		if revive_time == 0.0:
 			hp = max_hp * 0.5
 			_invuln = 1.5
+			show_motion(stride.play("rise"))
 		return
 	_invuln = maxf(_invuln - delta, 0.0)
 	_attack_cd = maxf(_attack_cd - delta, 0.0)
+	_chain_time = maxf(_chain_time - delta, 0.)
 	_catch_cd = maxf(_catch_cd - delta, 0.0)
 	_dash_cd = maxf(_dash_cd - delta, 0.0)
 	_skill_cd = maxf(_skill_cd - delta, 0.0)
@@ -316,11 +480,13 @@ func _physics_process(delta: float) -> void:
 	if _dash_t > 0.0:
 		_dash_t = maxf(_dash_t - delta, 0.0)
 		velocity = _dash_dir * dash_speed
-		move_and_slide()
+		_move_body()
+		if _dash_t <= 0.:
+			velocity = Vector2.ZERO
 		return
 
 	var input := Vector2.ZERO
-	var buttons := 0
+	var buttons := INPUT_BLOCKED
 	if peer_id != 1:
 		if Time.get_ticks_msec() - net_input_time < 300:
 			input = net_move
@@ -329,18 +495,16 @@ func _physics_process(delta: float) -> void:
 		input = read_move()
 		buttons = read_buttons()
 
-	var spd := speed * (1.2 if flood_t > 0.0 else 1.0)
-	if input != Vector2.ZERO:
-		input = input.normalized()
-		facing_vec = input
-		var dir := _dir8(input)
-		anim.play("walk_" + DIR_NAMES[dir])
-	else:
-		anim.play("idle_" + DIR_NAMES[_last_dir])
-	_face_direction()
-
-	velocity = input * spd
-	move_and_slide()
+	var blocked := (buttons & INPUT_BLOCKED) != 0
+	if blocked:
+		input = Vector2.ZERO
+		buttons = 0
+		_queued_skill = Vector2.ZERO
+		_queued_tap = Vector2.ZERO
+		_was_attacking = false
+		if _automatic and weapon_pose.action == weapon_pose.BASIC:
+			cancel_attack()
+	_move_and_face(input, delta, blocked)
 
 	if buttons & DASH and _dash_cd <= 0.0:
 		try_dash(input)
@@ -348,18 +512,33 @@ func _physics_process(delta: float) -> void:
 	if peaceful or _dash_t > 0.0 or _returning:
 		return
 	_advance_attack(delta)
-	if hp <= 0 or peaceful or _returning:
+	if hp <= 0 or peaceful or _returning or blocked:
 		return
 	# 按住普攻时仍可在收招前按战技，记住按键瞬间的目标方向。
 	if buttons & SKILL and _skill_cd <= 0.0 and _queued_skill == Vector2.ZERO:
-		_queued_skill = _aim_dir()
-	if weapon_pose.action != weapon_pose.IDLE:
+		_queued_skill = _combat_aim(buttons)
+		_queued_tap = Vector2.ZERO
+	# 在收招前的 0.16 秒允许提前轻点一次。按住沿用原间隔，不会在松手后多打一下。
+	var attacking := (buttons & ATTACK) != 0
+	if attacking and not _was_attacking and _attack_cd > 0. and _attack_cd <= .16 and _queued_skill == Vector2.ZERO:
+		_queued_tap = _combat_aim(buttons)
+	_was_attacking = attacking
+	if _queued_skill != Vector2.ZERO and weapon_pose.action == weapon_pose.BASIC \
+			and weapon_pose.elapsed >= weapon_pose.contact_time() + .065:
+		weapon_pose.stop()
+	var manual := attacking or _queued_tap != Vector2.ZERO
+	var auto := not manual and _attack_cd <= 0. and _can_auto_attack()
+	var follow := (manual or auto) and _attack_cd <= 0. and weapon_pose.can_link()
+	if weapon_pose.action != weapon_pose.IDLE and not follow:
 		return
 	if _queued_skill != Vector2.ZERO:
 		_use_skill(_queued_skill)
 		_queued_skill = Vector2.ZERO
-	elif buttons & ATTACK and _attack_cd <= 0.0:
-		_attack_at(_aim_dir())
+	elif manual and _attack_cd <= 0.0:
+		_attack_at(_queued_tap if _queued_tap != Vector2.ZERO else _combat_aim(buttons))
+		_queued_tap = Vector2.ZERO
+	elif auto:
+		_attack_at(_lock_direction(), true)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -368,9 +547,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	for action in ["pet_cmd", "mark", "catch", "heal"]:
 		if not InputConfig.pressed_event(event, action):
 			continue
-		var point := get_global_mouse_position()
+		var cursor := get_viewport().get_mouse_position()
 		if event is InputEventMouseButton:
-			point = get_canvas_transform().affine_inverse() * event.position
+			cursor = event.position
+		var point := PixelStage.aim_point(self,cursor)
 		if Lan.is_guest():
 			Lan.send_action(action, point)
 		else:
@@ -409,6 +589,8 @@ func try_dash(dir: Vector2) -> void:
 	_dash_cd = dash_cd_max
 	_invuln = maxf(_invuln, 0.18)
 	Combat.cue("dash", self)
+	_dir8(_dash_dir)
+	show_motion(stride.play("dash"))
 	_spawn_afterimage()
 
 
@@ -425,13 +607,17 @@ func _spawn_afterimage() -> void:
 	shadow.global_position = global_position
 	var s := Sprite2D.new()
 	s.texture = tex
+	s.material = anim.material
 	s.scale = anim.scale
 	s.flip_h = anim.flip_h
 	s.position = anim.position
 	shadow.add_child(s)
 	var previous := WeaponPose.new()
+	previous.material = weapon_pose.material
 	shadow.add_child(previous)
-	previous.carry(weapon_pose.weapon, _last_dir, _sprite_column())
+	previous.transform = weapon_pose.transform
+	previous.carry(weapon_pose.weapon, weapon_pose.display_dir, _sprite_column())
+	PixelStage.mount(shadow,[s,previous]).set_meta("effect",true)
 	var tw := shadow.create_tween()
 	tw.tween_property(shadow, "modulate:a", 0.0, 0.28)
 	tw.tween_callback(shadow.queue_free)
@@ -440,7 +626,12 @@ func _spawn_afterimage() -> void:
 # ---------------------------------------------------------------- 攻击 / 技能
 
 func cancel_attack() -> void:
+	_automatic = false
 	_queued_skill = Vector2.ZERO
+	_queued_tap = Vector2.ZERO
+	_next_cut = 0
+	_chain_time = 0.
+	_was_attacking = false
 	if weapon_pose.action == weapon_pose.SPECIAL and weapon_pose.elapsed < weapon_pose.contact_time():
 		_skill_cd = 0.0
 	weapon_pose.stop()
@@ -452,7 +643,7 @@ func _aim_dir() -> Vector2:
 		var ea := external_aim.normalized()
 		if ea != Vector2.ZERO:
 			return ea
-	var mp := get_global_mouse_position()
+	var mp := PixelStage.aim_point(self,get_viewport().get_mouse_position())
 	var d := mp - global_position
 	if d.length() >= 4.0:
 		return d.normalized()
@@ -471,9 +662,13 @@ func skill_cooldown() -> float:
 	return maxf(1.0, skill_interval - (1.0 if inventory.player_skills.mastered("power") else 0.0))
 
 
-func _attack_at(dir: Vector2) -> void:
+func _attack_at(dir: Vector2, automatic := false) -> void:
 	if _begin_attack(weapon_pose.BASIC, dir):
-		_attack_cd = 0.5 if weapon_pose.weapon == "wood_bow" else 0.4
+		_automatic = automatic
+		if weapon_pose.weapon == "twin_lance":
+			_attack_cd = WeaponPose.LANCE_LINK[weapon_pose.cut] / WeaponPose.LANCE_FPS
+		else:
+			_attack_cd = 0.5 if weapon_pose.weapon == "wood_bow" else 0.4
 
 
 func _use_skill(dir := Vector2.ZERO) -> void:
@@ -482,16 +677,27 @@ func _use_skill(dir := Vector2.ZERO) -> void:
 
 
 func _begin_attack(kind: int, dir: Vector2) -> bool:
-	if peaceful or _dash_t > 0 or _returning or hp <= 0 or weapon_pose.action != weapon_pose.IDLE:
+	if peaceful or _dash_t > 0 or _returning or hp <= 0:
 		return false
+	if weapon_pose.can_link() and _attack_cd <= 0.:
+		weapon_pose.stop()
+	if weapon_pose.action != weapon_pose.IDLE:
+		return false
+	_automatic = false
 	_combat_t = 6.0
 	facing_vec = (dir if dir != Vector2.ZERO else facing_vec).normalized()
 	# 移动中由攻击层单独朝向目标。切换底层 walk 动画会让侧移连击不断重置脚步。
 	if velocity.is_zero_approx():
 		_dir8(facing_vec)
-		anim.play("idle_" + DIR_NAMES[_last_dir])
-		_face_direction()
-	weapon_pose.pose_at(kind, facing_vec, 0)
+		show_motion(stride.play("idle"))
+	var cut := 0
+	if weapon_pose.weapon in ["tide_sword", "twin_lance"] and _chain_time > 0.:
+		# 上挑后接 E，直接从抬高的握点进入回旋。每种回旋共用伤害、冷却和判定。
+		cut = _next_cut if kind == weapon_pose.BASIC else int(_next_cut == 0 or weapon_pose.weapon == "twin_lance")
+	weapon_pose.pose_at(kind, facing_vec, 0, cut)
+	if kind == weapon_pose.SPECIAL:
+		_chain_time = 0.
+		_next_cut = 0
 	return true
 
 
@@ -502,12 +708,20 @@ func _advance_attack(delta: float) -> void:
 		return
 	var special := kind == weapon_pose.SPECIAL
 	var bow := weapon_pose.weapon == "wood_bow"
+	var take := weapon_pose.cut
+	if bow or weapon_pose.weapon=="none":
+		take = _sound_take
+		_sound_take = (_sound_take+1)%4
+	Combat.cue(Combat.Bank.strike(weapon_pose.weapon,special,take),self)
 	var dir := weapon_pose.aim
 	var mult := damage_scale()
+	if not special and weapon_pose.weapon in ["tide_sword", "twin_lance"]:
+		_next_cut = (weapon_pose.cut + 1) % 4
+		_chain_time = .84 if weapon_pose.weapon == "twin_lance" else .54
 	if special:
 		Combat.shake(_camera(), 2.5, 0.12)
-		Combat.popup_text(get_parent(), global_position + Vector2(0, -38),
-			"箭雨" if bow else "回旋斩", Color(0.95, 0.9, 0.6), 12)
+		Combat.popup_text(get_parent(), global_position,
+			GameState.WEAPONS.get(weapon_pose.weapon, {"skill":"回旋斩"}).skill, Color(0.95, 0.9, 0.6), 12)
 	if bow:
 		if special:
 			for i in range(-2, 3):
@@ -515,18 +729,19 @@ func _advance_attack(delta: float) -> void:
 		else:
 			_spawn_arrow(dir, 18.0 * mult)
 		return
-	var center := global_position if special else global_position + dir * 22.0
-	var radius := 34.0 if special else 14.0
 	var damage := atk * mult * (1.2 if special else 1.0)
 	for m in Lan.members(self, "monsters"):
-		if is_instance_valid(m) and m.global_position.distance_to(center) < radius + float(m.hit_radius):
+		if Targeting.live(m) and Targeting.touches(weapon_pose.weapon,
+				m.global_position - global_position, m.hit_radius, dir, special):
 			_melee_hit(m, damage)
 
 
 func _melee_hit(enemy: Node2D, damage: float) -> void:
 	if enemy.is_queued_for_deletion():
 		return
-	enemy.take_hit(damage, global_position)
+	if _automatic and not in_trial and enemy == Lan.marks(get_parent()).marked_monster and enemy.hp <= 1.:
+		return
+	enemy.take_hit(damage, global_position, _automatic)
 	add_tide(4.0)
 	if enemy.get("family_id") == "sandcrab" and not enemy.is_queued_for_deletion():
 		take_damage(damage * 0.3)
@@ -546,7 +761,7 @@ func _spawn_arrow(dir: Vector2, dmg: float) -> void:
 func _cycle_pet_cmd() -> void:
 	pet_cmd = (pet_cmd + 1) % PET_CMDS.size()
 	var colors := [Color(0.75, 0.92, 1.0), Color(1.0, 0.72, 0.5), Color(0.7, 1.0, 0.7)]
-	Combat.popup_text(get_parent(), global_position + Vector2(0, -34),
+	Combat.popup_text(get_parent(), global_position,
 		"宠物：" + PET_CMDS[pet_cmd], colors[pet_cmd], 12)
 
 
@@ -573,13 +788,15 @@ func _toggle_mark(mp: Vector2) -> void:
 
 func _catch() -> void:
 	if in_trial:
-		Combat.popup_text(get_parent(), position + Vector2(-24, -36), "竞技场仅可集火", Color("ffda98"), 11)
+		Combat.popup_text(get_parent(), position, "竞技场仅可集火", Color("ffda98"), 11)
 		return
 	if inventory.available_balls() <= 0:
-		Combat.popup_text(get_parent(), global_position + Vector2(-20, -28),
+		Combat.popup_text(get_parent(), global_position,
 			"球用完了 · 回城补给", Color(1.0, 0.84, 0.5), 11)
 		return
 	_catch_cd = 1.5
+	if _automatic and weapon_pose.action == weapon_pose.BASIC:
+		cancel_attack()
 	_throw_ball(_aim_dir())
 
 

@@ -70,7 +70,7 @@ func _saves() -> void:
 	p.gain(108)
 	gs.learn_skill("guard", 1)
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(gs._snapshot()))
-	_check(saved.version == 7 and saved.keep == "legacy" and gs._valid_save(saved), "升级存档格式，保留扩展字段")
+	_check(saved.version==gs.SAVE_VERSION and saved.world_seed==gs.world_seed and saved.keep == "legacy" and gs._valid_save(saved), "升级存档格式，保留扩展字段")
 	gs._restore({"caught": []})
 	_check(p.level == 1 and p.points == 0 and p.spent() == 0, "无技能记录时清空旧状态")
 	gs._restore(saved)
@@ -103,7 +103,7 @@ func _saves() -> void:
 
 func _adventure() -> void:
 	gs._restore({"caught": [], "balls": 3})
-	change_scene_to_file("res://scenes/plain.tscn")
+	change_scene_to_file("res://scenes/wild.tscn")
 	await scene_changed
 	hero = current_scene.get_node("Player")
 	var monsters := get_nodes_in_group("monsters")
@@ -172,7 +172,7 @@ func _interface() -> void:
 	for path in Growth.PATHS:
 		for i in Growth.TIERS:
 			gs.learn_skill(path, i + 1)
-	change_scene_to_file("res://scenes/forest.tscn")
+	change_scene_to_file("res://scenes/wild.tscn")
 	await scene_changed
 	hero = current_scene.get_node("Player")
 	for m in get_nodes_in_group("monsters"):

@@ -10,7 +10,7 @@ const Growth := preload("res://tools/player_skills.gd")
 enum Page { PETS, EQUIPMENT, ITEMS, DEX, ALL, SKILLS }
 const TABS := {Page.ALL: "全部", Page.EQUIPMENT: "装备", Page.ITEMS: "道具", Page.PETS: "精灵", Page.DEX: "图鉴"}
 const HABITATS := {
-	"watercat": "平原、树林", "emberfox": "平原", "grass": "树林", "rock": "平原", "treant": "树林"
+	"watercat": "平原、森林、丛林", "emberfox": "平原、沙漠", "grass": "平原、森林、丛林", "rock": "平原、沙漠", "treant": "森林、丛林"
 }
 
 var _panel: Panel
@@ -31,7 +31,7 @@ var _selected := 0
 var _pending_release := -1
 var _confirm_until := 0
 var _equip_slot := "weapon"
-var _item := "wood_bow"
+var _item := ""
 var _empty_slot := ""
 var _cells := {}
 var _equip_button: Button
@@ -41,6 +41,7 @@ var _dex_index := 0
 
 
 func _ready() -> void:
+	_item = GameState.equipped_weapon
 	_panel = UI.modal(self, Vector2(624, 344))
 	_panel.add_theme_stylebox_override("panel", Style.box(Style.INK, Color("d69955"), 5))
 	UI.rect(_panel, Rect2(4, 3, 616, 1), Color("754423"))
@@ -239,14 +240,18 @@ func _character_page() -> void:
 	var weapon: Dictionary = GameState.WEAPONS.get(GameState.equipped_weapon, {"name": "徒手", "skill": "回旋斩"})
 	Style.label(_profile, Rect2(185, 3, 95, 27), "%s · %s" % [weapon.name, weapon.skill], 11, Style.TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 	Style.frame(_profile, Rect2(7, 32, 278, 117), Style.DARK)
-	UI.icon(_profile, Rect2(8, 33, 276, 115), Style.HARBOR)
-	UI.icon(_profile, Rect2(107, 40, 72, 98), Art.hero_frame(0, 1))
-	var pose := preload("res://tools/combat/weapon_pose.gd").new()
-	pose.scale = Vector2.ONE * (98.0 / 52.0)
-	pose.position = Vector2(143, 89 + 13 * pose.scale.y)
-	_profile.add_child(pose)
-	pose.carry(GameState.equipped_weapon, 0, 1)
+	UI.icon(_profile, Rect2(8, 33, 276, 115), Art.equipment_icon("vista"))
 	var partner := GameState.pet_inst
+	# 有伙伴时给同屏立绘留出持械空间，换装仍固定在同一个脚点。
+	var portrait := Rect2(72 if partner.is_empty() else 59, 30, 144, 112)
+	var layer := Art.Traveler.LANCE if GameState.equipped_weapon == "twin_lance" else Art.Traveler.UNARMED
+	UI.icon(_profile, portrait, Art.hero_frame(1, Art.Stride.STILL, layer))
+	var pose := preload("res://tools/combat/weapon_pose.gd").new()
+	pose.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	pose.scale = Vector2.ONE * portrait.size.y / float(Art.Traveler.SIZE.y)
+	pose.position = portrait.position + Art.Traveler.ORIGIN * pose.scale
+	_profile.add_child(pose)
+	pose.carry(GameState.equipped_weapon, 1, Art.Stride.STILL)
 	if not partner.is_empty():
 		_portrait(_profile, partner, Rect2(170, 98, 49, 42))
 	for i in 6:
@@ -378,11 +383,11 @@ func _item_details() -> void:
 	var action := "卸下" if worn else "装备"
 	_equip_button = Style.button(detail, Rect2(207, 10, 70, 30), action, _do_equip.bind(_item), not worn)
 	if _equip_slot == "weapon":
-		_hint.text = "木弓可拉弓远射，潮汐短剑可近身挥砍。按 %s 施放对应战技。" % InputConfig.primary_text("skill")
+		_hint.text = "长枪突刺、木弓远射、短剑挥砍。按 %s 施放对应战技。" % InputConfig.primary_text("skill")
 	elif _equip_slot == "accessory":
 		_hint.text = "竞技场首次通关可解锁饰品配方。前往鲸阙皇城的铁砧铺打造，每次只能佩戴一件。"
 	elif _item == "reef_mail":
-		_hint.text = "平原河流的灯水母掉落凝珠，沙滩的沙蟹掉落甲片。集齐后可在铁砧铺打造潮鳞甲。"
+		_hint.text = "河流的灯水母掉落凝珠，沙滩的沙蟹掉落甲片。集齐后可在铁砧铺打造潮鳞甲。"
 	else:
 		_hint.text = "点击左侧穿戴槽或右侧物品查看详情。集齐潮鳞三件套，完美闪避时恢复 5 点生命。"
 
@@ -408,7 +413,7 @@ func _pet_page() -> void:
 	if GameState.caught.is_empty():
 		Style.label(_body, Rect2(0, 97, 286, 25), "还没有同行的精灵", 15, Style.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		Style.label(_body, Rect2(0, 130, 286, 24), "去野外捕捉，或在东坊精灵仓库取回伙伴。", 12, Style.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		_hint.text = "平原在鲸阙皇城南面，树林在北面。"
+		_hint.text = "从南面朱雀门出城，也可从皇城指南直达旷野。"
 		return
 	var selected: Dictionary = GameState.caught[_selected]
 	_pet_details(selected)

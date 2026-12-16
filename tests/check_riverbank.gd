@@ -1,116 +1,196 @@
 extends SceneTree
-## Godot --headless --path . --script res://tests/check_riverbank.gd
-## 在真实场景中检查地表、成组刷新、追猎和物理边界，测试只使用内存存档。
+## 野外区块、实际寻路、刷怪、栖息地、探索及存档。只使用内存进度。
+const Land := preload("res://tools/world/land.gd")
+const WindowGrid := preload("res://tools/world/surface_window.gd")
+var gs: Node
+var bad := 0
+var checks := 0
 
-const Surface := preload("res://tools/riverbank.gd").Surface
-const EXPECTED := {"jelly": Surface.RIVER, "sandcrab": Surface.BEACH}
-var _plain: PackedScene
-var _checks := 0
-var _failed := 0
+
+func _check(ok: bool, title: String) -> void:
+	checks += 1
+	if not ok:
+		bad += 1
+		printerr("[FAIL] ",title)
 
 
 func _initialize() -> void:
 	await process_frame
-	var gs := root.get_node("GameState")
+	gs = root.get_node("GameState")
+	gs.guest_inventory = true
 	gs.sandbox = true
-	gs._restore({"caught": [], "hunts_unlocked": true})
-	_plain = load("res://scenes/plain.tscn")
-	var seen := {"jelly": {}, "sandcrab": {}}
-	for n in range(1, 65):
-		var field := _field(_plain, n)
-		var kinds := {}
-		var origin := Vector2i(field.get_node("Player").position / 16)
-		var valid: bool = field.monsters_left == 6
-		for m in get_nodes_in_group("monsters"):
-			var cell := Vector2i(m.position / 16)
-			var surface: int = field.river.surface_at(m.position)
-			valid = valid and surface == EXPECTED.get(m.family_id, Surface.GRASS)
-			valid = valid and cell.distance_to(origin) >= 12 and not field.astar.get_id_path(origin, cell).is_empty()
-			if m.family_id in EXPECTED:
-				valid = valid and not kinds.has(m.family_id)
-				seen[m.family_id][cell] = true
-			kinds[m.family_id] = m.type_index
-		_check(valid and kinds.size() == 5 and kinds.has_all(EXPECTED.keys()), "六只野怪可达且栖息地正确，种子 %d" % n)
-		if n <= 8:
-			for m in get_nodes_in_group("monsters"):
-				m.retire()
-			var family := "jelly" if n % 2 else "sandcrab"
-			field._hunt_type = kinds[family]
-			var point: Vector2 = [Vector2(915, 580), Vector2(915, 40), Vector2(480, 320), Vector2(245, 280)][(n - 1) / 2]
-			field.get_node("Player").position = point
-			field._start_hunt()
-			var elite: Node = get_first_node_in_group("monsters")
-			_check(elite != null and elite.is_hunt and elite.family_id == family
-				and field.river.surface_at(elite.position) == EXPECTED[family]
-				and elite.position.distance_to(point) > 110.0
-				and not field.astar.get_id_path(origin, Vector2i(elite.position / 16)).is_empty(),
-				"%s 追猎从 %s 触发后仍在对应地形" % [family, point])
-		field.free()
-	for family in seen:
-		_check(seen[family].size() > 1, "%s 每次进图可换刷新点" % family)
-
-	var forest := _field(load("res://scenes/forest.tscn"), 108)
-	_check(forest.monsters_left == 6 and get_nodes_in_group("monsters").all(
-		func(m): return m.family_id not in EXPECTED), "树林无野生灯水母或沙蟹")
-	for m in get_nodes_in_group("monsters"):
-		m.retire()
-	for kind in [5, 6]:
-		forest._hunt_type = kind
-		forest._start_hunt()
-		_check(not forest.hunt_started and forest.monsters_left == 0, "树林不能追猎河滩精灵 %d" % kind)
-	forest.free()
-	await _boundaries()
-	print("[check_riverbank] %d / %d PASS" % [_checks - _failed, _checks])
-	quit(0 if _failed == 0 else 1)
+	root.get_node("Combat").set_volume(0)
+	_save()
+	_distribution()
+	_streaming()
+	await _map_test()
+	print("[check_riverbank] %d / %d %s" % [checks-bad,checks,"FAIL" if bad else "PASS"])
+	quit(int(bad>0))
 
 
-func _field(packed: PackedScene, encounter_seed: int) -> Node:
-	var field := packed.instantiate()
-	field.encounter_seed = encounter_seed
-	root.add_child(field)
-	current_scene = field
-	return field
+func _save() -> void:
+	gs._restore({"caught":[],"version":7,"equipped_weapon":"tide_sword","gold":35})
+	var id: int = gs.world_seed
+	_check(id>0 and gs.gold==35 and gs.equipped_weapon=="tide_sword","旧档补种子，不改装备和进度")
+	var copy: Dictionary = JSON.parse_string(JSON.stringify(gs._snapshot()))
+	gs.world_seed = 99
+	gs._restore(copy)
+	_check(gs.world_seed==id,"读档生成相同大陆")
+	_check(not ResourceLoader.exists("res://scenes/plain.tscn") and not ResourceLoader.exists("res://scenes/forest.tscn"),"旧地图完全移除")
 
 
-func _boundaries() -> void:
-	var field := _field(_plain, 108)
-	var player: CharacterBody2D = field.get_node("Player")
+func _distribution() -> void:
+	_check(Land.key(Vector2(-.01,256))==Vector2i(-1,1) and Land.key(Vector2(-256,-256.1))==Vector2i(-1,-2),"负坐标向下取整")
+	var cover := {}
+	var figures := {}
+	var solids := 0
+	var total := 0
+	for k in [1, 13, 19527, 61789, 0x7fffffff]:
+		var land := Land.new(k)
+		var all := {}
+		var valid := true
+		var bridge := true
+		var replica := Land.new(k)
+		for y in range(-28,29):
+			for x in range(-28,29):
+				var pos := Vector2(x,y)*160.
+				var which := land.biome_at(pos)
+				cover[which] = cover.get(which,0)+1
+				all[which] = true
+				if x%3 or y%3: continue
+				var chunk := Vector2i(x,y)
+				var info := land.encounter(chunk)
+				if not info.is_empty():
+					valid = valid and land.habitat(info.at,info.kind) and land.open_at(info.at)
+					figures[info.kind] = true
+				var items := land.props(chunk)
+				for obj in items:
+					solids += int(obj.solid)
+					total += 1
+					valid = valid and Land.key(obj.at)==chunk and not Land.BRIDGE_RECT.has_point(obj.at)
+				valid = valid and info==replica.encounter(chunk) and items==replica.props(chunk)
+		for x in range(-334,-182):
+			bridge = bridge and land.biome_at(Vector2(x,0))==Land.BRIDGE
+		_check(bridge and land.biome_at(Vector2.ZERO)==Land.PLAIN,"起点草地与畅通木桥 %s" % k)
+		_check(all.size()>=7 and Land.OCEAN in all and Land.JUNGLE in all and Land.DESERT in all,"七种自然区域 %s" % k)
+		_check(valid,"同种子区块与精灵一致且遵守栖息地 %s" % k)
+	_check(figures.size()==7,"所有精灵均可收集")
+	_check(solids<total*.4,"高大植物留出通道")
+	_check(Land.new(9).surface_chunk(Vector2i.ZERO).get_data()!=Land.new(10).surface_chunk(Vector2i.ZERO).get_data(),"不同种子生成不同地貌")
+	print("distribution ",cover," trees ",solids," / ",total)
+
+
+func _streaming() -> void:
+	var land := Land.new(81155)
+	var window := WindowGrid.new(land)
+	var lens := preload("res://tools/pixel/lens.gd").new()
+	for zoom in lens.ZOOM_STEPS:
+		var correct := true
+		for center in [Vector2(-513,-256),Vector2(-2305,18),Vector2(13262,48882),Vector2(-93215,-60640),Vector2(0,0)]:
+			window.project(center,zoom)
+			lens.zoom=zoom
+			for angle in 16:
+				lens.bearing=angle*TAU/16.
+				lens.aim(center,0.)
+				for uv in [Vector2.ZERO,Vector2(640,0),Vector2(640,360),Vector2(0,360),Vector2(320,180)]:
+					var p := (lens.unproject(uv)/8.).round()*8.
+					var corner := lens.unproject(uv)
+					correct = correct and window.covers(corner-Vector2.ONE*WindowGrid.DRAIN_RADIUS) \
+						and window.covers(corner+Vector2.ONE*WindowGrid.DRAIN_RADIUS)
+					var truth := land.climate(p.x,p.y)
+					var value := window.read(p)
+					correct = correct and absf(truth.r-value.r)<.004 and absf(truth.g-value.g)<.004 and absf(truth.b-value.b)<.004
+		_check(correct and window.slots.size()<=81,"转向及跨页无失效格点 %.3f" % zoom)
+
+
+func _map_test() -> void:
+	gs._restore({"caught":[],"balls":4,"gold":0,"hunts_unlocked":true,"world_seed":19527,
+		"home_buildings":[{"id":"farm","gx":5,"gy":5,"crop":"growing"}]})
+	gs.sandbox = false
+	change_scene_to_file("res://scenes/wild.tscn")
+	await scene_changed
+	await physics_frame
+	var field := current_scene
+	var player := field.get_node("Player") as Node2D
 	player.set_physics_process(false)
-	for m in get_nodes_in_group("monsters"):
+	var start := get_nodes_in_group("monsters")
+	_check(field.chunks.size()==25 and field.monsters_left==start.size(),"出城加载周边区块")
+	var shore := {}
+	for m in start:
 		m.set_physics_process(false)
-	await physics_frame
-	await physics_frame
-	for m in get_nodes_in_group("monsters"):
-		if m.family_id not in EXPECTED:
-			continue
-		var start: Vector2 = m.position
-		var cell := Vector2i(start / 16.0)
-		m._repath_to(cell, Vector2i(player.position / 16.0))
-		_check(not m.path.is_empty() and m.path.all(func(p):
-			return field.river.surface_at(Vector2(p * 16) + Vector2(8, 8)) == EXPECTED[m.family_id]
-		), "%s 向草地追击时路径止于栖息地边界" % m.family_id)
-		var confined := true
-		for i in 16:
-			m.position = start
-			for step in 6:
-				m.knockback(Vector2.from_angle(i * TAU / 16), 40.0)
-				confined = confined and field.river.surface_at(m.position) == EXPECTED[m.family_id]
-		_check(confined, "%s 向各方向连续击退不会越界" % m.family_id)
-	for m in get_nodes_in_group("monsters"):
-		m.retire()
-	await physics_frame
-	var bridge: Rect2 = field.river.bridge
-	_check(field.river.surface_at(bridge.get_center()) == Surface.BRIDGE, "木桥单独标记")
-	for y in [bridge.get_center().y, bridge.position.y - 65]:
-		player.position = Vector2(410, y - 8)
-		player.move_and_collide(Vector2(-290, 0))
-		_check(player.position.x < 130, "玩家可涉水或过桥，y=%s" % y)
-	field.queue_free()
+		if m.type_index in [Land.JELLY,Land.CRAB]:
+			shore[m.type_index]=true
+			var safe := true
+			m._chase_player()
+			for cell in m.path:
+				var p := Vector2(cell*16)+Vector2(8,8)
+				safe = safe and field.land.habitat(p,m.type_index)
+			for j in 12:
+				m.knockback(Vector2.from_angle(j*TAU/12.),34.)
+				safe = safe and field.land.habitat(m.position,m.type_index)
+			_check(safe,"巡逻、击退不让水母和沙蟹越过岸线")
+	_check(shore.size()==2,"渡口附近能取得两种制作材料")
+	var tx := Vector2i(-1,-1)
+	var old: Node = field.chunks[tx].body
+	player.position=Vector2(-16,-17)
+	field._refresh()
+	_check(field.chunks[tx].body==old,"跨边只换新增区块")
+	for i in range(36):
+		player.position=Vector2(5833*i+111,-997*i-82)
+		field._refresh()
+		await process_frame
+		for m in get_nodes_in_group("monsters"):
+			m.set_physics_process(false)
+		_check(field.chunks.size()==25 and field.monsters_left==get_nodes_in_group("monsters").size() and field.land._chunks.size()<=121,"远行活跃内存上界 %d"%i)
+	_check(gs.gold==0 and field.progress==0 and gs.home_buildings.front().crop=="growing","卸载不结算奖励、作物或追猎")
+	player.position=Vector2.ZERO
+	field._refresh()
 	await process_frame
+	var mobs := get_nodes_in_group("monsters")
+	_check(mobs.size()==start.size(),"离开再回到原位恢复未清理遭遇")
+	for i in 6:
+		mobs[i].retire()
+	_check(field.completed==1 and gs.gold==4 and gs.home_buildings.front().crop=="ripe" and not field.hunt_name.is_empty(),"无限地图六次探索结算、解锁追猎")
+	var remaining: int = field.monsters_left
+	player.position=Vector2(-3352,945)
+	field._refresh()
+	player.position=Vector2.ZERO
+	field._refresh()
+	await process_frame
+	_check(field.monsters_left==remaining and field.progress==0 and gs.gold==4,"本次出城内已击败的精灵不重刷")
+	for kind in [Land.JELLY,Land.CRAB]:
+		field.hunt_name="追猎"
+		field._hunt_type=kind
+		field._start_hunt()
+		var elite: Node = field._quarry
+		_check(is_instance_valid(elite) and elite.is_hunt and field.land.habitat(elite.position,kind),"精英施加同一栖息地限制")
+		if is_instance_valid(elite): elite.retire()
+	_check(gs.gold==4 and field.progress==0,"追猎不会额外结算探索奖励")
+	gs.sandbox=true
+	_roaming(field,player)
 
 
-func _check(ok: bool, label: String) -> void:
-	_checks += 1
-	if not ok:
-		_failed += 1
-		printerr("[FAIL] ", label)
+func _roaming(field: Node,player: Node2D) -> void:
+	# 过区块边缘时，出生区块先离开活动范围，追上来的精灵仍在玩家身边。
+	for k in field.chunks:
+		var mob: Node2D = field.chunks[k].mob
+		if not is_instance_valid(mob) or mob.type_index in field.RARE: continue
+		mob.set_physics_process(false)
+		var return_to := player.position
+		var center: Vector2i = k+Vector2i(3,0)
+		player.position = Vector2(center*Land.CHUNK)+Vector2(12,12)
+		mob.position = player.position+Vector2(34,0)
+		field._refresh()
+		_check(not field.chunks.has(k) and field._roaming.get(k)==mob and not mob.is_queued_for_deletion(),"越界追逐保持同一精灵")
+		player.position = return_to
+		field._refresh()
+		_check(not field._roaming.has(k) and field.chunks[k].mob==mob,"原区块恢复时不重复刷怪")
+		player.position = Vector2(center*Land.CHUNK)+Vector2(12,12)
+		field._refresh()
+		mob.retire()
+		_check(not field._roaming.has(k) and field.resolved.has(k) and field.progress==1,"在原区块外击败只结算一次")
+		player.position = return_to
+		field._refresh()
+		_check(field.chunks[k].mob==null,"回到出生区块不再生成")
+		return
+	_check(false,"存在可跨区移动的精灵")

@@ -13,18 +13,22 @@ const ARMOR_PRICE := 24
 const WOOD_DEFENSE := 5
 const FREE_SUPPLY := 3
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 7
+const SAVE_VERSION := 8
 const PlayerSkills := preload("res://tools/player_skills.gd")
 const REEF_SET := ["reef_helm", "reef_mail", "reef_boots"]
-# 两把初始武器由所有旅人持有，旧存档沿用原来选择的武器或徒手状态。
+# 初始武器由所有旅人持有。行囊和战技页共用这份说明。
 const WEAPONS := {
-	"wood_bow": {"name": "木弓", "skill": "箭雨"},
-	"tide_sword": {"name": "潮汐短剑", "skill": "回旋斩"}
+	"twin_lance": {"name": "双月长枪", "attack": 25, "skill": "破晓",
+		"skill_text": "向前突刺，命中前方直线上的敌人。"},
+	"wood_bow": {"name": "木弓", "attack": 18, "skill": "箭雨",
+		"skill_text": "向前方扇形区域射出五支箭。"},
+	"tide_sword": {"name": "潮汐短剑", "attack": 25, "skill": "回旋斩",
+		"skill_text": "对周围敌人造成 120% 攻击伤害。"}
 }
 # 以精灵族为键，普通野怪和同族追猎精英掉落相同的材料。
 const REEF_RECIPE := {
-	"jelly": {"name": "水母凝珠", "area": "平原河流", "need": 1},
-	"sandcrab": {"name": "沙蟹甲片", "area": "平原沙滩", "need": 1}
+	"jelly": {"name": "水母凝珠", "area": "河流", "need": 1},
+	"sandcrab": {"name": "沙蟹甲片", "area": "沙滩", "need": 1}
 }
 const GEAR := {
 	"wood_armor": {"slot": "chest", "name": "简易的木制防具", "price": ARMOR_PRICE,
@@ -47,6 +51,7 @@ const FRUIT_PRICE := 18
 const FRUIT_HEAL := 35
 
 var player_skills := PlayerSkills.new()
+var world_seed := randi_range(1, 0x7fffffff)
 var sky := preload("res://tools/sky_clock.gd").new()
 var hunts_unlocked := false
 var trial_tier := 0  # 仅用于本次跨场景传递，战斗强化由场景持有。
@@ -103,6 +108,9 @@ func _ready() -> void:
 	if guest_inventory:
 		return
 	if not load_save():
+		# 仅全新进度默认持枪。旧档缺少武器字段时仍由 _restore 还原木弓。
+		if not _save_blocked:
+			equipped_weapon = "twin_lance"
 		var starter := PetData.make_instance("watercat", 0, 5, "guzhi")
 		caught.append(starter)
 		pokedex["watercat"] = true
@@ -117,6 +125,7 @@ func _notification(what: int) -> void:
 func open_panel(panel: Node) -> bool:
 	if bag_open or get_tree().paused:
 		return false
+	Combat.cue("open")
 	active_panel = panel
 	panel.process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = not Lan.active
@@ -126,6 +135,7 @@ func open_panel(panel: Node) -> bool:
 func close_panel(panel: Node) -> void:
 	if active_panel != panel:
 		return
+	Combat.cue("back")
 	active_panel = null
 	panel.process_mode = Node.PROCESS_MODE_INHERIT
 	get_tree().paused = false
@@ -357,6 +367,7 @@ func buy_balls(count: int) -> bool:
 	gold -= count * BALL_PRICE
 	balls += count
 	save()
+	Combat.cue("coins")
 	return true
 
 
@@ -390,6 +401,7 @@ func forge_reef_mail() -> bool:
 		reef_materials[family] -= REEF_RECIPE[family].need
 	owned_gear.append("reef_mail")
 	if save():
+		Combat.cue("forge")
 		return true
 	owned_gear.erase("reef_mail")
 	reef_materials = before
@@ -405,6 +417,7 @@ func buy_gear(id: String) -> bool:
 	gold -= cost
 	owned_gear.append(id)
 	if save():
+		Combat.cue("coins")
 		return true
 	owned_gear.erase(id)
 	gold += cost
@@ -417,6 +430,7 @@ func toggle_weapon(id: String) -> bool:
 	var before := equipped_weapon
 	equipped_weapon = "none" if before == id else id
 	if save():
+		Combat.cue("equip")
 		return true
 	equipped_weapon = before
 	return false
@@ -432,6 +446,7 @@ func toggle_gear(id: String) -> bool:
 	else:
 		worn_gear[slot] = id
 	if save():
+		Combat.cue("equip")
 		return true
 	worn_gear = before
 	return false
@@ -459,6 +474,7 @@ func forge_charm(id: String) -> bool:
 	gold -= cost
 	charms.append(id)
 	if save():
+		Combat.cue("forge")
 		return true
 	gold += cost
 	charms.erase(id)
@@ -471,6 +487,7 @@ func equip_charm(id: String) -> bool:
 	var previous := equipped_charm
 	equipped_charm = id
 	if save():
+		Combat.cue("equip")
 		return true
 	equipped_charm = previous
 	return false
@@ -482,6 +499,7 @@ func buy_fruit() -> bool:
 	gold -= FRUIT_PRICE
 	dewfruit += 1
 	save()
+	Combat.cue("coins")
 	return true
 
 
@@ -529,6 +547,7 @@ func _farm_transaction(plots: Array[Dictionary], harvest: bool) -> bool:
 		else:
 			plot["crop"] = "growing"
 	if save():
+		Combat.cue("plant")
 		return true
 	gold += cost
 	dewfruit -= yield_count
@@ -593,7 +612,7 @@ func _snapshot() -> Dictionary:
 	var state := _extra_fields.duplicate()
 	state.merge({
 		"version": SAVE_VERSION, "player_skills": player_skills.snapshot(),
-		"sky_minutes": sky.local_minutes,
+		"sky_minutes": sky.local_minutes, "world_seed": world_seed,
 		"gold": gold, "balls": balls, "pokedex": pokedex,
 		"trial_records": trial_records, "dewfruit": dewfruit,
 		"charms": charms, "equipped_charm": equipped_charm, "hunts_unlocked": hunts_unlocked,
@@ -680,7 +699,10 @@ func _valid_save(data: Variant) -> bool:
 		return false
 	if data.has("player_skills") and not PlayerSkills.valid(data.player_skills):
 		return false
-	for key in ["caught", "storage", "home_buildings"]:
+	var buildings = data.get("home_buildings", [])
+	if not buildings is Array or not preload("res://tools/world/yard.gd").valid_layout(buildings):
+		return false
+	for key in ["caught", "storage"]:
 		if not data.get(key, []) is Array:
 			return false
 		for item in data.get(key, []):
@@ -725,6 +747,9 @@ func _valid_save(data: Variant) -> bool:
 
 
 func _restore(data: Dictionary) -> void:
+	var saved_seed = data.get("world_seed")
+	if typeof(saved_seed) in [TYPE_INT, TYPE_FLOAT] and saved_seed>=1 and saved_seed<=0x7fffffff:
+		world_seed = int(saved_seed)
 	player_skills.restore(data.get("player_skills"))
 	sky.restore(data.get("sky_minutes"))
 	gold = int(data.get("gold", 0))
@@ -756,7 +781,7 @@ func _restore(data: Dictionary) -> void:
 		reef_materials[family] = int(data.get("reef_materials", {}).get(family, 0))
 	home_buildings = data.get("home_buildings", [])
 	_extra_fields = data.duplicate()
-	for key in ["version", "sky_minutes", "player_skills", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
+	for key in ["version", "sky_minutes", "world_seed", "player_skills", "pet_inst", "pet_index", "caught", "storage", "gold", "balls",
 			"pokedex", "equipped_weapon", "equipped_armor", "armor_owned", "owned_gear", "worn_gear",
 			"home_buildings", "trial_records", "dewfruit", "reef_materials",
 			"charms", "equipped_charm", "hunts_unlocked"]:

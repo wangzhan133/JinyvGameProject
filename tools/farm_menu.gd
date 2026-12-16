@@ -45,6 +45,7 @@ func _refresh(message := "") -> void:
 	for i in 3:
 		var tile := UI.card(_body, Rect2(16 + 154 * i, 47, 148, 77))
 		var icon := TextureRect.new()
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.texture = Art.home_icon(["farm", "growing", "ripe"][i])
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

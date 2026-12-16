@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_check(err3 != "", "Esc 被保留给菜单")
 	_check(ic.rebind("mark", KEY_G, -1) == "" and ic.primary_text("mark") == "G", "标记改为 G 后提示同步")
 	_check(ic.rebind("skill", -1, MOUSE_BUTTON_RIGHT) == "" and ic.primary_text("skill") == "右键", "原鼠标键释放")
+	_check(ic.rebind("skill",-1,MOUSE_BUTTON_WHEEL_UP) != "" and ic.rebind("bag",-1,MOUSE_BUTTON_WHEEL_DOWN) != "", "滚轮保留给视野缩放")
 	_check(ic.rebind("bag", KEY_2, -1) != "" and ic.rebind("dash", KEY_B, -1) != "", "固定建造和精灵键保留")
 	ic.call("reset_defaults")
 	_check(str(ic.call("primary_text", "skill")) == "E", "恢复默认后战技回到 E")
@@ -51,6 +52,10 @@ func _initialize() -> void:
 	_check(ic.sound_level == 35, "恢复键位保留音量设置")
 	pm.call("close_menu")
 	_check(not bool(paused), "关闭菜单会恢复游戏")
+	# 音量试听在当前帧才开始，等播放通道真正结束，避免同一帧启停遗留播放对象。
+	var preview: AudioStreamPlayer = root.get_node("Combat")._voices.get("boon")
+	if preview and preview.playing:
+		await preview.finished
 	ic.set("sandbox", false)
 
 	_finish()
