@@ -1,7 +1,7 @@
 extends RefCounted
 ## 榫木、砖石与瓦面共用同一组世界坐标。局部 +Y 朝向街道，Z 为离地高度。
 ## 每个构件都有真实厚度，四面共用几何数据。只在初次进入皇城时装配。
-enum { SOLID, TILE, BRICK, BOARD, LATTICE, PAPER, LANTERN, PLASTER, TRIM, SIGN, LIGHT, SHADE, ROUND_TILE, MURAL }
+enum { SOLID, TILE, BRICK, BOARD, LATTICE, PAPER, LANTERN, PLASTER, TRIM, SIGN, LIGHT, SHADE, ROUND_TILE, MURAL, FLAGSTONE }
 const VERMILION := Color("b4412d")
 const RED := Color("8d302b")
 const DARK := Color("3c2022")

@@ -53,10 +53,10 @@ var _downed := false
 var _downed_t := 0.0
 
 
-func _draw() -> void:
-	draw_set_transform(Vector2(0, 7), 0.0, Vector2(.76, .76))
-	draw_circle(Vector2.ZERO, 10.0, Color("0e2e3b66"))
-	draw_arc(Vector2.ZERO, 10.0, 0, TAU, 24, Color("7af6d6"), 1.5)
+func _draw_shadow(surface: Node2D, factor: Vector2) -> void:
+	surface.draw_set_transform(Vector2(0,7),0.,factor)
+	surface.draw_circle(Vector2.ZERO,10.,Color("0e2e3b66"))
+	surface.draw_arc(Vector2.ZERO,10.,0,TAU,24,Color("7af6d6"),1.5)
 
 
 func _ready() -> void:
@@ -73,7 +73,12 @@ func _ready() -> void:
 	if not _sprite:
 		_sprite = Sprite2D.new()
 		add_child(_sprite)
-	PixelStage.mount(self,[_sprite])
+	var visuals := PixelStage.mount(self,[_sprite])
+	if get_parent().has_method("companion_start"):
+		# 主城精灵的影子也要随拱桥起伏。直立坐标中保留等距投影的椭圆比例。
+		visuals.draw.connect(_draw_shadow.bind(visuals,Vector2(1.075,.5375)))
+	else:
+		draw.connect(_draw_shadow.bind(self,Vector2(.76,.76)))
 	_deploy(get_meta("demo_instance", inventory.pet_inst))
 
 

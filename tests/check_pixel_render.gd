@@ -45,7 +45,7 @@ func _initialize() -> void:
 		await _passes(terrain)
 	await _home()
 	await _enter("city")
-	_check(current_scene._nearest(Ground.Capital.GATES[1].at-Ground.Capital.FEET).get("action") == "wild","南门统一前往旷野")
+	_check(current_scene._nearest(Ground.Capital.EXIT.at-Ground.Capital.FEET).get("action") == "wild","望潮桥通往旷野")
 	await _enter("wild")
 	_check(stage._views.size()==(3 if graphics else 0),"切图后只有当前视口的渲染层")
 	await _arena()

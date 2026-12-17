@@ -1,6 +1,7 @@
 extends "res://tools/pixel/joinery.gd"
 ## 门口固定在世界南面。四面从同一台基装配，转动镜头不会把门窗或招牌翻到背面。
 const Capital := preload("res://tools/capital.gd")
+const Bridge := preload("res://tools/pixel/stone_bridge.gd")
 var lamp_sets: Array = []
 
 
@@ -13,11 +14,12 @@ func build() -> ArrayMesh:
 		lamps.clear()
 		match gate.action:
 			"map": _palace(half.x,half.y)
-			"wild": _gate(half.x,half.y)
+			"arch": _gate(half.x,half.y)
 			"altar": _shrine(half.x,half.y)
 			"notice": _notice(half.x,half.y)
 			_: _hall(gate.action,half.x,half.y)
 		lamp_sets.append(lamps.duplicate())
+	Bridge.new().build(self,Capital.GATES.size())
 	return compile()
 
 

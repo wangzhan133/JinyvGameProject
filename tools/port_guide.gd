@@ -8,7 +8,7 @@ const UI := preload("res://tools/harbor_ui.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
 const Art := preload("res://tools/tide_art.gd")
 const DESTINATIONS := [
-	["wild", "出城 · 旷野", "群系随行进自动生成", "河流 · 灯水母  沙滩 · 沙蟹"],
+	["wild", "出城 · 旷野", "望潮桥南通往旷野", "河流 · 灯水母  沙滩 · 沙蟹"],
 	["notice", "告示坊", "探索与追猎规则"],
 	["home", "安澜居", "三种宅院与农田", "按 B 建造，按 1 换样式"],
 	["herb", "药草堂", "购买潮露果"],
@@ -80,13 +80,17 @@ func _city_map() -> void:
 	_items.add_child(map)
 	var scale_xy := map.size / Capital.SIZE
 	var player := get_parent().get_node("Player") as Node2D
+	var bridge := UI.label(map, Rect2(Capital.BRIDGE_CENTER*scale_xy+Vector2(16,-10),
+		Vector2(66,20)), "望潮桥", 12, UI.GOLD)
+	bridge.add_theme_constant_override("outline_size",3)
+	bridge.add_theme_color_override("font_outline_color",UI.INK)
 	var dot := UI.label(map, Rect2((player.position + Capital.FEET) * scale_xy - Vector2(9, 9),
 		Vector2(18, 18)), "◆", 13, UI.SEA, HORIZONTAL_ALIGNMENT_CENTER)
 	dot.add_theme_constant_override("outline_size", 3)
 	dot.add_theme_color_override("font_outline_color", UI.INK)
 	UI.label(_items, Rect2(363, 46, 198, 20), "◆ 你的位置    ·    上北下南", 11, UI.SEA)
 	var lines := [
-		["御道", "北侧承天殿    南侧朱雀门", "中央鲸尾广场，东西横街相连"],
+		["御道", "北至承天殿，南穿朱雀门", "沿御道上望潮桥，过桥出城"],
 		["西市", "药草堂    潮汐商店", "告示坊    铁砧铺"],
 		["东坊", "精灵仓库    进化祭坛", "安澜居        演武场"]
 	]
@@ -94,7 +98,7 @@ func _city_map() -> void:
 		var y := 70 + i * 55
 		UI.label(_items, Rect2(363, y, 195, 17), lines[i][0], 11, UI.GOLD)
 		UI.label(_items, Rect2(363, y + 16, 199, 36), lines[i][1] + "\n" + lines[i][2], 11)
-	UI.label(_items, Rect2(363, 241, 199, 26), "南出朱雀门 · 前往无尽旷野", 11, UI.GOLD)
+	UI.label(_items, Rect2(363, 241, 199, 26), "望潮桥南端按 %s 前往旷野" % InputConfig.primary_text("interact"), 11, UI.GOLD)
 
 
 func _destinations() -> void:

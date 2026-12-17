@@ -44,6 +44,7 @@ float hash21(vec2 p) {
 }
 
 bool on_bridge(vec2 p) {
+	// 旷野木桥贴地绘制。皇城石拱桥在水面以上，拱洞下仍然绘制河流。
 	return zone == 0 && all(greaterThanEqual(p,bridge.xy)) && all(lessThan(p,bridge.zw));
 }
 
@@ -83,6 +84,8 @@ vec3 grain(vec2 p, vec2 cell) {
 
 float bounds(vec2 p) {
 	if(zone==0) return 1000.;
+	// 过了南侧环城河，桥头林道延伸到镜头以外。
+	if(zone==1 && p.y>(bridge.y+bridge.w)*.5) return 1000.;
 	vec2 edge = min(p, land_size-p);
 	return min(edge.x, edge.y);
 }

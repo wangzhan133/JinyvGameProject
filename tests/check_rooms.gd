@@ -56,12 +56,12 @@ func _initialize() -> void:
 	await _yard()
 	await _fixed("arena",FRAME)
 	await _enter("city")
-	hero.position = Capital.GATES[1].at-Capital.FEET
+	hero.position = Capital.EXIT.at-Capital.FEET
 	_key(KEY_F)
 	for frame in 6:
 		await process_frame
 		if stage.zone=="wild": break
-	_check(stage.zone=="wild", "在朱雀门用交互键进入旷野")
+	_check(stage.zone=="wild", "在望潮桥用交互键进入旷野")
 	_check(lens.room_size==Vector2.ZERO and lens.zoom_step==step and is_equal_approx(lens.zoom,Lens.ZOOM_STEPS[step])
 		and is_equal_approx(lens.bearing,view), "经过家园与竞技场后，皇城和旷野保留同一倍率和朝向")
 	_trees()
@@ -143,8 +143,9 @@ func _moat(view: float, step: int) -> void:
 	_check(lens.room_size==Vector2.ZERO and lens.zoom_step==step and is_equal_approx(view,lens.bearing),
 		"城内沿用野外投影、缩放与角色大小")
 	var far := Capital.SIZE
-	for p: Vector2 in [Vector2(-45,640),Vector2(960,-45),Vector2(far.x+45,640),Vector2(960,far.y+45)]:
+	for p: Vector2 in [Vector2(-45,640),Vector2(960,-45),Vector2(far.x+45,640),Capital.BRIDGE_CENTER+Vector2(129,0)]:
 		_check(ground.wet(p,.1,0.),"低潮时环城河仍有水 "+str(p))
+	_check(not ground.wet(Capital.BRIDGE_CENTER,1.,1.),"高潮和暴雨不淹没望潮桥")
 	for area in Capital.POOLS:
 		_check(ground.wet(area.get_center(),.5,0.),"两座月池保留水面")
 	_check(not ground.wet(Capital.CENTER,1.,0.),"广场无水")

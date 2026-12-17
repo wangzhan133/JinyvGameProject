@@ -244,7 +244,7 @@ func _process(dt: float) -> void:
 		Weather.apply_to(mat)
 		mat.set_shader_parameter("debug_layer",debug_layer)
 	var light: ShaderMaterial = _shaders.sky_light
-	light.set_shader_parameter("traveler",lens.project(player.visual_position()+Vector2(0,8))-Vector2(0,38)*lens.zoom)
+	light.set_shader_parameter("traveler",_scenery._player_feet-Vector2(0,38)*lens.zoom)
 	light.set_shader_parameter("light_count",_scenery.lights.size())
 	if not _scenery.lights.is_empty():
 		light.set_shader_parameter("lights",_scenery.lights)
@@ -318,7 +318,7 @@ func _actors() -> void:
 		var actor: Node2D = pivot.get_parent()
 		var feet: Vector2 = actor.visual_position() if actor.is_in_group("player") else actor.global_position
 		feet += Vector2(0,8)
-		var projected := lens.project(feet)
+		var projected := Ground.Capital.project_feet(lens,feet) if zone=="city" else lens.project(feet)
 		var base := upright
 		base.origin = lens.unproject(projected)-upright.basis_xform(Vector2(0,8))
 		pivot.global_transform = base
@@ -343,7 +343,9 @@ func _actors() -> void:
 			below = _ground.immersion(feet,Weather.waterline)
 			var water := Vector4(projected.y-below*lens.zoom,lens.zoom,Weather._elapsed,0.) if below>0. else Vector4.ZERO
 			actor.anim.material.set_shader_parameter("water",water)
-		_mirror(actor,pivot,id,projected,below)
+		# 站上石桥后，身体上升，倒影相对水线向下移动同样的高度。
+		var reflected := 2.*lens.project(feet)-projected if zone=="city" else projected
+		_mirror(actor,pivot,id,reflected,below)
 	for key in _copies.keys():
 		if not live.has(key):
 			_copies[key].root.queue_free()

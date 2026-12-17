@@ -41,7 +41,7 @@ func _initialize() -> void:
 			"tools/pixel/wave.gdshader","tools/pixel/diamonds.gdshader","tools/pixel/courtyard.gd",
 			"tools/pixel/pavilion.gd","tools/pixel/cottage.gd","tools/world/yard.gd","tools/riverbank.gdshader",
 			"tools/pixel/halls.gd","tools/pixel/pavilion.gdshader","tools/pixel/timber.gd",
-			"tools/pixel/joinery.gd","tools/pixel/tiled_roof.gd",
+			"tools/pixel/joinery.gd","tools/pixel/tiled_roof.gd","tools/pixel/stone_bridge.gd",
 			"tools/sky_light.gdshader","tools/combat/weapon_pose.gd","assets/sound/whale.wav",
 			"tools/combat/targeting.gd","tools/pixel/traveler.gdshader","tools/pixel/present.gdshader",
 			"assets/sound/wade_1.wav","assets/sound/wade_2.wav","assets/sound/wade_3.wav",
@@ -81,6 +81,9 @@ func _initialize() -> void:
 		match area:
 			"city":
 				_check_harbor()
+				var capital = load("res://tools/capital.gd")
+				_check(current_scene._nearest(capital.EXIT.at-capital.FEET).get("action")=="wild" and
+					current_scene._nearest(capital.GATES[1].at-capital.FEET).is_empty(),"只在桥上或桥南出城")
 			"wild":
 				await _check_handling()
 				_check_field(area)

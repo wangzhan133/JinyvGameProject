@@ -49,7 +49,9 @@ func _init(area: String, scene: Node) -> void:
 			grid = window.pixels
 			terrain = window.texture
 			return
-		"city": size = Vector2i(Capital.SIZE)
+		"city":
+			size = Vector2i(Capital.SIZE)
+			deck = Capital.BRIDGE
 		"home":
 			size = Vector2i(Yard.SIZE)
 			_home = scene
@@ -109,7 +111,7 @@ static func _materials() -> void:
 ## 直接从碰撞矩形栅格化台基和花坛。先拼连所有区域，再画外边缘，避免分段接缝。
 func _palace_walls() -> Texture2D:
 	var mask := Image.create_empty(size.x,size.y,false,Image.FORMAT_L8)
-	for area in Capital.BLOCKS:
+	for area in Capital.MASONRY:
 		mask.fill_rect(Rect2i(area),Color.WHITE)
 	return ImageTexture.create_from_image(mask)
 
@@ -132,9 +134,17 @@ func _build_grid() -> void:
 			var avenue := q.x<103. or absf(q.y-126.)<45.
 			var court := q.length()<152. or absf(q.y-245.)<62.
 			var side := absf(q.x-358.)<49. or absf(q.x-690.)<49.
-			var paving := float((avenue or court or side) and y>180 and y<1110)
+			var paving := float((avenue or court or side) and y>180 and y<1110 \
+				or y>=1110 and y<Capital.QUAY and q.x<lerpf(102.,54.,smoothstep(1100.,1172.,y)))
 			var shore := _box(q,Vector2(524,0),Vector2(137,45))
-			grid.set_pixel(col,row,Color(clampf(.5+shore/64.,0.,1.),1.,paving,0.))
+			var edge := 1.
+			if y>Capital.QUAY-48.:
+				# 北岸齐整，南岸接自然河滩。桥脚两边留实地，远处再随河湾起伏。
+				var bank := Capital.BANK + smoothstep(67.,202.,q.x)*(sin(x*.036)*12.+cos(x*.012)*19.)
+				shore = maxf(Capital.QUAY-y,y-bank)
+				if y>Capital.BRIDGE_CENTER.y:
+					edge = smoothstep(5.,27.,shore)
+			grid.set_pixel(col,row,Color(clampf(.5+shore/64.,0.,1.),edge,paving,0.))
 
 
 static func _box(p: Vector2, center: Vector2, extent: Vector2) -> float:
@@ -164,7 +174,8 @@ func wet(point: Vector2, level: float, rain: float) -> bool:
 		var cell := Vector2i((point/SAMPLE).round()).clamp(Vector2i.ZERO,grid.get_size()-Vector2i.ONE)
 		var edge := point.min(Vector2(size)-point)
 		var dist := (grid.get_pixelv(cell).r-.5)*64.
-		if minf(edge.x,edge.y)<0.: dist = minf(dist,minf(edge.x,edge.y)+7.)
+		if point.y<Capital.BRIDGE_CENTER.y and minf(edge.x,edge.y)<0.:
+			dist = minf(dist,minf(edge.x,edge.y)+7.)
 		if dist<(level-.55)*20.: return true
 	return rain > .01 and puddle_at(point,rain) and not drains_to_water(point)
 
@@ -208,7 +219,9 @@ func foot_material(p: Vector2, level: float, rain: float, cover: float) -> Strin
 	if cover > 0. and _snow_at(p, cover):
 		return "snow"
 	if deck.has_point(p):
-		return "wood"
+		return "stone" if zone=="city" else "wood"
+	if zone=="city" and Capital.LANDING.has_point(p):
+		return "dirt" if absf(p.x-Capital.BRIDGE_CENTER.x)<36. else "grass"
 	if window:
 		return _wild_footing(p, level)
 	if zone == "home":
@@ -264,6 +277,9 @@ func _wild_footing(p: Vector2, level: float) -> String:
 
 
 func bed_mix(p: Vector2) -> Vector2:
+	if zone=="city" and p.y>Capital.QUAY-130.:
+		var river := 1.-smoothstep(100.,242.,absf(p.y-Capital.BRIDGE_CENTER.y))
+		return Vector2(.09+.44*smoothstep(Capital.BRIDGE_CENTER.y,Capital.BANK+50.,p.y),river*.72)
 	if not window:
 		return Vector2(.21 if zone=="home" else .09,0.)
 	var c := window.land.climate(p.x,p.y)

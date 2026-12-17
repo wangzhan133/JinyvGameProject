@@ -19,7 +19,8 @@ var _last := Vector3.INF
 
 func _init() -> void:
 	name = "CityHalls"
-	size = SLOT * Vector2i(COLUMNS,ceili(float(Capital.GATES.size()) / COLUMNS))
+	# 屋架后的两个格子分别容纳桥身和近栏，保持原 4 × 3 纹理大小。
+	size = SLOT * Vector2i(COLUMNS,ceili(float(Capital.GATES.size()+2) / COLUMNS))
 	transparent_bg = true
 	world_3d = World3D.new()
 	gui_disable_input = true
@@ -85,6 +86,7 @@ func _set_view(view: SubViewport, material: ShaderMaterial) -> void:
 	material.set_shader_parameter("anchor",Vector2(ANCHOR))
 	material.set_shader_parameter("sun_scale",SUN_SCALE)
 	material.set_shader_parameter("columns",COLUMNS)
+	material.set_shader_parameter("bridge_slot",float(Capital.GATES.size()))
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 900.

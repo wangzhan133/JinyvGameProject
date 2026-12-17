@@ -269,7 +269,8 @@ func _draw() -> void:
 		var opacity := minf(.66,Weather._rain)*smoothstep(.0,.11,d.z)
 		draw_line(p,p-FALL*(9.+i%10),Color(.83,.94,1,opacity),1.)
 	for b in _bursts:
-		var p: Vector2 = _lens.project(Vector2(b.x,b.y))
+		var point := Vector2(b.x,b.y)
+		var p: Vector2 = _ground.Capital.project_feet(_lens,point) if _ground.zone=="city" else _lens.project(point)
 		for i in [-1,1]:
 			var t := b.z
 			var offset := Vector2(i*(1.+t*3.),-sin(PI*t)*float(3+i))

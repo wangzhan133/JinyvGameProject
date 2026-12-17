@@ -66,10 +66,10 @@ func _check(ok: bool, reason: String) -> void:
 func _geometry() -> void:
 	var model := Model.new()
 	var mesh := model.build()
-	_check(mesh.get_surface_count()==1,"十座建筑共用一次绘制")
+	_check(mesh.get_surface_count()==1,"十座建筑与石桥共用一次绘制")
 	var bounds := []
 	var signs := []
-	for i in Capital.GATES.size():
+	for i in Capital.GATES.size()+2:
 		bounds.append(Rect2())
 		signs.append(0)
 	var finite := true
@@ -81,15 +81,19 @@ func _geometry() -> void:
 		var radius := Vector2(v.x,v.y).length()*Lens.SCALE
 		var b: Rect2 = bounds[id]
 		bounds[id] = b.expand(Vector2(radius,radius*.5-v.z)).expand(Vector2(-radius,-radius*.5-v.z))
+		if id>=Capital.GATES.size(): continue
 		if int(model._labels[i].y)==Model.SIGN:
 			signs[id] += 1
-			if Capital.GATES[id].action != "wild" and Capital.GATES[id].action != "notice":
+			if Capital.GATES[id].action != "arch" and Capital.GATES[id].action != "notice":
 				clear = clear and v.y>0.
-		if Capital.GATES[id].action == "wild" and v.z<48.:
+		if Capital.GATES[id].action == "arch" and v.z<48.:
 			clear = clear and absf(v.x)>=24.99
 	_check(finite,"顶点与法线有效")
 	_check(clear,"正门匾固定在南面，朱雀门下方留出五十单位通道")
 	var safe := Rect2(-Vector2(Halls.ANCHOR),Vector2(Halls.SLOT)).grow(-1.)
+	for layer in 2:
+		var extent: Rect2 = bounds[Capital.GATES.size()+layer]
+		_check(extent.has_area() and safe.encloses(extent),"石桥转向不裁剪 "+str(layer))
 	for i in Capital.GATES.size():
 		var title: String = Capital.GATES[i].title
 		_check(safe.encloses(bounds[i]),"转满一圈不裁剪 "+title+" "+str(bounds[i]))
@@ -153,7 +157,9 @@ func _views() -> void:
 			await _settle()
 			var hall: Dictionary = stage._scenery._sorted.filter(func(x): return x.kind==gate.title).front()
 			var center: Vector2 = lens.project(Capital.base(gate).get_center())
-			_check(hall.screen.distance_to(center)<.01 and current_scene._nearest(player.position).action==gate.action,
+			var spot: Dictionary = current_scene._nearest(player.position)
+			var valid: bool = spot.is_empty() if gate.action=="arch" else spot.get("action")==gate.action
+			_check(hall.screen.distance_to(center)<.01 and valid,
 				gate.title+" 屋基与交互点 "+str(turn))
 			_check(hall.y<=stage._scenery._player_feet.y if cos(lens.bearing)>0. else hall.tint.a<.2,
 				gate.title+" 门前排序与背面遮挡 "+str(turn))
@@ -211,7 +217,7 @@ func _passage() -> void:
 			player.position=center+Vector2(0,offset)-Capital.FEET
 			await _settle()
 			var gate: Dictionary = stage._scenery._sorted.filter(func(x): return x.kind=="朱雀门").front()
-			_check(gate.tint.a<.2 and current_scene._nearest(player.position).action=="wild",
+			_check(gate.tint.a<.2 and current_scene._nearest(player.position).is_empty(),
 				"门洞内不踩屋顶 "+str(turn)+" "+str(offset))
 		lens.turn(1)
 		lens.aim(player.position+Capital.FEET,1.)

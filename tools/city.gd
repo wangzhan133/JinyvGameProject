@@ -1,5 +1,5 @@
 extends Node2D
-## 鲸阙皇城。北向承天殿，南向朱雀门，东西坊市由横街贯通。
+## 鲸阙皇城。北向承天殿，南穿朱雀门后过望潮桥出城。
 const Capital := preload("res://tools/capital.gd")
 const Lens := preload("res://tools/pixel/lens.gd")
 const UI := preload("res://tools/harbor_ui.gd")
@@ -41,8 +41,8 @@ func _ready() -> void:
 
 func _build_spots() -> void:
 	for gate in Capital.GATES:
-		var pos: Vector2 = gate.at - Capital.FEET
-		_spots.append({"pos": pos, "label": gate.label, "action": gate.action})
+		var spot: Dictionary = Capital.EXIT if gate.action=="arch" else gate
+		_spots.append({"pos":spot.at-Capital.FEET, "label":spot.label, "action":spot.action})
 
 
 func _build_uis() -> void:
@@ -132,8 +132,8 @@ func _physics_process(delta: float) -> void:
 	]
 	var view := get_canvas_transform()
 	var north := Lens.arrow(view.basis_xform(_spots[0].pos - $Player.position))
-	var south := Lens.arrow(view.basis_xform(_spots[1].pos - $Player.position))
-	_route.text = "%s 舆图   %s 旷野    %s 交互    %s 行囊    %s 指南" % [
+	var south := Lens.arrow(view.basis_xform(Capital.EXIT.at - $Player.position - Capital.FEET))
+	_route.text = "%s 舆图   %s 望潮桥   %s 交互   %s 行囊   %s 指南" % [
 		north, south, key, InputConfig.primary_text("bag"), InputConfig.primary_text("map_return")
 	]
 
@@ -153,10 +153,10 @@ func _nearest(pos: Vector2) -> Dictionary:
 	var best: Dictionary = {}
 	var bd := 37.0
 	for s in _spots:
-		var d := pos.distance_to(s["pos"])
 		if s.action=="wild":
-			var entry: Vector2 = s.pos
-			d = pos.distance_to(Vector2(entry.x,clampf(pos.y,entry.y-145.,entry.y)))
+			if Capital.can_depart(pos+Capital.FEET): return s
+			continue
+		var d := pos.distance_to(s["pos"])
 		if d < bd:
 			bd = d
 			best = s

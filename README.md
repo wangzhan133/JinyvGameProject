@@ -6,7 +6,7 @@
 
 ![鲸阙皇城的鲸尾广场、两侧月池与环城河](docs/capital.png)
 
-按 **Z / X** 左右转动视角。承天殿采用重檐金瓦，朱雀门两面均有拱券，安澜居入口有粉墙、黛瓦和月洞门。转到建筑背后可以看到后窗和山墙，入口仍在原来的街道一侧。[查看十座建筑的四向外观](docs/architecture.png)
+按 **Z / X** 左右转动视角。承天殿采用重檐金瓦，朱雀门两面均有拱券，安澜居入口有粉墙、黛瓦和月洞门。转到建筑背后可以看到后窗和山墙，入口仍在原来的街道一侧。[查看十座建筑和望潮桥的四向外观](docs/architecture.png)
 
 ## 运行项目
 
@@ -31,7 +31,7 @@ godot --path .
 
 ## 第一次出城
 
-1. 按 **M → 查看舆图** 熟悉皇城。鲸尾广场以西有药草堂、商店和铁砧铺，以东有精灵仓库、进化祭坛、安澜居和演武场。到南侧朱雀门按 **F**，或按 **M → 出城 · 旷野**。
+1. 按 **M → 查看舆图** 熟悉皇城。鲸尾广场以西有药草堂、商店和铁砧铺，以东有精灵仓库、进化祭坛、安澜居和演武场。沿御道向南穿过朱雀门，踏上[望潮桥](docs/bridge.png)。从桥心到南岸都可按 **F** 前往旷野。按 **M → 出城 · 旷野** 可直接出发。
 2. 出城后向西找木桥。草地、河流、森林、丛林、沙漠、沙滩和海洋相连，边走边生成。河流可以涉水或过桥，走路和闪避都会被海岸挡住。再次出城时同一存档的地貌不变。
 3. 接敌后角色会面向锁定目标。要捕捉时，**右键标记**让伙伴和自动近战保留目标最后 1 点生命，松开手动攻击，指向目标按 **Q**。手动攻击仍能击败目标。
 4. 每击败或捕捉 6 只普通精灵完成一次探索，结算奖励并催熟农田。伙伴达到 12 级后可解锁二阶精英追猎。单人回城或联机最后一人离开旷野后，本轮遭遇结束。
@@ -111,14 +111,15 @@ godot --path .
 | --- | --- | --- |
 | 城区范围、建筑门址、出生位 | [capital.gd](tools/capital.gd) 的 `SIZE`、`SPAWN`、`GATES` | [city.gd](tools/city.gd) 的角色、碰撞和交互提示，[lan/world.gd](tools/lan/world.gd) 的 `CITY_SPAWNS`，以及 [pet.gd](tools/pet.gd) 的跟随 |
 | 地基与通道 | `Capital.footprint()`、`base()`、`BLOCKS`、`POOLS` | 当前朱雀门中间留 50 单位通道。房屋、池塘、河岸的阻挡要与显示对齐 |
+| 望潮桥与旷野出口 | `Capital.BRIDGE`、`LANDING`、`EXIT` 和 [stone_bridge.gd](tools/pixel/stone_bridge.gd) | 城门只通行。桥面与脚点共用 `rise()`，河水从拱下通过。检查碰撞、前后栏杆、石板声、地图与出城提示 |
 | 皇城屋顶、立面和灯位 | [pavilion.gd](tools/pixel/pavilion.gd) → [halls.gd](tools/pixel/halls.gd) → [batches.gd](tools/pixel/batches.gd) | 四个方向、转动中点、门前遮挡、倒影、积雪和夜灯 |
 | 家园房屋与建造预览 | [cottage.gd](tools/pixel/cottage.gd) → [tide_art.gd](tools/tide_art.gd) → [atlas.gd](tools/pixel/atlas.gd) | 旧存档默认样式，家园图标和预览，摆放与移除后的图像、阴影和灯位 |
 | 道路、广场、河岸 | [ground.gd](tools/pixel/ground.gd) 的 `_build_grid()`、`_palace_walls()`、`make_tiles()` | [diamonds](tools/pixel/diamonds.gdshader)、[soil](tools/pixel/soil.gdshader)、[surface](tools/pixel/surface.gdshaderinc) 和 [riverbank](tools/riverbank.gdshader) 共同决定地表和水域 |
 | 舆图与功能入口 | `Capital.chart()`、[port_guide.gd](tools/port_guide.gd)、`City._do_action()` | 舆图指北，底图道路有独立绘制坐标。保留 `action` 标识，核对 F 和 M 到达同一功能 |
 
-**坐标要以脚底为准。** 皇城逻辑范围为 1920 × 1280。`GATES[].at` 表示门口的脚底坐标，交互位置为 `gate.at - Capital.FEET`，偏移量是 `(0, 8)`。`SPAWN` 已经是玩家节点位置，联机出生偏移直接加在它上面。场景文件只提供入口，实际地面和建筑在运行时生成。修改 `assets/palace/capital.png` 不会改变当前主城。
+**坐标要以脚底为准。** 皇城逻辑范围为 1920 × 1536。`GATES[].at` 表示门口的脚底坐标，朱雀门的出城交互已移至 `Capital.EXIT`。脚点减去 `Capital.FEET`，即 `(0, 8)`，可得角色节点坐标。`SPAWN` 已经是玩家节点位置，联机出生偏移直接加在它上面。场景文件只提供入口，实际地面和建筑在运行时生成。修改 `assets/palace/capital.png` 不会改变当前主城。
 
-改完先跑 `capital`、`rooms`、`pixel_render` 和两组联机测试。验收时从四个朝向检查 10 个入口与 4 个出生位，再拉远到 0.385× 看河岸。主城和旷野的默认镜头均为 1×、45°。如果两地人物看起来不同，先比对镜头倍率、朝向、角色脚点和装备，再检查图集。
+改完先跑 `capital`、`bridge`、`rooms`、`pixel_render` 和两组联机测试。验收时从四个朝向检查 10 个入口与 4 个出生位，再拉远到 0.385× 看河岸。主城和旷野的默认镜头均为 1×、45°。如果两地人物看起来不同，先比对镜头倍率、朝向、角色脚点和装备，再检查图集。
 
 ### 渲染与素材
 
@@ -152,13 +153,13 @@ Windows 下建议使用 [tests/run.ps1](tests/run.ps1)。先完成资源导入�
 $godot = 'Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . --import
 & ./tests/run.ps1 -Godot $godot
-& ./tests/run.ps1 -Godot $godot -Graphics -Suite architecture,capital,rooms,yard,pixel_render,watershed
+& ./tests/run.ps1 -Godot $godot -Graphics -Suite architecture,bridge,capital,rooms,yard,pixel_render,watershed
 & ./tests/run.ps1 -Godot $godot -Graphics -Suite lan,lan_groups
 ```
 
 | 改动 | 建议优先执行的测试 |
 | --- | --- |
-| 入口、家园、相机 | `architecture`、`capital`、`rooms`、`yard`、`display`、`controls` |
+| 入口、家园、相机 | `architecture`、`bridge`、`capital`、`rooms`、`yard`、`display`、`controls` |
 | 水岸、雪雨、声音 | `riverbank`、`watershed`、`weather`、`pixel_render`、`sound`、`music` |
 | 头像与状态栏 | `hud`、`companion_walk`、`trial` |
 | 角色、战斗和养成 | `traveler`、`handling`、`weapons`、`player_skills`、`combat`、`trial`、`adventure` |

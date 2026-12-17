@@ -146,6 +146,19 @@ void fragment() {
 		if(data.x<0. || zone!=0 || rock.y>.78) col=bed;
 		if(abs(data.x-2.)<.65 && (zone!=0 || rock.y>.78)) col *= .64;
 	}
+	if(zone==1 && p.y>=bridge.w-14.) {
+		// 南岸的黄土官道由桥脚逐渐收窄，衔接旷野。桥外更远处随林地转弯。
+		float along = max(0.,p.y-bridge.w);
+		float bend = smoothstep(40.,245.,along);
+		float offset = abs(p.x-(bridge.x+bridge.z)*.5-sin(along*.017)*54.*bend);
+		float path = offset+(mass-.5)*16.+jitter*4.;
+		float edge = mix(42.,21.,smoothstep(0.,145.,along));
+		if(path<edge) {
+			vec3 loam = grain(p,vec2(1.,0.))*(.75+mass*.31);
+			if(abs(offset-edge*.53)<2.) loam*=.90;
+			col=mix(loam,col,smoothstep(edge-8.,edge,path));
+		}
+	}
 	if(on_bridge(p)) col = deck(p);
 	else if(zone == 0 && p.x>bridge.x && p.x<bridge.z && p.y>=bridge.w && p.y<bridge.w+6.) col *= .61;
 	if(snow_cover>0.) {

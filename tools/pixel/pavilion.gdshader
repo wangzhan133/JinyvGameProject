@@ -1,13 +1,14 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, shadows_disabled;
 
-// 先在独立的像素画布上计算十座屋宇的可见面。深度缓冲只用于建筑自身。
+// 先在独立的像素画布上计算建筑与桥梁的可见面。深度缓冲只用于建筑自身。
 // 与 Lens 共用正交基，转动中也按每帧的实际角度投影。
 uniform vec2 direction = vec2(1.,1.);
 uniform vec2 extent;
 uniform vec2 slot_size;
 uniform vec2 anchor;
 uniform int columns = 4;
+uniform float bridge_slot;
 uniform float snow;
 uniform float evening;
 uniform sampler2D names : filter_linear, repeat_disable;
@@ -28,13 +29,19 @@ void vertex() {
 	wall_normal = NORMAL;
 	cell = floor(UV2.x+.5);
 	kind = floor(UV2.y+.5);
+	// 远栏随桥身一起绘制，近栏另占一格。水中倒影和日照投影共用完整桥体。
+	if (cell>bridge_slot+.5 && (reflected || sun_view || VERTEX.x*direction.y<0.)) {
+		cell=bridge_slot;
+	}
 	vec2 tile = vec2(mod(cell,float(columns)),floor(cell/float(columns))) * slot_size;
 	vec2 origin = tile + anchor;
 	float depth = dot(VERTEX.xy,direction.yx);
 	// 倒影批次会翻转纵轴，预先抵消地面纵深的反转，只有离地高度取反。
 	float up = reflected ? -1. : 1.;
 	vec2 p = origin+vec2(dot(VERTEX.xy,vec2(direction.x,-direction.y)),up*depth*.5-VERTEX.z);
-	shadow_px=tile+slot_size*.5+(VERTEX.xy-SUN.xy*VERTEX.z)*sun_scale;
+	float cast_cell=min(cell,bridge_slot);
+	vec2 cast_tile=vec2(mod(cast_cell,float(columns)),floor(cast_cell/float(columns)))*slot_size;
+	shadow_px=cast_tile+slot_size*.5+(VERTEX.xy-SUN.xy*VERTEX.z)*sun_scale;
 	if(sun_view) p=shadow_px;
 	// Compatibility 使用写入纹理的视口，Y 与画布同向。
 	vec2 clip = (p/extent-.5)*2.;
@@ -132,6 +139,27 @@ void fragment() {
 	} else if(k==13) {
 		if(uv.x<1. || uv.y<1.) c*=.7;
 		else if(rim(uv.x,4.)<.7 && mod(uv.y,5.)>1. && grain>.2) c*=.38;
+	}
+	if(k==14) {
+		// 错缝青石和嵌铜回浪纹沿真实拱面铺设。
+		vec2 st=world.xy;
+		float course=floor((st.y+6.)/12.);
+		float sx=st.x+mod(course,2.)*11.+11.;
+		c*=.89+.13*seed(vec2(floor(sx/22.),course));
+		float seam=min(mod(sx,22.),mod(st.y+6.,12.));
+		if(seam<.95)c*=.71;
+		else if(seam<1.8)c*=1.08;
+		float side=abs(st.x);
+		if(side>38. && side<44.) {
+			c=vec3(.21,.36,.37);
+			if(abs(side-41.-1.35*sin(st.y*.33))<.84)c=vec3(.84,.69,.40);
+		} else if(abs(side-37.)<.8 || abs(side-45.)<.8)c=vec3(.88,.77,.54);
+		float r=length(st);
+		if(r<20.) {
+			if(r>17. || abs(r-14.)<1.)c=vec3(.21,.39,.39);
+			if(abs(r-16.)<1.)c=vec3(.94,.75,.44);
+			if(r<13. && rim(st.y+2.*sin(st.x*.32),6.)<1.2)c=vec3(.22,.44,.42);
+		}
 	}
 	float block = 0.;
 	for (int j=0;j<4;j++) {
