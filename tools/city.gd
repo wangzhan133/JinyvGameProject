@@ -1,6 +1,7 @@
 extends Node2D
 ## 鲸阙皇城。北向承天殿，南穿朱雀门后过望潮桥出城。
 const Capital := preload("res://tools/capital.gd")
+const Actors := preload("res://tools/harbor_actors.gd")
 const Lens := preload("res://tools/pixel/lens.gd")
 const UI := preload("res://tools/harbor_ui.gd")
 
@@ -19,6 +20,10 @@ var _spawn := Capital.SPAWN
 
 func _ready() -> void:
 	y_sort_enabled = true
+	if GameState.from_garden:
+		if not Lan.active:
+			_spawn=Capital.GARDEN.at+Vector2(0,52)-Capital.FEET
+		GameState.from_garden=false
 	var dv := OS.get_environment("WL_SPAWN")
 	if dv != "":
 		var parts := dv.split(",")
@@ -40,7 +45,7 @@ func _ready() -> void:
 
 
 func _build_spots() -> void:
-	for gate in Capital.GATES:
+	for gate in Capital.GATES + [Capital.GARDEN,Capital.REGISTER]:
 		var spot: Dictionary = Capital.EXIT if gate.action=="arch" else gate
 		_spots.append({"pos":spot.at-Capital.FEET, "label":spot.label, "action":spot.action})
 
@@ -63,6 +68,7 @@ func _build_uis() -> void:
 	_shop_ui = shop_ui
 
 	add_child(load("res://scenes/bag_ui.tscn").instantiate())
+	add_child(preload("res://tools/garden_book.gd").new())
 
 
 func companion_start(origin: Vector2) -> Vector2:
@@ -81,7 +87,7 @@ func companion_start(origin: Vector2) -> Vector2:
 
 
 func _build_actors() -> void:
-	add_child(_make_hero())
+	add_child(Actors.traveler(_spawn,Capital.SIZE))
 
 	var pet := CharacterBody2D.new()
 	pet.name = "Pet"
@@ -131,9 +137,9 @@ func _physics_process(delta: float) -> void:
 		GameState.gold, GameState.balls, GameState.dex_count(), PetData.families().size()
 	]
 	var view := get_canvas_transform()
-	var north := Lens.arrow(view.basis_xform(_spots[0].pos - $Player.position))
+	var north := Lens.arrow(view.basis_xform(Capital.GARDEN.at - $Player.position - Capital.FEET))
 	var south := Lens.arrow(view.basis_xform(Capital.EXIT.at - $Player.position - Capital.FEET))
-	_route.text = "%s 舆图   %s 望潮桥   %s 交互   %s 行囊   %s 指南" % [
+	_route.text = "%s 花园  %s 望潮桥   %s 交互   %s 行囊   %s 指南" % [
 		north, south, key, InputConfig.primary_text("bag"), InputConfig.primary_text("map_return")
 	]
 
@@ -147,6 +153,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif InputConfig.pressed_event(event, "interact"):
 		get_viewport().set_input_as_handled()
 		_on_button()
+	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT \
+			and Capital.Park.hit_board(PixelStage.lens,Capital.BOARD,event.position):
+		get_viewport().set_input_as_handled()
+		_do_action("register",{})
 
 
 func _nearest(pos: Vector2) -> Dictionary:
@@ -157,6 +167,9 @@ func _nearest(pos: Vector2) -> Dictionary:
 			if Capital.can_depart(pos+Capital.FEET): return s
 			continue
 		var d := pos.distance_to(s["pos"])
+		if s.action=="garden":
+			var y := clampf(pos.y,Capital.NORTH.y-23.-Capital.FEET.y,s.pos.y)
+			d=pos.distance_to(Vector2(s.pos.x,y))
 		if d < bd:
 			bd = d
 			best = s
@@ -171,6 +184,11 @@ func _do_action(action: String, _spot: Dictionary) -> void:
 		_show_toast("家园与竞技场为单人区域，请先在 Esc 菜单离开房间。", 3.0)
 		return
 	match action:
+		"garden":
+			if Lan.active: Lan.travel("garden")
+			else: get_tree().change_scene_to_file("res://scenes/garden.tscn")
+		"register":
+			get_node("GardenBook").open()
 		"shop":
 			if _shop_ui:
 				_shop_ui.call("toggle")
@@ -219,35 +237,3 @@ func _show_toast(text: String, dur: float) -> void:
 	_toast.position.y = 314 - _toast.size.y
 	_toast_t = dur
 	_toast.visible = true
-
-
-# ---------------------------------------------------------------- 玩家
-
-func _make_hero() -> CharacterBody2D:
-	var player := CharacterBody2D.new()
-	player.name = "Player"
-	player.position = _spawn
-	player.set_script(load("res://tools/hero.gd"))
-	player.set("peaceful", true)
-	var anim := AnimatedSprite2D.new()
-	anim.name = "AnimatedSprite2D"
-	player.add_child(anim)
-	var shape := CollisionShape2D.new()
-	var rect := RectangleShape2D.new()
-	rect.size = Vector2(10, 6)
-	shape.shape = rect
-	shape.position = Vector2(0, 8)
-	player.add_child(shape)
-	var cam := Camera2D.new()
-	cam.name = "Camera2D"
-	cam.enabled = true
-	cam.limit_left = 0
-	cam.limit_top = 0
-	cam.limit_right = int(Capital.SIZE.x)
-	cam.limit_bottom = int(Capital.SIZE.y)
-	cam.position = Vector2(0, -64)
-	var zs := OS.get_environment("WL_ZOOM")
-	if zs != "":
-		cam.zoom = Vector2(float(zs), float(zs))
-	player.add_child(cam)
-	return player

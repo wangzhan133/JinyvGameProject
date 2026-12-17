@@ -1,6 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 #include "res://tools/pixel/surface.gdshaderinc"
+#include "res://tools/pixel/meadow.gdshaderinc"
 
 uniform bool placing = false;
 uniform vec4 lots;
@@ -113,7 +114,8 @@ void fragment() {
 	vec3 col = grass(p,mass);
 	if(zone==0) col = wilderness(p,col,mass);
 	float edge = bounds(p);
-	if(zone>=2) {
+	if(zone==4) col=meadow(p,col,data,mass,jitter);
+	else if(zone>=2) {
 		vec4 plan = texture(court_map,UV);
 		col = mix(grass(floor(UV*vec2(640.,360.)),mass),plan.rgb,plan.a);
 	} else if(data.b>.5) col = paving(p,mass);
@@ -165,7 +167,7 @@ void fragment() {
 		vec3 snow = grain(p,vec2(1.))*(.92+floor(mass*4.)*.04);
 		float glaze = snow_mask(p);
 		if(data.b>.5 || on_bridge(p)) snow = mix(col,snow,zone>=2 ? .70 : .83);
-		if(zone>=2 && data.a>.5) glaze *= .23;
+		if((zone==2 || zone==3) && data.a>.5) glaze *= .23;
 		col = mix(col,snow,glaze);
 	}
 	// 只在建造时显示田界和格点，雨雪下仍能分清一格农田的大小。

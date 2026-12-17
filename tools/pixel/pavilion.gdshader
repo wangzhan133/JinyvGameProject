@@ -30,7 +30,7 @@ void vertex() {
 	cell = floor(UV2.x+.5);
 	kind = floor(UV2.y+.5);
 	// 远栏随桥身一起绘制，近栏另占一格。水中倒影和日照投影共用完整桥体。
-	if (cell>bridge_slot+.5 && (reflected || sun_view || VERTEX.x*direction.y<0.)) {
+	if (cell==bridge_slot+1. && (reflected || sun_view || VERTEX.x*direction.y<0.)) {
 		cell=bridge_slot;
 	}
 	vec2 tile = vec2(mod(cell,float(columns)),floor(cell/float(columns))) * slot_size;
@@ -39,7 +39,7 @@ void vertex() {
 	// 倒影批次会翻转纵轴，预先抵消地面纵深的反转，只有离地高度取反。
 	float up = reflected ? -1. : 1.;
 	vec2 p = origin+vec2(dot(VERTEX.xy,vec2(direction.x,-direction.y)),up*depth*.5-VERTEX.z);
-	float cast_cell=min(cell,bridge_slot);
+	float cast_cell=cell==bridge_slot+1. ? bridge_slot : cell;
 	vec2 cast_tile=vec2(mod(cast_cell,float(columns)),floor(cast_cell/float(columns)))*slot_size;
 	shadow_px=cast_tile+slot_size*.5+(VERTEX.xy-SUN.xy*VERTEX.z)*sun_scale;
 	if(sun_view) p=shadow_px;

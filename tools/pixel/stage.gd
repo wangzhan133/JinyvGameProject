@@ -24,6 +24,7 @@ var _present: ShaderMaterial
 var _reticle: Node2D
 var _step := 0.0
 var _actor_list: Array = []
+var _outside_lens
 
 
 func _ready() -> void:
@@ -49,7 +50,17 @@ func _watch() -> void:
 	_rain = null
 	_ground = null
 	_current = scene as Node2D
-	zone = scene.scene_file_path.get_file().get_basename() if scene else ""
+	var next := scene.scene_file_path.get_file().get_basename() if scene else ""
+	# 花园自带较宽的取景。离园时完整恢复皇城的倍率与转向。
+	if zone=="garden" and next!="garden" and _outside_lens:
+		lens=_outside_lens
+		_outside_lens=null
+	if next=="garden" and zone!="garden":
+		_outside_lens=lens
+		lens=Lens.new()
+		lens.zoom_step=2
+		lens.zoom=Lens.ZOOM_STEPS[2]
+	zone=next
 	if zone not in Ground.ZONES or not _current:
 		get_viewport().canvas_transform = Transform2D.IDENTITY
 		return
@@ -189,7 +200,7 @@ func aim_point(actor: Node2D, screen: Vector2) -> Vector2:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _frame or zone not in ["city","wild"] or get_tree().paused or GameState.bag_open or PauseMenu.is_open() or Lan.typing():
+	if not _frame or zone not in ["city","wild","garden"] or get_tree().paused or GameState.bag_open or PauseMenu.is_open() or Lan.typing():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		lens.scroll(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
@@ -208,8 +219,9 @@ func _camera(player: Node2D) -> void:
 	# 1366×768 等窗口会留一列边，分别取内容区两个轴的实际倍率。
 	lens.density = get_viewport().get_stretch_transform().get_scale().max(Vector2.ONE)
 	lens.step_zoom(_step)
-	if zone in ["city","wild"]:
-		lens.aim(player.visual_position()+Vector2(0,8),_step,follow.offset if follow else Vector2.ZERO)
+	if zone in ["city","wild","garden"]:
+		var point: Vector2 = _current.camera_point(player) if zone=="garden" else player.visual_position()+Vector2(0,8)
+		lens.aim(point,_step,follow.offset if follow else Vector2.ZERO)
 	get_viewport().canvas_transform = lens.world_to_view
 	_frame.transform = lens.view_to_world
 
@@ -312,16 +324,31 @@ func _actors() -> void:
 	var upright := inverse
 	upright.x *= lens.zoom
 	upright.y *= lens.zoom
+	var visitor_bounds := Rect2(Vector2.ZERO,Vector2(Lens.FRAME)).grow(55.*lens.zoom)
 	for pivot in get_tree().get_nodes_in_group("upright"):
-		if pivot.get_viewport()!=get_viewport() or not pivot.is_visible_in_tree():
+		if pivot.get_viewport()!=get_viewport():
 			continue
 		var actor: Node2D = pivot.get_parent()
+		var resident := zone=="garden" and pivot.has_meta("garden_resident")
+		if not resident and not pivot.is_visible_in_tree(): continue
 		var feet: Vector2 = actor.visual_position() if actor.is_in_group("player") else actor.global_position
 		feet += Vector2(0,8)
 		var projected := Ground.Capital.project_feet(lens,feet) if zone=="city" else lens.project(feet)
+		if resident:
+			pivot.visible=visitor_bounds.has_point(projected)
+			if not pivot.visible: continue
 		var base := upright
 		base.origin = lens.unproject(projected)-upright.basis_xform(Vector2(0,8))
 		pivot.global_transform = base
+		if resident:
+			_actor_list.append(actor)
+			# 无雨草坪不会采样水面。只为可能投到莲池里的个体创建倒影。
+			if not _ground: continue
+			if Weather._rain<=.01 and Ground.Park.water_distance(feet)>80.: continue
+			var key := actor.get_instance_id()
+			live[key]=true
+			_mirror(actor,pivot,key,projected,0.)
+			continue
 		# 头顶的名字与血条随角色移动，字号和 HUD 一样只使用设置中的界面倍率。
 		for part in pivot.get_children():
 			if part is Control:
@@ -332,7 +359,7 @@ func _actors() -> void:
 		if pivot.has_meta("effect"):
 			continue
 		if actor.is_in_group("player"):
-			actor.update_bearing(lens.bearing,Lens.PITCH if zone in ["city","wild"] else 1.)
+			actor.update_bearing(lens.bearing,Lens.PITCH if zone in ["city","wild","garden"] else 1.)
 		_actor_list.append(actor)
 		if not _ground or not Rect2(Vector2.ZERO,Vector2(Lens.FRAME)).grow(154.*lens.zoom).has_point(projected):
 			continue

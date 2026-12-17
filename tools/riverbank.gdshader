@@ -59,8 +59,8 @@ void fragment() {
 	vec2 px = floor(UV*vec2(640.,360.))+.5;
 	vec2 p = world(px);
 	vec4 data = features(p);
-	vec2 levels = zone<=1 ? profiles(p,data) : vec2(1.);
-	float wet = zone==1 ? step(levels.x,waterline) : 0.;
+	vec2 levels = (zone<=1 || zone==4) ? profiles(p,data) : vec2(1.);
+	float wet = (zone==1 || zone==4) ? step(levels.x,waterline) : 0.;
 	float basin = basin_at(p);
 	float cutoff = .89-rain*.215;
 	bool deck = on_bridge(p);

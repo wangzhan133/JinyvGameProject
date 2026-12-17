@@ -59,11 +59,11 @@ float shore_height(vec2 p) {
 // 降雨排入较近的天然水体。先排除整条滩岸，再沿八个方向检查陡坡和窄河湾。
 // 太阳高光和脚步声也用同一条干带。只在可能出现雨洼的像素上调用。
 bool drains_to_water(vec2 p) {
-	if (zone>=2) {
+	if (zone==2 || zone==3) {
 		vec2 q = clamp(floor(p/4.+.5)*4.,vec2(0.),land_size);
 		return texture(field_map,(q+2.)/(land_size+4.)).a>.5;
 	}
-	if (zone==1) {
+	if (zone==1 || zone==4) {
 		vec2 border = min(p,land_size-p);
 		float d = (texture(field_map,(clamp(p,vec2(0.),land_size)+2.)/(land_size+4.)).r-.5)*64.;
 		return min(border.x,border.y)<20. || d<26.;
@@ -99,6 +99,10 @@ vec4 features(vec2 p) {
 		return vec4(d,d-mix(58.,40.,climate.a),0.,climate.a);
 	}
 	vec4 data = texture(field_map,(clamp(p,vec2(0.),land_size)+2.)/(land_size+4.));
+	if(zone==4) {
+		float rim=(field(p*3.)-.5)*2.7;
+		return vec4((data.r-.5)*64.+rim,(data.g-.5)*80.,data.b,data.a);
+	}
 	if (zone>=2) return vec4(64.,24.,data.b,data.a);
 	// 皇城边界以外为环城河。
 	float edge = bounds(p);

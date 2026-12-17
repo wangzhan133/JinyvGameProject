@@ -28,6 +28,7 @@ var _step_cd := 0.
 var _last_wet := false
 var _had_drawing := false
 var _leaves: Array[Vector3] = []
+var _petals: Array[Vector3] = []
 
 
 func build(ground, lens, waves: SubViewport) -> void:
@@ -229,8 +230,18 @@ func step(dt: float, actors: Array, props: Array = []) -> void:
 		if not visitors.has(id):
 			_feet.erase(id)
 	_leaves.clear()
+	_petals.clear()
 	if Weather.snow<.1 and Weather.cover<.4 and _lens.zoom>=.5:
 		for stem in props:
+			if stem.kind=="peach":
+				for j in 3:
+					var drift := fposmod(Weather._elapsed*.92+float(stem.wave)+1.64*j,5.7)
+					if drift>=4.: continue
+					var fall := floorf(drift*20.)/20.
+					var dx := 29.*sin(j*2.7+float(stem.seed)*7.)+8.*sin(fall*3.4+j)-12.*fall
+					var at: Vector2 = stem.screen+Vector2(dx,-115.+fall*28.)*stem.scale.y
+					if Rect2(0,0,640,360).has_point(at): _petals.append(Vector3(at.x,at.y,fall))
+				continue
 			if stem.kind not in ["oak","birch","jungle","home_tree"] or stem.seed<.32:
 				continue
 			# 与顶端叶簇的阵风共用相位，阵风过去才有一两片叶飘下。
@@ -242,7 +253,7 @@ func step(dt: float, actors: Array, props: Array = []) -> void:
 			var p: Vector2 = stem.screen+Vector2(x,y).round()*_lens.zoom
 			if Rect2(0,0,640,360).has_point(p):
 				_leaves.append(Vector3(p.x,p.y,t))
-	var drawing := rain>.001 or had or not _bursts.is_empty() or Weather._night>0. or not _leaves.is_empty()
+	var drawing := rain>.001 or had or not _bursts.is_empty() or Weather._night>0. or not _leaves.is_empty() or not _petals.is_empty()
 	if drawing or _had_drawing:
 		queue_redraw()
 	_had_drawing = drawing
@@ -257,6 +268,12 @@ func _draw_waves() -> void:
 
 
 func _draw() -> void:
+	for petal in _petals:
+		var at := Vector2(petal.x,petal.y).round()
+		var color := Color("ffb1b8") if sin(4.*petal.z)>0. else Color("ffe1c9")
+		color.a=smoothstep(0.,.18,petal.z)*(1.-smoothstep(3.25,4.,petal.z))
+		draw_rect(Rect2(at,Vector2(2,1)),color)
+		draw_rect(Rect2(at+Vector2(signf(sin(6.*petal.z)),1),Vector2(1,1)),color.darkened(.13))
 	for leaf in _leaves:
 		var at := Vector2(leaf.x,leaf.y).round()
 		var tone := Color("e7b652") if sin(9.*leaf.z)>.0 else Color("9a9937")

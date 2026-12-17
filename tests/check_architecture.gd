@@ -69,7 +69,7 @@ func _geometry() -> void:
 	_check(mesh.get_surface_count()==1,"十座建筑与石桥共用一次绘制")
 	var bounds := []
 	var signs := []
-	for i in Capital.GATES.size()+2:
+	for i in Capital.GATES.size()+4:
 		bounds.append(Rect2())
 		signs.append(0)
 	var finite := true
@@ -91,6 +91,10 @@ func _geometry() -> void:
 	_check(finite,"顶点与法线有效")
 	_check(clear,"正门匾固定在南面，朱雀门下方留出五十单位通道")
 	var safe := Rect2(-Vector2(Halls.ANCHOR),Vector2(Halls.SLOT)).grow(-1.)
+	for layer in 2:
+		var id := Capital.GATES.size()+2+layer
+		_check(safe.encloses(bounds[id]) and bounds[id].has_area() and model.lamp_sets[id].size()>=2,
+			"北门和告示保留轮廓和灯位 "+str(layer))
 	for layer in 2:
 		var extent: Rect2 = bounds[Capital.GATES.size()+layer]
 		_check(extent.has_area() and safe.encloses(extent),"石桥转向不裁剪 "+str(layer))

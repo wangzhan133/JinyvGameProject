@@ -6,10 +6,10 @@ signal message(text: String)
 
 const PORT := 24870
 const BEACON_PORT := 24871
-# 房间握手同步野外世界种子，旧版本的两张固定地图已移除。
-const PROTOCOL := "WhaleRealm/10"
+# 新增可单独进出的花园地图，旧客户端没有对应场景。
+const PROTOCOL := "WhaleRealm/11"
 const CAPACITY := 4
-const MAPS := ["city", "wild"]
+const MAPS := ["city", "wild", "garden"]
 const TIMEOUT_MS := 8000
 const LOAD_TIMEOUT_MS := 6000
 const PART_BYTES := 1150
@@ -65,7 +65,7 @@ func typing() -> bool:
 
 
 func in_field(map: Node = null) -> bool:
-	return active and (map.get("field_name") != null if map else zone != "city")
+	return active and (map.get("field_name") != null if map else zone == "wild")
 
 
 # SceneTree 的分组跨越所有物理空间。攻击、治疗、导航及网络快照都只能访问本图。
@@ -234,7 +234,7 @@ func _peer_left(id: int) -> void:
 func leave(reason := "已离开房间。") -> void:
 	if not active and not connecting:
 		return
-	var return_home := in_field() or _switching
+	var return_home := zone != "city" or _switching
 	if _peer and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 		if hosting:
 			_closed.rpc("房主已解散房间。")
@@ -500,7 +500,7 @@ func _loadout(generation: int, family: String, stage: int, level: int, experienc
 	if weapon != "none" and weapon not in GameState.WEAPONS:
 		return
 	var area: String = locations[id]
-	if area != "city" and not _loading.has(id):
+	if area == "wild" and not _loading.has(id):
 		# 野外再次收到配置只变更穿戴。消耗品、伙伴、技能与战斗进度仍由房主维护。
 		if rooms.has(area) and rooms[area].heroes.has(id):
 			rooms[area].update_equipment(id, weapon, gear, charm)
@@ -553,7 +553,7 @@ func _process(delta: float) -> void:
 		if now >= _next_tick or buttons != _last_buttons:
 			_next_tick = now + 33
 			_last_buttons = buttons
-			if zone == "city":
+			if zone != "wild":
 				_send_profile()
 			_input_state.rpc_id(1, _generation, Vector2.ZERO if blocked else player.read_move(),
 				player._aim_dir(), buttons)
@@ -606,7 +606,7 @@ func _action(generation: int, action: String, point: Vector2) -> void:
 	var room = rooms.get(locations[id])
 	if not room or not room.heroes.has(id):
 		return
-	if room.zone != "city" and point.is_finite():
+	if room.zone == "wild" and point.is_finite():
 		if action == "hunt":
 			room.scene._start_hunt(room.heroes[id])
 		elif action in ["pet_cmd","heal"] or point.distance_squared_to(room.heroes[id].position)<4096.*4096.:
@@ -617,7 +617,7 @@ func broadcast_cue(source: Node2D, key: String) -> void:
 	if not hosting:
 		return
 	for room in rooms.values():
-		if room.zone=="city" or room.scene.get_viewport()!=source.get_viewport():
+		if room.zone!="wild" or room.scene.get_viewport()!=source.get_viewport():
 			continue
 		for id in room.heroes:
 			if id!=1 and source.global_position.distance_squared_to(room.heroes[id].position)<420.*420.:

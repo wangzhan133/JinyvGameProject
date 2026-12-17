@@ -5,11 +5,15 @@ const Model := preload("res://tools/pixel/pavilion.gd")
 const Capital := preload("res://tools/capital.gd")
 const SLOT := Vector2i(432,424)
 const ANCHOR := Vector2i(216,310)
-const COLUMNS := 4
+const COLUMNS := 5
 const SIGN := Vector2i(144,48)
 const SUN_SCALE := .90
 static var _mesh: ArrayMesh
 static var lamps: Array
+static var _park_mesh: ArrayMesh
+static var _park_lamps: Array
+var _park := false
+var _titles: Array[String] = []
 var sun := SubViewport.new()
 var mirror := SubViewport.new()
 var _shader := ShaderMaterial.new()
@@ -17,10 +21,15 @@ var _reflected := ShaderMaterial.new()
 var _last := Vector3.INF
 
 
-func _init() -> void:
+func _init(park_only := false) -> void:
 	name = "CityHalls"
-	# 屋架后的两个格子分别容纳桥身和近栏，保持原 4 × 3 纹理大小。
-	size = SLOT * Vector2i(COLUMNS,ceili(float(Capital.GATES.size()+2) / COLUMNS))
+	_park=park_only
+	if not _park:
+		for gate in Capital.GATES: _titles.append(gate.title)
+		_titles.append_array(["",""]) # 石桥两格无匾
+	_titles.append("鲸阙皇城" if _park else Capital.GARDEN.title)
+	_titles.append(Capital.REGISTER.title)
+	size = SLOT * Vector2i(mini(COLUMNS,_titles.size()),ceili(float(_titles.size()) / COLUMNS))
 	transparent_bg = true
 	world_3d = World3D.new()
 	gui_disable_input = true
@@ -30,7 +39,7 @@ func _init() -> void:
 func _ready() -> void:
 	var sign := SubViewport.new()
 	sign.name = "Calligraphy"
-	sign.size = Vector2i(SIGN.x,SIGN.y*Capital.GATES.size())
+	sign.size = Vector2i(SIGN.x,SIGN.y*_titles.size())
 	sign.transparent_bg = true
 	sign.disable_3d = true
 	sign.gui_disable_input = true
@@ -39,9 +48,10 @@ func _ready() -> void:
 	var font := SystemFont.new()
 	font.font_names = PackedStringArray(["KaiTi", "STKaiti", "Microsoft YaHei", "Noto Serif CJK SC"])
 	font.font_weight = 700
-	for i in Capital.GATES.size():
+	for i in _titles.size():
+		if _titles[i].is_empty(): continue
 		var line := Label.new()
-		line.text = Capital.GATES[i].title
+		line.text = _titles[i]
 		line.add_theme_font_override("font",font)
 		line.add_theme_font_size_override("font_size",32)
 		line.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -49,7 +59,11 @@ func _ready() -> void:
 		line.position = Vector2(0,i*SIGN.y)
 		line.size = SIGN
 		sign.add_child(line)
-	if not _mesh:
+	if _park and not _park_mesh:
+		var small := Model.new()
+		_park_mesh=small.build(true)
+		_park_lamps=small.lamp_sets
+	elif not _park and not _mesh:
 		var model := Model.new()
 		_mesh = model.build()
 		lamps = model.lamp_sets
@@ -65,7 +79,7 @@ func _ready() -> void:
 	_set_view(self,_shader)
 	for layer: ShaderMaterial in [_shader, _reflected]:
 		layer.set_shader_parameter("names",sign.get_texture())
-		layer.set_shader_parameter("name_count",float(Capital.GATES.size()))
+		layer.set_shader_parameter("name_count",float(_titles.size()))
 		layer.set_shader_parameter("sun_map",sun.get_texture())
 
 
@@ -94,11 +108,15 @@ func _set_view(view: SubViewport, material: ShaderMaterial) -> void:
 	camera.far = 1200.
 	view.add_child(camera)
 	var halls := MeshInstance3D.new()
-	halls.mesh = _mesh
+	halls.mesh = _park_mesh if _park else _mesh
 	halls.material_override = material
 	halls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	halls.ignore_occlusion_culling = true
 	view.add_child(halls)
+
+
+func site_lamps(index: int) -> Array:
+	return _park_lamps[index] if _park else lamps[index]
 
 
 static func tile(index: int) -> Dictionary:

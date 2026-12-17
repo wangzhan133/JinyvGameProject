@@ -170,6 +170,19 @@ func _house_designs() -> void:
 	_row(Vector2i(5,3),houses,true)
 	entries.append({"id":"house","gx":41,"gy":8,"style":"legacy"})
 	await _load_yard(entries)
+	if stage._scenery:
+		var atlas=stage._scenery.sheet
+		var exact := true
+		var probe := MultiMesh.new()
+		probe.transform_format=MultiMesh.TRANSFORM_2D
+		probe.use_custom_data=true
+		probe.instance_count=1
+		for family in atlas.entries.values():
+			for art in family:
+				for region in [art]+art.parts:
+					probe.set_instance_custom_data(0,region.uv)
+					exact=exact and probe.get_instance_custom_data(0).is_equal_approx(region.uv)
+		_check(exact,"完整图集经过批绘上传后无整行偏移")
 	for i in houses:
 		var cell := Vector2i(5+i*9,3)
 		_check(home._occupied[cell].texture==Art.home_icon("house",i),"保存再读取保留样式 "+str(i))

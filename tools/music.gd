@@ -25,7 +25,7 @@ var _fade := 0.0
 var _duration := 1.0
 var _scene_id := 0
 var _zone := ""
-var _next := {"wild": 0, "home": 2}
+var _next := {"wild": 0, "home": 2, "garden": 1}
 var _explore := ""
 var _bookmark := 0.0
 var _court_time := 0.0
@@ -114,7 +114,7 @@ func _enter(scene: Node) -> void:
 	match _zone:
 		"city":
 			_play("court", 1.1, _court_time)
-		"wild", "home":
+		"wild", "home", "garden":
 			_advance_playlist()
 		"arena":
 			_trial(scene)

@@ -65,8 +65,9 @@ func _new_viewport() -> SubViewport:
 
 func _remove_local_nodes() -> void:
 	scene.set_process_unhandled_input(false)
-	if zone == "city":
+	if zone != "wild":
 		scene.set_physics_process(false)
+		if zone=="garden": scene.park_local()
 	else:
 		scene.get_node("HUD").free()
 		scene.get_node("Bag").free()
@@ -79,7 +80,7 @@ func park() -> void:
 	heroes.erase(1)
 	pets.erase(1)
 	_tags.erase(1)
-	if zone != "city":
+	if zone == "wild":
 		scene.marked_monster = GameState.marked_monster
 	_remove_local_nodes()
 	_background = _new_viewport()
@@ -98,7 +99,7 @@ func resume_local() -> void:
 	_background.queue_free()
 	_background = null
 	scene.set_process_unhandled_input(true)
-	if zone == "city":
+	if zone != "wild":
 		scene._build_actors()
 		scene.set_physics_process(true)
 		if not GameState.return_message.is_empty():
@@ -148,14 +149,14 @@ func _update_tag(id: int) -> void:
 	var title: String = ("房主 · " if id == 1 else "") + str(Lan.roster[id])
 	if hero.revive_time > 0.0:
 		title += "  复起 %ds" % ceili(hero.revive_time)
-	elif zone != "city" and id != Lan.local_id:
+	elif zone == "wild" and id != Lan.local_id:
 		title += "  %d HP" % ceili(hero.hp)
 	_tags[id].text = title
 	hero.anim.modulate.a = 0.4 if hero.revive_time > 0.0 else 1.0
 
 
 func update_directions() -> void:
-	var top := 38 if zone == "city" else 119
+	var top := 38 if zone != "wild" else 119
 	for id in _markers:
 		var hero: Node2D = heroes[id]
 		var marker: Label = _markers[id]
@@ -176,7 +177,7 @@ func _add_member(id: int) -> void:
 	hero.peer_id = id
 	hero.net_buttons = hero.INPUT_BLOCKED
 	hero.net_input_time = Time.get_ticks_msec()
-	hero.peaceful = zone == "city"
+	hero.peaceful = zone != "wild"
 	hero.collision_layer = 0
 	hero.collision_mask = 1 if Lan.hosting else 0
 	var anim := AnimatedSprite2D.new()
@@ -188,7 +189,7 @@ func _add_member(id: int) -> void:
 	hero.add_child(inventory)
 	if Lan.hosting:
 		var slot := Lan.roster.keys().find(id) - 1
-		if zone != "city":
+		if zone == "wild":
 			hero.position = scene.SPAWN + FIELD_SPAWNS[slot]
 		else:
 			hero.position = scene._spawn + CITY_SPAWNS[slot]
@@ -201,7 +202,7 @@ func _add_member(id: int) -> void:
 	scene.add_child(hero)
 	hero.set_process_unhandled_input(false)
 	hero.set_physics_process(Lan.hosting)
-	var pet = load("res://tools/pet.gd").new()
+	var pet = load("res://tools/garden_companion.gd" if zone=="garden" else "res://tools/pet.gd").new()
 	pet.name = "Companion%d" % id
 	pet.collision_layer = 0
 	pet.collision_mask = 0
@@ -313,7 +314,7 @@ func snapshot() -> Array:
 			"stage": p._stage, "level": p._last_level, "health": p.hp, "max": p.max_hp,
 			"down": p._downed_t, "cooldown": p._skill_cd, "buried": p.concealed()
 		}
-	return [crew, Replicas.capture(scene) if zone != "city" else {}]
+	return [crew, Replicas.capture(scene) if zone == "wild" else {}]
 
 
 func apply_snapshot(state: Array) -> void:
@@ -337,7 +338,7 @@ func apply_snapshot(state: Array) -> void:
 		if not fresh and same_capacity and h.hp > data.hp:
 			Combat.damage_number(scene, h.position, h.hp - data.hp, "player")
 			Combat.flash(h, Color(2.2, 0.8, 0.8))
-		elif not fresh and same_capacity and zone != "city" and h.hp < data.hp:
+		elif not fresh and same_capacity and zone == "wild" and h.hp < data.hp:
 			Combat.damage_number(scene, h.position, data.hp - h.hp, "heal")
 		if not fresh and h.shield < data.shield:
 			p._spawn_ring_fx(data.pos, 27, Color("99e7ff"))
@@ -355,7 +356,7 @@ func apply_snapshot(state: Array) -> void:
 		if id != Lan.local_id:
 			h.hp = data.hp
 			h.max_hp = data.capacity
-		elif zone != "city":
+		elif zone == "wild":
 			h.hp = data.hp if same_capacity else h.max_hp * data.hp / data.capacity
 		h.revive_time = data.revive
 		h.shield = data.shield

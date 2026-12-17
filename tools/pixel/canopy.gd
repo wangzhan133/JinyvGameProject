@@ -7,6 +7,8 @@ const ROOT := Vector2i(X,Y)
 const BARK := [Color("201c22"),Color("342528"),Color("53342a"),Color("704a33"),Color("966143"),Color("bd905b")]
 const WHITE := [Color("252b32"),Color("504e48"),Color("777568"),Color("aaa692"),Color("ded5b1"),Color("fff5da")]
 const LEAF := [Color("131e25"),Color("1a3030"),Color("254235"),Color("3a5936"),Color("577336"),Color("7e9442"),Color("abb454"),Color("d3cf68"),Color("ffdf83")]
+const PEACH := [Color("452534"),Color("66313e"),Color("90374f"),Color("b54c64"),Color("df6275"),Color("f8878f"),Color("ffacab"),Color("ffd1bf"),Color("fff0ce")]
+const ALMOND := [Color("49323d"),Color("68404f"),Color("91586c"),Color("b16c82"),Color("d48993"),Color("e9a2ac"),Color("f7bdc0"),Color("ffddcf"),Color("fff1da")]
 const GOLD := [Color("171e26"),Color("28312d"),Color("424532"),Color("5e5e2e"),Color("867835"),Color("ad8e39"),Color("d6ae44"),Color("efc85a"),Color("ffe784")]
 const PINE := [Color("131f27"),Color("18282a"),Color("223832"),Color("324b39"),Color("405f40"),Color("617647"),Color("89994f"),Color("b6b862"),Color("ded77a")]
 const JADE := [Color("0f2029"),Color("143737"),Color("175144"),Color("207055"),Color("338450"),Color("559e4c"),Color("8ab752"),Color("bad765"),Color("e0ec85")]
@@ -131,6 +133,7 @@ func _deciduous(kind: String) -> void:
 	var jungle := kind=="jungle"
 	var wood := WHITE if birch else BARK
 	_ramp = JADE if jungle else (GOLD if roll(0,4)==0 else LEAF)
+	if kind=="peach": _ramp=PEACH if roll(0,2) else ALMOND
 	_lean = roll(-7,7)
 	var height := roll(136,157) if birch else roll(116,151)
 	var width := roll(32,40) if birch else roll(52,62)

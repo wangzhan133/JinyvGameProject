@@ -42,6 +42,8 @@ func _initialize() -> void:
 			"tools/pixel/pavilion.gd","tools/pixel/cottage.gd","tools/world/yard.gd","tools/riverbank.gdshader",
 			"tools/pixel/halls.gd","tools/pixel/pavilion.gdshader","tools/pixel/timber.gd",
 			"tools/pixel/joinery.gd","tools/pixel/tiled_roof.gd","tools/pixel/stone_bridge.gd",
+			"tools/garden.gd","tools/garden_book.gd","tools/garden_resident.gd","tools/garden_companion.gd",
+			"tools/world/garden.gd","tools/world/garden_walk.gd","tools/pixel/garden_gate.gd","tools/harbor_actors.gd",
 			"tools/sky_light.gdshader","tools/combat/weapon_pose.gd","assets/sound/whale.wav",
 			"tools/combat/targeting.gd","tools/pixel/traveler.gdshader","tools/pixel/present.gdshader",
 			"assets/sound/wade_1.wav","assets/sound/wade_2.wav","assets/sound/wade_3.wav",
@@ -59,7 +61,7 @@ func _initialize() -> void:
 		_check(sample.mix_rate==44100 and sample.get_length()>.1 and
 				((id in sound.AIR)==(sample.loop_mode==AudioStreamWAV.LOOP_FORWARD)),"可播放 "+id)
 	_gs.world_seed = 19527
-	for area in ["city", "wild", "home", "arena"]:
+	for area in ["city", "garden", "wild", "home", "arena"]:
 		if change_scene_to_file("res://scenes/%s.tscn" % area) != OK:
 			_check(false, "加载场景 " + area)
 			continue
@@ -82,8 +84,21 @@ func _initialize() -> void:
 			"city":
 				_check_harbor()
 				var capital = load("res://tools/capital.gd")
+				_check(current_scene._nearest(capital.GARDEN.at-capital.FEET).get("action")=="garden"
+					and current_scene._nearest(capital.REGISTER.at-capital.FEET).get("action")=="register","北门与花园名册")
 				_check(current_scene._nearest(capital.EXIT.at-capital.FEET).get("action")=="wild" and
 					current_scene._nearest(capital.GATES[1].at-capital.FEET).is_empty(),"只在桥上或桥南出城")
+			"garden":
+				var visitor := PetData.make_instance("watercat",1,13,"renzhen")
+				_gs.storage.append(visitor)
+				_gs.companions_changed.emit()
+				for i in 3: await physics_frame
+				var resident: Node2D = current_scene._resident(visitor)
+				_check(is_instance_valid(resident) and resident.sprite.texture!=null,"寄养精灵可散步")
+				current_scene._book.open(visitor)
+				_check(_gs.active_panel==current_scene._book,"花园名册与个体详情")
+				_press(KEY_ESCAPE)
+				_gs.storage.pop_back()
 			"wild":
 				await _check_handling()
 				_check_field(area)

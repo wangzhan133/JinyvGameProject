@@ -73,6 +73,7 @@ try {
     foreach ($name in $Suite) {
         switch ($name) {
             lan        { Invoke-WhaleSuite $name @('host','guest') 24980 }
+            lan_garden { Invoke-WhaleSuite $name @('host','guest') 24982 }
             lan_groups { Invoke-WhaleSuite $name @('host','east','west','north') 24981 }
             default    { Invoke-WhaleSuite $name @('solo') 0 }
         }

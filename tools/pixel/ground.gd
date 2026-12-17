@@ -8,9 +8,10 @@ const Yard := preload("res://tools/world/yard.gd")
 const WindowGrid := preload("res://tools/world/surface_window.gd")
 const Lens := preload("res://tools/pixel/lens.gd")
 const Court := preload("res://tools/pixel/courtyard.gd")
+const Park := preload("res://tools/world/garden.gd")
 const TILE := 16
 const SAMPLE := 4
-const ZONES := ["wild","city","home","arena"]
+const ZONES := ["wild","city","home","arena","garden"]
 const BASE := [Color("6b9b4c"),Color("cdb88a"),Color("798b85"),Color("c1d5df")]
 const SHADES := [
 	[Color("52813f"),Color("5e9043"),Color("79a44d"),Color("8fb352")],
@@ -56,10 +57,12 @@ func _init(area: String, scene: Node) -> void:
 			size = Vector2i(Yard.SIZE)
 			_home = scene
 		"arena": size = Lens.FRAME
+		"garden": size = Vector2i(Park.SIZE)
 	if not _surfaces.has(zone):
 		_build_grid()
 		terrain = ImageTexture.create_from_image(grid)
-		courtyard = _palace_walls() if zone=="city" else ImageTexture.create_from_image(Court.new().paint(zone))
+		if zone=="city": courtyard=_palace_walls()
+		elif zone!="garden": courtyard=ImageTexture.create_from_image(Court.new().paint(zone))
 		_surfaces[zone] = [grid,terrain,courtyard]
 	var cached: Array = _surfaces[zone]
 	grid = cached[0]
@@ -126,6 +129,13 @@ func _build_grid() -> void:
 		for col in grid.get_width():
 			var x := col*SAMPLE
 			var p := Vector2(x,y)
+			if zone=="garden":
+				# R 是莲池边界，G 为园径距离，B 标记园路，A 为可活动的草地。
+				var pond := Park.water_distance(p)
+				var trail := Park.on_trail(p)
+				grid.set_pixel(col,row,Color(clampf(.5+pond/64.,0.,1.),clampf(.5+trail/80.,0.,1.),
+					float(trail<0.),float(Park.BOUNDS.has_point(p))))
+				continue
 			if zone=="home":
 				var dry := not Yard.grass_at(p) or p.y<84. or minf(minf(p.x,size.x-p.x),size.y-p.y)<30.
 				grid.set_pixel(col,row,Color(1.,1.,0.,float(dry)))
@@ -136,6 +146,9 @@ func _build_grid() -> void:
 			var side := absf(q.x-358.)<49. or absf(q.x-690.)<49.
 			var paving := float((avenue or court or side) and y>180 and y<1110 \
 				or y>=1110 and y<Capital.QUAY and q.x<lerpf(102.,54.,smoothstep(1100.,1172.,y)))
+			# 北御道从承天殿两侧绕到花园门，入口与告示前均留出石路。
+			if y<276 and q.x<166. and y>=123: paving=1.
+			if y>=216 and y<464 and absf(q.x-144.)<26.: paving=1.
 			var shore := _box(q,Vector2(524,0),Vector2(137,45))
 			var edge := 1.
 			if y>Capital.QUAY-48.:
@@ -170,11 +183,11 @@ func wet(point: Vector2, level: float, rain: float) -> bool:
 	if window:
 		var d := _height_at(point)
 		if d < (level-.55)*20.: return true
-	elif zone=="city":
+	elif zone in ["city","garden"]:
 		var cell := Vector2i((point/SAMPLE).round()).clamp(Vector2i.ZERO,grid.get_size()-Vector2i.ONE)
 		var edge := point.min(Vector2(size)-point)
 		var dist := (grid.get_pixelv(cell).r-.5)*64.
-		if point.y<Capital.BRIDGE_CENTER.y and minf(edge.x,edge.y)<0.:
+		if zone=="city" and point.y<Capital.BRIDGE_CENTER.y and minf(edge.x,edge.y)<0.:
 			dist = minf(dist,minf(edge.x,edge.y)+7.)
 		if dist<(level-.55)*20.: return true
 	return rain > .01 and puddle_at(point,rain) and not drains_to_water(point)
@@ -198,7 +211,7 @@ func drains_to_water(p: Vector2) -> bool:
 	p = p.floor()
 	if not window:
 		var cell := Vector2i((p/SAMPLE).round()).clamp(Vector2i.ZERO,grid.get_size()-Vector2i.ONE)
-		if zone=="city":
+		if zone in ["city","garden"]:
 			var edge := p.min(Vector2(size)-p)
 			return minf(edge.x,edge.y)<20. or (grid.get_pixelv(cell).r-.5)*64.<26.
 		return grid.get_pixelv(cell).a>.5
@@ -224,6 +237,9 @@ func foot_material(p: Vector2, level: float, rain: float, cover: float) -> Strin
 		return "dirt" if absf(p.x-Capital.BRIDGE_CENTER.x)<36. else "grass"
 	if window:
 		return _wild_footing(p, level)
+	if zone=="garden":
+		if p.distance_to(Park.CENTER)<57.: return "stone"
+		return "dirt" if Park.on_trail(p)<0. and Park.water_distance(p)>14. else "grass"
 	if zone == "home":
 		return "dirt" if is_instance_valid(_home) and _home._is_plot(Yard.cell_at(p)) else "grass"
 	var cell := Vector2i((p/SAMPLE).round()).clamp(Vector2i.ZERO,grid.get_size()-Vector2i.ONE)
@@ -277,6 +293,8 @@ func _wild_footing(p: Vector2, level: float) -> String:
 
 
 func bed_mix(p: Vector2) -> Vector2:
+	if zone=="garden":
+		return Vector2(.55,.48*(1.-smoothstep(8.,170.,Park.water_distance(p))))
 	if zone=="city" and p.y>Capital.QUAY-130.:
 		var river := 1.-smoothstep(100.,242.,absf(p.y-Capital.BRIDGE_CENTER.y))
 		return Vector2(.09+.44*smoothstep(Capital.BRIDGE_CENTER.y,Capital.BANK+50.,p.y),river*.72)

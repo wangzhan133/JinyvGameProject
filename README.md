@@ -46,7 +46,7 @@ godot --path .
 | 场景 | 默认操作 |
 | --- | --- |
 | 移动 | WASD 或方向键。起步约 0.25 秒加到满速，松键后约 0.14 秒停下 |
-| 皇城、旷野 | Z / X 每次转动 90°，滚轮在 0.385× 到 1.75× 间缩放，红针指北 |
+| 皇城、旷野、精灵花园 | Z / X 每次转动 90°，滚轮在 0.385× 到 1.75× 间缩放，红针指北 |
 | 战斗 | 鼠标左键手动瞄准，J 普攻，E 战技，空格闪避，C 使用潮露果 |
 | 伙伴 | R 切换指令，右键标记，Q 投球，1–6 切换出战伙伴 |
 | 交互 | F 与附近设施互动，Tab 打开行囊，M 打开皇城指南或回城 |
@@ -74,6 +74,17 @@ godot --path .
 | 磐礁 | 生命上限 +3、6、10、16、25 | 每次击败怪物回复 4 点生命 |
 | 逐潮 | 潮汐获取量 +4%、7%、11%、16%、22% | 涨潮持续时间延长 2 秒 |
 
+## 精灵花园
+
+![花园入口、桃林、芳草坪和散步的精灵](docs/garden.png)
+
+从鲸尾广场沿承天殿两侧的石径向北，绕到殿后青瓦门，按 **F** 入园。也可从 **M → 精灵花园** 或精灵仓库直接前往。入园后按 **M** 回城，或走到南门按 **F** 离开。单人从花园返回北门前，联机返回各自在广场的集合位置。
+
+- 门内外各有一块[花园告示](docs/garden-book.png)。靠近按 **F** 或直接点击告示，按 **1–6** 选中个体，用方向键或滚轮翻页。名字相同的精灵各自保留，随身与寄养均可筛选。
+- 点园内的精灵可以直接看详情。从名册选择「入园找它」或「跟随观赏」可将镜头对准该精灵，移动或按 **F** 返回人物。天气和昼夜与皇城共用，园内没有战斗。
+- 出战伙伴也在园里散步。每只精灵只出现一次，存取时保留散步进度。背包最多带 6 只，满包后新捕获的精灵自动寄养。出战伙伴需先在行囊里收回才可寄养。
+- 花园直接使用存档中的 `caught`、`storage` 和 `pet_index`。出园不保存临时坐标。联机可以看到队友和各自的出战伙伴，其他收藏与名册仅本人可见。
+
 ## 家园与天时
 
 在皇城按 **M → 安澜居**，进入一整块 **78 × 40 格**的院地。下图是建造示例，新存档从空地开始。
@@ -86,11 +97,11 @@ godot --path .
 
 ## 局域网联机
 
-所有玩家使用同一版本，协议为 **`WhaleRealm/10`**。一个房间最多 4 人，含房主。
+所有玩家使用同一版本，协议为 **`WhaleRealm/11`**。一个房间最多 4 人，含房主。
 
 1. 房主在皇城按 **Esc → 局域网联机**，填写昵称并创建房间。默认游戏端口为 UDP 24870，自动发现使用 UDP 24871。
 2. 队员在同一菜单选择附近的房间，也可手动填写房主的局域网 IPv4 地址和端口。找不到房间时，检查网卡、局域网设备互访权限和防火墙。
-3. 房主和队员可以分别留在皇城或进入旷野。房间使用房主的世界种子和时钟。进入同一地图后共享标记、掉落与探索进度，捕捉到的精灵归投球者。队员离房后恢复各自的世界种子和时间。
+3. 房主和队员可分别进入皇城、精灵花园或旷野。房间使用房主的世界种子和时钟。进入同一地图后共享标记、掉落与探索进度，捕捉到的精灵归投球者。队员离房后恢复各自的世界种子和时间。
 4. **Enter** 打开聊天，回车发送，Esc 取消。消息全房间可见，每条最多 80 字，保留最近 60 条。切图保留，离房清空。
 
 联机时聊天和菜单不会暂停战斗。野外可换装，换宠和技能加点需回城。只要同图还有队友站立，倒下者会在 8 秒后恢复一半生命。全员倒下时仅该地图的队员回城。**安澜居和演武场目前为单人区域**，请先离开房间。
@@ -113,13 +124,14 @@ godot --path .
 | 地基与通道 | `Capital.footprint()`、`base()`、`BLOCKS`、`POOLS` | 当前朱雀门中间留 50 单位通道。房屋、池塘、河岸的阻挡要与显示对齐 |
 | 望潮桥与旷野出口 | `Capital.BRIDGE`、`LANDING`、`EXIT` 和 [stone_bridge.gd](tools/pixel/stone_bridge.gd) | 城门只通行。桥面与脚点共用 `rise()`，河水从拱下通过。检查碰撞、前后栏杆、石板声、地图与出城提示 |
 | 皇城屋顶、立面和灯位 | [pavilion.gd](tools/pixel/pavilion.gd) → [halls.gd](tools/pixel/halls.gd) → [batches.gd](tools/pixel/batches.gd) | 四个方向、转动中点、门前遮挡、倒影、积雪和夜灯 |
+| 精灵花园与寄养 | [花园](tools/garden.gd)、[园路](tools/world/garden.gd)、[名册](tools/garden_book.gd)、[仓库](tools/pc_ui.gd) | 北门和告示、名册分组、同名记录、随身和出战切换、园内跟随、联机收藏隔离 |
 | 家园房屋与建造预览 | [cottage.gd](tools/pixel/cottage.gd) → [tide_art.gd](tools/tide_art.gd) → [atlas.gd](tools/pixel/atlas.gd) | 旧存档默认样式，家园图标和预览，摆放与移除后的图像、阴影和灯位 |
 | 道路、广场、河岸 | [ground.gd](tools/pixel/ground.gd) 的 `_build_grid()`、`_palace_walls()`、`make_tiles()` | [diamonds](tools/pixel/diamonds.gdshader)、[soil](tools/pixel/soil.gdshader)、[surface](tools/pixel/surface.gdshaderinc) 和 [riverbank](tools/riverbank.gdshader) 共同决定地表和水域 |
 | 舆图与功能入口 | `Capital.chart()`、[port_guide.gd](tools/port_guide.gd)、`City._do_action()` | 舆图指北，底图道路有独立绘制坐标。保留 `action` 标识，核对 F 和 M 到达同一功能 |
 
 **坐标要以脚底为准。** 皇城逻辑范围为 1920 × 1536。`GATES[].at` 表示门口的脚底坐标，朱雀门的出城交互已移至 `Capital.EXIT`。脚点减去 `Capital.FEET`，即 `(0, 8)`，可得角色节点坐标。`SPAWN` 已经是玩家节点位置，联机出生偏移直接加在它上面。场景文件只提供入口，实际地面和建筑在运行时生成。修改 `assets/palace/capital.png` 不会改变当前主城。
 
-改完先跑 `capital`、`bridge`、`rooms`、`pixel_render` 和两组联机测试。验收时从四个朝向检查 10 个入口与 4 个出生位，再拉远到 0.385× 看河岸。主城和旷野的默认镜头均为 1×、45°。如果两地人物看起来不同，先比对镜头倍率、朝向、角色脚点和装备，再检查图集。
+改完先跑 `capital`、`bridge`、`rooms`、`garden`、`pixel_render` 和三组联机测试。验收时从四个朝向检查 12 个交互点与 4 个出生位，再拉远到 0.385× 看河岸。主城和旷野的默认镜头均为 1×、45°。如果两地人物看起来不同，先比对镜头倍率、朝向、角色脚点和装备，再检查图集。
 
 ### 渲染与素材
 
@@ -137,7 +149,7 @@ godot --path .
 | 区块 | [wild.gd](tools/world/wild.gd) 在单人或房主端取所有旷野玩家周围 5 × 5 区块的并集。[surface_window.gd](tools/world/surface_window.gd) 为本机提供 9 × 9 区块的环形地表纹理 | 生成精灵和绘制地表各自有范围。卸载区块不能计入击败、奖励或探索进度，客机不能重复生成野怪 |
 | 家园 | [Yard](tools/world/yard.gd) 定义 80 × 42 格含围墙的区域，原点 `(0, 48)`，每格 16 单位。可用范围 `gx=1…78`、`gy=1…40`，由原先 760 格扩到 3,120 格 | 保留旧格号。旧房变宽可能覆盖旧田，按原锚点优先选中。新放置才检查完整地基。改动 [home.gd](tools/home.gd) 后检查保存失败的撤销与 `row_changed`，避免删掉物件后留下影子或灯光 |
 | 固定镜头 | 安澜居和竞技场各自固定一屏，外围无水。家园地面按 1280 × 720 逻辑范围投影，演员倍率独立，农田每格在画框中为 8 × 8 像素 | 从固定场景回城要恢复原朝向和滚轮档位。不要将固定场景的 `frame_room()` 用到皇城或旷野 |
-| 局域网 | [session.gd](tools/lan/session.gd) 管房间、切图和分片，[world.gd](tools/lan/world.gd) 管各地图的玩家与快照，[replicas.gd](tools/lan/replicas.gd) 在客机回放精灵与特效 | 同一进程可能同时运行皇城和后台旷野。按所在地图查找对象，使用 `Lan.members()`。伤害和奖励由房主结算。变更网络数据时同步修改收发端、协议号和联机测试 |
+| 局域网 | [session.gd](tools/lan/session.gd) 管房间、切图和分片，[world.gd](tools/lan/world.gd) 管各地图的玩家与快照，[replicas.gd](tools/lan/replicas.gd) 在客机回放精灵与特效 | 同一进程可能同时运行皇城、花园和后台旷野。按所在地图查找对象，使用 `Lan.members()`。伤害和奖励由房主结算。变更网络数据时同步修改收发端、协议号和联机测试 |
 
 Windows 存档目录为 `%APPDATA%\WhaleRealm\`。替换版本前可备份整个目录，尤其是主存档和备用文件。键位、音量、分辨率和 UI 比例保存在 `controls.json`。
 
@@ -153,19 +165,19 @@ Windows 下建议使用 [tests/run.ps1](tests/run.ps1)。先完成资源导入�
 $godot = 'Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . --import
 & ./tests/run.ps1 -Godot $godot
-& ./tests/run.ps1 -Godot $godot -Graphics -Suite architecture,bridge,capital,rooms,yard,pixel_render,watershed
+& ./tests/run.ps1 -Godot $godot -Graphics -Suite architecture,bridge,capital,garden,rooms,yard,pixel_render,watershed
 & ./tests/run.ps1 -Godot $godot -Graphics -Suite lan,lan_groups
 ```
 
 | 改动 | 建议优先执行的测试 |
 | --- | --- |
-| 入口、家园、相机 | `architecture`、`bridge`、`capital`、`rooms`、`yard`、`display`、`controls` |
+| 入口、家园、相机 | `architecture`、`bridge`、`capital`、`garden`、`rooms`、`yard`、`display`、`controls` |
 | 水岸、雪雨、声音 | `riverbank`、`watershed`、`weather`、`pixel_render`、`sound`、`music` |
 | 头像与状态栏 | `hud`、`companion_walk`、`trial` |
 | 角色、战斗和养成 | `traveler`、`handling`、`weapons`、`player_skills`、`combat`、`trial`、`adventure` |
 | 伙伴与跨图同步 | `companion_walk`、`pet_styles`、`lan`、`lan_groups` |
 
-需要单项排查时，可在仓库根目录直接运行 `godot --headless --path . --script res://tests/check_capital.gd`。实际回读渲染缓冲时请去掉 `--headless`。手动启动联机测试时，每个角色各用一个进程，房主先启动。双人用 `check_lan.gd` 加 `-- host 24980`、`-- guest 24980`，四人用 `check_lan_groups.gd` 加 `-- host 24981`、`-- east 24981`、`-- west 24981`、`-- north 24981`。这些测试连接本机回环地址。交付前如有多台设备，再实测房间发现、手动加入和不同网卡下的连接。
+需要单项排查时，可在仓库根目录直接运行 `godot --headless --path . --script res://tests/check_capital.gd`。实际回读渲染缓冲时请去掉 `--headless`。手动启动联机测试时，每个角色各用一个进程，房主先启动。双人用 `check_lan.gd` 加 `-- host 24980`、`-- guest 24980`，花园双人用 `check_lan_garden.gd` 加 `-- host 24982`、`-- guest 24982`，四人用 `check_lan_groups.gd` 加 `-- host 24981`、`-- east 24981`、`-- west 24981`、`-- north 24981`。这些测试连接本机回环地址。交付前如有多台设备，再实测房间发现、手动加入和不同网卡下的连接。
 
 ### Windows 导出
 

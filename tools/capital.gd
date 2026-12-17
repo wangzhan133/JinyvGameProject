@@ -12,6 +12,11 @@ const QUAY := 1184.
 const BANK := 1408.
 const LANDING := Rect2(884,1420,152,44)
 const EXIT := {"title":"望潮桥", "label":"望潮桥 · 前往旷野", "action":"wild", "at":Vector2(960,1392)}
+const Park := preload("res://tools/world/garden.gd")
+const NORTH := Vector2(960,145)
+const BOARD := Vector2(1098,176)
+const GARDEN := {"title":"精灵花园", "action":"garden","label":"进入精灵花园","at":Vector2(960,174)}
+const REGISTER := {"title":"花园告示", "action":"register","label":"查看花园名册","at":Vector2(1098,204)}
 const GATES := [
 	{"title":"承天殿", "label":"查看皇城舆图", "action":"map", "at":Vector2(960,418)},
 	{"title":"朱雀门", "action":"arch", "at":Vector2(960,1138)},
@@ -84,6 +89,7 @@ static func _walls() -> Array:
 ## 河道两边和林间尽头只用于阻挡。它们不是石台，不能再绘成封住河面的整块城墙。
 static func _blocks() -> Array:
 	var blocks := MASONRY.duplicate()
+	blocks.append_array(Park.portal_blocks(NORTH,BOARD))
 	for zone: Rect2 in [Rect2(BRIDGE_CENTER.x-CLEAR_WIDTH*.5,BRIDGE.position.y,CLEAR_WIDTH,BRIDGE.size.y),LANDING]:
 		blocks.append(Rect2(0,zone.position.y,zone.position.x,zone.size.y))
 		blocks.append(Rect2(zone.end.x,zone.position.y,SIZE.x-zone.end.x,zone.size.y))
@@ -113,6 +119,15 @@ static func chart() -> Texture2D:
 	for row in range(top+3,bottom,5):
 		for col in range((row*7)%21,330,24):
 			p.bar(col,row,8,1,Color("508d8a"))
+	# 承天殿后沿两侧石径通向花园门，不覆盖正殿地基。
+	for s: int in [-1,1]:
+		p.bar(161+s*25,24,11,45,Color("d7cda8"))
+	p.bar(135,23,63,10,Color("d7cda8"))
+	p.bar(154,19,25,9,Color("375e46"))
+	p.bar(153,17,27,4,Color("293e43"))
+	p.bar(163,21,7,8,Color("ffda7e"))
+	p.oval(144,20,5,4,Color("e69c8f"))
+	p.oval(187,20,5,4,Color("e69c8f"))
 	for area in MASONRY:
 		var b := Rect2i(Rect2(area.position*scale,area.size*scale))
 		var tint := Color("397880") if area in POOLS else Color("46524e")

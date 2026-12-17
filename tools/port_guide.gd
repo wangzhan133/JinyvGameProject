@@ -12,7 +12,7 @@ const DESTINATIONS := [
 	["notice", "告示坊", "探索与追猎规则"],
 	["home", "安澜居", "三种宅院与农田", "按 B 建造，按 1 换样式"],
 	["herb", "药草堂", "购买潮露果"],
-	["pc", "精灵仓库", "存入或取出伙伴"],
+	["pc", "精灵仓库", "花园寄养与取回"],
 	["shop", "潮汐商店", "捕捉球、木甲、潮鳞冠与靴"]
 ]
 
@@ -79,6 +79,9 @@ func _city_map() -> void:
 	map.size = Vector2(333, 222)
 	_items.add_child(map)
 	var scale_xy := map.size / Capital.SIZE
+	var park := UI.label(map,Rect2(Capital.NORTH*scale_xy+Vector2(28,-8),Vector2(85,18)),"精灵花园",11,UI.SEA)
+	park.add_theme_constant_override("outline_size",3)
+	park.add_theme_color_override("font_outline_color",UI.INK)
 	var player := get_parent().get_node("Player") as Node2D
 	var bridge := UI.label(map, Rect2(Capital.BRIDGE_CENTER*scale_xy+Vector2(16,-10),
 		Vector2(66,20)), "望潮桥", 12, UI.GOLD)
@@ -90,7 +93,7 @@ func _city_map() -> void:
 	dot.add_theme_color_override("font_outline_color", UI.INK)
 	UI.label(_items, Rect2(363, 46, 198, 20), "◆ 你的位置    ·    上北下南", 11, UI.SEA)
 	var lines := [
-		["御道", "北至承天殿，南穿朱雀门", "沿御道上望潮桥，过桥出城"],
+		["御道", "承天殿后 · 精灵花园与告示", "南穿朱雀门，过望潮桥出城"],
 		["西市", "药草堂    潮汐商店", "告示坊    铁砧铺"],
 		["东坊", "精灵仓库    进化祭坛", "安澜居        演武场"]
 	]
@@ -152,7 +155,8 @@ func _destinations() -> void:
 		tip = "出战   %s   Lv.%d" % [GameState.pet_inst.form_name, GameState.pet_inst.level]
 	if growing + ripe > 0:
 		tip += "     ·     农田   %d 块生长中，%d 块可收获" % [growing, ripe]
-	UI.label(_items, Rect2(16, 241, 398, 26), tip, 11, UI.MUTED)
+	UI.label(_items,Rect2(16,241,272,26),tip,10,UI.MUTED).clip_text=true
+	UI.button(_items,Rect2(293,241,118,28),"精灵花园",_visit.bind("garden"),true,11)
 	UI.button(_items, Rect2(418, 241, 144, 28), "铁砧铺 · 潮鳞甲与饰品", open.bind("smith", true), false, 11)
 
 

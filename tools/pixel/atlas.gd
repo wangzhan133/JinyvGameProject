@@ -59,6 +59,9 @@ func _store(kind: String, picture: Image, anchor: Vector2i, can_snow := true, sn
 	if _cursor.x + area.size.x+2>WIDTH:
 		_cursor.x = 2
 		_cursor.y += _line + 3
+		# GL Compatibility 的 MultiMesh 自定义数据用半精度，2048–4096 只能精确表示偶数。
+		# 让整行对齐，家园、花木及它们的覆雪图都从同一像素开始。
+		if _cursor.y>2048: _cursor.y+=_cursor.y%2
 		_line = 0
 	assert(_cursor.y + area.size.y < _page.get_height())
 	_page.blit_rect(picture,area,_cursor)

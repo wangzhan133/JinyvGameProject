@@ -1,11 +1,23 @@
-extends "res://tools/pixel/joinery.gd"
+extends "res://tools/pixel/garden_gate.gd"
 ## 门口固定在世界南面。四面从同一台基装配，转动镜头不会把门窗或招牌翻到背面。
 const Capital := preload("res://tools/capital.gd")
 const Bridge := preload("res://tools/pixel/stone_bridge.gd")
 var lamp_sets: Array = []
 
 
-func build() -> ArrayMesh:
+func build(park_only := false) -> ArrayMesh:
+	if not park_only: _city()
+	var first := 0 if park_only else Capital.GATES.size()+2
+	for n in 2:
+		slot=first+n
+		lamps.clear()
+		if n==0: flower_gate()
+		else: register_board()
+		lamp_sets.append(lamps.duplicate())
+	return compile()
+
+
+func _city() -> void:
 	for index in Capital.GATES.size():
 		slot = index
 		var gate: Dictionary = Capital.GATES[index]
@@ -20,7 +32,7 @@ func build() -> ArrayMesh:
 			_: _hall(gate.action,half.x,half.y)
 		lamp_sets.append(lamps.duplicate())
 	Bridge.new().build(self,Capital.GATES.size())
-	return compile()
+	lamp_sets.append_array([[],[]])
 
 
 func _palace(rx: float, ry: float) -> void:

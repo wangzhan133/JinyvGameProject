@@ -3,7 +3,7 @@ extends Node2D
 const Clock := preload("res://tools/sky_clock.gd")
 const Icon := preload("res://tools/sky_icon.gd")
 const UI := preload("res://tools/harbor_ui.gd")
-const OUTDOORS := ["city","wild","home"]
+const OUTDOORS := ["city","wild","home","garden"]
 
 var _badge := CanvasLayer.new()
 var _card: Panel
@@ -71,14 +71,14 @@ func _process(delta: float) -> void:
 	if _zone != zone:
 		_zone = zone
 		match zone:
-			"city": _card.position = Vector2(509, 34)
+			"city","garden": _card.position = Vector2(509, 34)
 			"home": _card.position = Vector2(509, 3)
 			_: _card.position = Vector2(8, 89)
 		_card.pivot_offset_ratio = Vector2(1, 0) if _card.position.x > 8 else Vector2.ZERO
-		_compass.visible = zone in ["wild","city"]
+		_compass.visible = zone in ["wild","city","garden"]
 		_compass.position = Vector2(589, 56)
 		_card.modulate.a = 1.0
-	if zone == "city":
+	if zone in ["city","garden"]:
 		_compass.position = Vector2(roundf(590.-128.*DisplayConfig.ui_scale),_card.position.y)
 	if zone == "home":
 		_clear_sight(scene, building, delta)
