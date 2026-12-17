@@ -10,7 +10,7 @@ const Art := preload("res://tools/tide_art.gd")
 const DESTINATIONS := [
 	["wild", "出城 · 旷野", "群系随行进自动生成", "河流 · 灯水母  沙滩 · 沙蟹"],
 	["notice", "告示坊", "探索与追猎规则"],
-	["home", "安澜居", "琉璃院与整片草地", "按 B 建造或开垦农田"],
+	["home", "安澜居", "三种宅院与农田", "按 B 建造，按 1 换样式"],
 	["herb", "药草堂", "购买潮露果"],
 	["pc", "精灵仓库", "存入或取出伙伴"],
 	["shop", "潮汐商店", "捕捉球、木甲、潮鳞冠与靴"]
@@ -124,7 +124,7 @@ func _destinations() -> void:
 		match data[0]:
 			"wild": badge = Art.portrait("jelly")
 			"notice": badge = Art.home_icon("tree")
-			"home": badge = Art.home_icon("house")
+			"home": badge = Art.harbor_icon("house")
 			"herb": badge = Art.harbor_icon("fruit")
 			"pc": badge = Art.portrait("watercat")
 			"shop": badge = Art.harbor_icon("bag")

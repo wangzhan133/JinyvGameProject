@@ -40,6 +40,8 @@ func _initialize() -> void:
 			"tools/pixel/soil.gdshader","tools/pixel/firmament.gdshader","tools/pixel/sprite.gdshader",
 			"tools/pixel/wave.gdshader","tools/pixel/diamonds.gdshader","tools/pixel/courtyard.gd",
 			"tools/pixel/pavilion.gd","tools/pixel/cottage.gd","tools/world/yard.gd","tools/riverbank.gdshader",
+			"tools/pixel/halls.gd","tools/pixel/pavilion.gdshader","tools/pixel/timber.gd",
+			"tools/pixel/joinery.gd","tools/pixel/tiled_roof.gd",
 			"tools/sky_light.gdshader","tools/combat/weapon_pose.gd","assets/sound/whale.wav",
 			"tools/combat/targeting.gd","tools/pixel/traveler.gdshader","tools/pixel/present.gdshader",
 			"assets/sound/wade_1.wav","assets/sound/wade_2.wav","assets/sound/wade_3.wav",
@@ -70,6 +72,12 @@ func _initialize() -> void:
 			await RenderingServer.frame_post_draw
 			_check(stage._views.size()==3 and not stage._views.Terrain.get_texture().get_image().is_empty(),
 				"离屏渲染 "+area)
+			if area=="city":
+				var halls := stage._scenery._halls as SubViewport
+				_check(halls != null and halls.get_texture().get_image().get_used_rect().has_area(),
+					"发布版皇城有实际屋架图像")
+			if area=="home":
+				_check(stage._scenery.sheet.entries.home_house.size()==3, "发布版包含三种家园宅院")
 		match area:
 			"city":
 				_check_harbor()

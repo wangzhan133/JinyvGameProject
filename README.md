@@ -6,6 +6,8 @@
 
 ![鲸阙皇城的鲸尾广场、两侧月池与环城河](docs/capital.png)
 
+按 **Z / X** 左右转动视角。承天殿采用重檐金瓦，朱雀门两面均有拱券，安澜居入口有粉墙、黛瓦和月洞门。转到建筑背后可以看到后窗和山墙，入口仍在原来的街道一侧。[查看十座建筑的四向外观](docs/architecture.png)
+
 ## 运行项目
 
 使用 **Godot 4.7.2 标准版**、GDScript 和 GL Compatibility 渲染器。用项目管理器导入仓库根目录的 [project.godot](project.godot)，等纹理、音效和脚本导入完成，按 **F5**。主场景是 [city.tscn](scenes/city.tscn)。
@@ -76,9 +78,9 @@ godot --path .
 
 在皇城按 **M → 安澜居**，进入一整块 **78 × 40 格**的院地。下图是建造示例，新存档从空地开始。
 
-![安澜居建造示例，三座琉璃院与成片农田](docs/home.png)
+![安澜居建造示例，从左到右为琉璃院、月洞居与徽风院](docs/home.png)
 
-- 按 **B**，用 **1–5** 依次选择琉璃院、栅栏、花、装饰树和农田。琉璃院需要连续 **9 × 5** 格空地。草地可以种树，围墙不能占用。
+- 按 **B**，用 **1–5** 依次选择房屋、栅栏、花、装饰树和农田。选中房屋时，再按 **1** 或再次点第一个按钮，在琉璃院、月洞居、徽风院之间切换。三种房屋都需要连续 **9 × 5** 格空地，旧存档的房屋默认使用琉璃院。
 - 再按 **B** 退出建造，点击农田或靠近按 **F**。播种花费 8 能量币，完成一次旷野探索或赢得竞技场后成熟，每块田收获一枚潮露果。顶部「农田管理」支持批量处理。有作物的田须先收获再移除。
 - 皇城、旷野和家园共享昼夜与天气。约 16 分钟走完一昼夜。雨后低洼处有积水，河水随潮汐涨落，夜晚能看到宫灯和星空倒影，雪停后积雪逐渐融化。单人可在皇城按 **M → 天时** 查看预报并等到指定时段，休息不会催熟作物。
 
@@ -109,7 +111,8 @@ godot --path .
 | --- | --- | --- |
 | 城区范围、建筑门址、出生位 | [capital.gd](tools/capital.gd) 的 `SIZE`、`SPAWN`、`GATES` | [city.gd](tools/city.gd) 的角色、碰撞和交互提示，[lan/world.gd](tools/lan/world.gd) 的 `CITY_SPAWNS`，以及 [pet.gd](tools/pet.gd) 的跟随 |
 | 地基与通道 | `Capital.footprint()`、`base()`、`BLOCKS`、`POOLS` | 当前朱雀门中间留 50 单位通道。房屋、池塘、河岸的阻挡要与显示对齐 |
-| 屋顶、立面、树木、灯位 | [pavilion.gd](tools/pixel/pavilion.gd) → [atlas.gd](tools/pixel/atlas.gd) → [batches.gd](tools/pixel/batches.gd) | 四个方向的遮挡顺序、门口人物、倒影、积雪和夜灯。房屋以台基前沿排序 |
+| 皇城屋顶、立面和灯位 | [pavilion.gd](tools/pixel/pavilion.gd) → [halls.gd](tools/pixel/halls.gd) → [batches.gd](tools/pixel/batches.gd) | 四个方向、转动中点、门前遮挡、倒影、积雪和夜灯 |
+| 家园房屋与建造预览 | [cottage.gd](tools/pixel/cottage.gd) → [tide_art.gd](tools/tide_art.gd) → [atlas.gd](tools/pixel/atlas.gd) | 旧存档默认样式，家园图标和预览，摆放与移除后的图像、阴影和灯位 |
 | 道路、广场、河岸 | [ground.gd](tools/pixel/ground.gd) 的 `_build_grid()`、`_palace_walls()`、`make_tiles()` | [diamonds](tools/pixel/diamonds.gdshader)、[soil](tools/pixel/soil.gdshader)、[surface](tools/pixel/surface.gdshaderinc) 和 [riverbank](tools/riverbank.gdshader) 共同决定地表和水域 |
 | 舆图与功能入口 | `Capital.chart()`、[port_guide.gd](tools/port_guide.gd)、`City._do_action()` | 舆图指北，底图道路有独立绘制坐标。保留 `action` 标识，核对 F 和 M 到达同一功能 |
 
@@ -119,7 +122,7 @@ godot --path .
 
 ### 渲染与素材
 
-1. [PixelStage](tools/pixel/stage.gd) 是自动加载的纯 2D 渲染入口。[Lens](tools/pixel/lens.gd) 保存正逆变换。角色和景物的根点参与投影，`Upright` 保持立绘直立。碰撞、怪物、寻路和网络使用世界坐标。新增点击逻辑需把屏幕坐标反投影。
+1. [PixelStage](tools/pixel/stage.gd) 负责等距画面合成。[Lens](tools/pixel/lens.gd) 保存正逆变换。皇城屋架用独立的正交 3D 视口投影成像素图，接入 2D 景物批次。`Upright` 保持角色直立。碰撞、怪物、寻路和网络使用二维世界坐标。新增点击逻辑需把屏幕坐标反投影。
 2. 本地场景有三个 640 × 360 离屏视口。`Mirror` 画天空与倒影，`Waves` 画雨滴和脚步波纹，`Terrain` 合成地形和水面。UI 单独缩放。无图形模式和后台联机房间不会建立这套视口，改着色器后务必做图形测试。
 3. [Ground.ZONES](tools/pixel/ground.gd) 的顺序对应着色器里的区域编号。雨雪朝向由[降水脚本](tools/pixel/precipitation.gd)控制，落点再换算到世界中。排查水域时把 `PixelStage.debug_layer` 临时设为 `6`，红为水面、绿为石岸、蓝为积水及反光外缘，完成后恢复 `0`。
 4. 角色使用 [assets/pixel](assets/pixel/) 的正式图集。改动作同时检查[步态](tools/pixel/stride.gd)、[持械姿势](tools/combat/weapon_pose.gd)、[角色控制](tools/hero.gd)与[锁定](tools/combat/targeting.gd)。步速基准为 128 单位/秒，走跑画格和脚步声要与位移一致。修改攻击前摇时也要校对实际命中时刻、取消和连段衔接。
@@ -149,13 +152,13 @@ Windows 下建议使用 [tests/run.ps1](tests/run.ps1)。先完成资源导入�
 $godot = 'Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . --import
 & ./tests/run.ps1 -Godot $godot
-& ./tests/run.ps1 -Godot $godot -Graphics -Suite capital,rooms,yard,pixel_render,watershed
+& ./tests/run.ps1 -Godot $godot -Graphics -Suite architecture,capital,rooms,yard,pixel_render,watershed
 & ./tests/run.ps1 -Godot $godot -Graphics -Suite lan,lan_groups
 ```
 
 | 改动 | 建议优先执行的测试 |
 | --- | --- |
-| 入口、家园、相机 | `capital`、`rooms`、`yard`、`display`、`controls` |
+| 入口、家园、相机 | `architecture`、`capital`、`rooms`、`yard`、`display`、`controls` |
 | 水岸、雪雨、声音 | `riverbank`、`watershed`、`weather`、`pixel_render`、`sound`、`music` |
 | 头像与状态栏 | `hud`、`companion_walk`、`trial` |
 | 角色、战斗和养成 | `traveler`、`handling`、`weapons`、`player_skills`、`combat`、`trial`、`adventure` |

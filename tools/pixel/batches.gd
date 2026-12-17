@@ -2,6 +2,8 @@ extends RefCounted
 ## 场景、阴影和倒影从相同的脚点和纹理矩形批绘。透明图块按脚底纵坐标排序。
 ## 仅在有角色的深度处分段，解决单个 MultiMesh 无法和玩家交错的问题。
 const Atlas := preload("res://tools/pixel/atlas.gd")
+const Halls := preload("res://tools/pixel/halls.gd")
+const Lens := preload("res://tools/pixel/lens.gd")
 const Capital := preload("res://tools/capital.gd")
 const Yard := preload("res://tools/world/yard.gd")
 const Land := preload("res://tools/world/land.gd")
@@ -11,6 +13,8 @@ const LAMP := Vector2(0,-34)
 const LIGHT_ZONE := Rect2(-61,-61,762,482)
 
 var sheet
+var _halls: Halls
+var _sun_basis := Transform2D.IDENTITY
 var lights := PackedVector4Array()
 var _ink: Array[ShaderMaterial] = []
 var _planes: Array[MultiMeshInstance2D] = []
@@ -29,6 +33,8 @@ var _dirty_rows := {}
 var _pan := Vector2.ZERO
 var _pack := QuadMesh.new()
 var _city: bool
+var _local_foot := Vector2.ZERO
+var _companion_foot := Vector2.INF
 var _scene: Node2D
 var _sorted: Array[Dictionary] = []
 var _pages := {}
@@ -42,6 +48,9 @@ func _init(frame: Node2D, ground, scene: Node2D, mirror: SubViewport, floor_view
 	_zone = ground.zone
 	_city = _zone=="city"
 	sheet = Atlas.get_sheet(_city)
+	if _city:
+		_halls = Halls.new()
+		_frame.add_child(_halls)
 	_pack.size = Vector2.ONE
 	for i in 3:
 		var mat := ShaderMaterial.new()
@@ -50,6 +59,9 @@ func _init(frame: Node2D, ground, scene: Node2D, mirror: SubViewport, floor_view
 		mat.set_shader_parameter("garden",_zone=="home")
 		mat.set_shader_parameter("frost",sheet.winter)
 		mat.set_shader_parameter("noise_map",ground.noise)
+		if _city:
+			mat.set_shader_parameter("halls", _halls.mirror.get_texture() if i==1 else _halls.get_texture())
+			mat.set_shader_parameter("hall_shadows", _halls.sun.get_texture())
 		_ink.append(mat)
 	_rng.seed = 3186+ground.ZONES.find(_zone)
 	_populate(ground)
@@ -136,11 +148,15 @@ func _stream(lens) -> void:
 
 func _capital() -> void:
 	const UI := preload("res://tools/harbor_ui.gd")
-	for gate in Capital.GATES:
+	for i in Capital.GATES.size():
+		var gate: Dictionary = Capital.GATES[i]
 		var point: Vector2 = gate.at
 		var base := Capital.base(gate)
 		var building := _put(gate.title,base.get_center())
 		building.building = true
+		building.passable = gate.action == "wild"
+		building.art = Halls.tile(i)
+		building.sources = Halls.lamps[i]
 		building.span = base.size.x
 		building.depth = base.size.y
 		var title: String = gate.title
@@ -156,7 +172,7 @@ func _capital() -> void:
 		building.sign = label
 		building.gate = point
 		for side in [-1,1]:
-			_put("lamp",point+Vector2(side*54,0))
+			_put("lamp",point+Vector2(side*(base.size.x*.5-4.),5))
 		if gate.action in ["shop","pc"]:
 			_put("seller" if gate.action=="shop" else "keeper",point+Vector2(-32,21))
 	for area in Capital.POOLS:
@@ -202,19 +218,29 @@ func project(lens,actors: Array) -> void:
 		m.set_shader_parameter("clock",Weather._elapsed)
 	_pan = lens.residual
 	var player := _scene.get_node("Player")
-	_player_feet = lens.project(player.visual_position()+Capital.FEET)
+	_local_foot = player.visual_position()+Capital.FEET
+	_player_feet = lens.project(_local_foot)
 	var target: Node2D = player.locked_enemy
+	if _city:
+		# 城内没有战斗目标。第二个局部透视位置交给实际出战的精灵。
+		target = _scene.get_node_or_null("Pet")
+		if target and not target.is_visible_in_tree(): target = null
+		_companion_foot = target.global_position + Capital.FEET if target else Vector2.INF
 	_target_feet = lens.project(target.global_position+Capital.FEET) if target else Vector2(-1000,-1000)
 	_ink[0].set_shader_parameter("traveler",_player_feet-Vector2(0,39)*lens.zoom)
-	_ink[0].set_shader_parameter("opponent",_target_feet-Vector2(0,14)*lens.zoom)
+	_ink[0].set_shader_parameter("focus_target",_target_feet-Vector2(0,14)*lens.zoom)
 	_ink[0].set_shader_parameter("magnification",lens.zoom)
-	var side := posmod(roundi((lens.bearing-PI*.25)/(PI*.5)),4)
+	if _city:
+		_halls.project(lens.bearing, Weather.cover, maxf(Weather._night, Weather.warmth*.63))
+		_sun_basis.x = lens.world_to_view.x/Halls.SUN_SCALE
+		_sun_basis.y = lens.world_to_view.y/Halls.SUN_SCALE
+	var facing := Vector2(lens.world_to_view.x.y,lens.world_to_view.y.y).normalized()
 	var order: Array[int] = []
 	_neighbors.clear()
 	for actor in actors:
 		var feet: Vector2 = actor.visual_position() if actor.is_in_group("player") else actor.global_position
 		var p: Vector2 = lens.project(feet+Vector2(0,8))
-		if _city: _neighbors.append(p)
+		if _city: _neighbors.append(feet+Capital.FEET)
 		var index := clampi(int(p.y),-150,640)
 		actor.z_index = -1650+index*2
 		if index not in order:
@@ -226,7 +252,7 @@ func project(lens,actors: Array) -> void:
 	lights.clear()
 	_sorted.clear()
 	for item in _items:
-		_project_item(item,lens,side)
+		_project_item(item,lens,facing)
 	if _zone=="wild":
 		_stream(lens)
 		for k in _pages:
@@ -234,7 +260,7 @@ func project(lens,actors: Array) -> void:
 			if absf(center.x-320.)>320.+360.*lens.zoom or absf(center.y-180.)>180.+340.*lens.zoom:
 				continue
 			for item in _pages[k]:
-				_project_item(item,lens,side)
+				_project_item(item,lens,facing)
 	_sorted.sort_custom(_sort_y)
 	_draw_range(_reflection,0,_sorted.size(),1)
 	_draw_range(_shadow,0,_sorted.size(),2)
@@ -280,7 +306,7 @@ func _garden(lens) -> void:
 			if not sprite: continue
 			var id: String = sprite.get_meta("yard_item")
 			var p: Vector2 = lens.project(sprite.position)
-			var art: Dictionary = sheet.item("home_"+id,0)
+			var art: Dictionary = sheet.item("home_"+id,sprite.get_meta("house_style",0))
 			var factor: float = 1. if id in Yard.NATIVE_ART else lens.zoom
 			var front := y+18 if id=="house" else y
 			var phase := (sprite.position.x-sprite.position.y*.37)*.012
@@ -311,43 +337,58 @@ func _store_row(depth: int) -> void:
 	batch.lamps.clear()
 	for item in _sorted:
 		if item.kind=="home_house":
-			for side: int in [-1,1]: batch.lamps.append(item.screen+Vector2(side*27,-9))
+			var lamp := Atlas.Art.Cottage.LAMP
+			for side: int in [-1,1]: batch.lamps.append(item.screen+Vector2(side*lamp.x,lamp.y))
 	for i in 3: _draw_range(batch.layers[i],0,_sorted.size(),i)
 
 
-func _project_item(item: Dictionary,lens,side: int) -> void:
+func _project_item(item: Dictionary,lens,facing: Vector2) -> void:
 	var p: Vector2 = lens.project(item.at)
 	var zoom: float = lens.zoom
-	if not VISIBLE.grow(220.*maxf(0.,zoom-1.)).has_point(p):
+	# 屋顶越出屏幕上沿时，水面里仍可能看到屋檐。两边都离开再剔除。
+	var bounds := VISIBLE.grow(220.*maxf(0.,zoom-1.))
+	if item.building:
+		bounds = Rect2(Vector2.ZERO,Vector2(Lens.FRAME)).grow((Halls.ANCHOR.y+2)*zoom)
+	if not bounds.has_point(p):
 		if item.building:
 			item.sign.hide()
 		return
-	var art: Dictionary = sheet.item(item.kind,side%2 if item.building else item.slot)
+	var art: Dictionary = item.art if item.building else sheet.item(item.kind,item.slot)
 	var alpha := 1.0
 	var z := p.y
 	if item.building:
-		# 只转建筑的基座中心，保证从一个立面切换到另一个时屋顶不会横跳。
-		var offset := float(item.span-item.depth)*.5
-		p += lens.snap_pixel(Vector2(offset if side%2==0 else -offset,(item.span+item.depth)*.25)*zoom)
-		# 台基是两条 1:2 的斜线。按玩家所在横坐标下的实际边缘排序，
-		# 不能用整栋房子的最近角，否则站在门外的人也会被屋顶遮挡。
-		z = p.y-(item.span+item.depth)*.25*zoom
+		# 以地基中心挂接同一座屋架，沿真实朝向判断脚点是否在可见的外墙前。
 		for foot in _neighbors:
-			var dx := (foot.x-p.x)/zoom
-			if dx < -art.anchor.x-4. or dx > art.size.x-art.anchor.x+4.:
-				continue
-			if foot.y>=floorf(p.y-(absf(dx)*.5+3.)*zoom):
-				z = minf(z,foot.y)
+			var delta: Vector2 = foot-item.at
+			if delta.length_squared() > 260.*260.: continue
+			if _in_front(delta,item,facing):
+				z = minf(z, floorf(lens.project(foot).y))
+		# 人和精灵先后经过拱券时，门楼仍在两者上方，各自在脚点附近透视。
+		if item.passable:
+			if _in_passage(_local_foot - item.at, item.depth):
+				z = maxf(z, _player_feet.y + 1.)
+			if _in_passage(_companion_foot - item.at, item.depth):
+				z = maxf(z, _target_feet.y + 1.)
 		var signpost: Label = item.sign
 		var front: Vector2 = lens.project(item.gate)
-		var label_at: Vector2 = lens.snap_pixel(front-Vector2(signpost.size.x/2.,(127. if item.depth>100. else 107.)*zoom))
+		# 檐下已有实体匾。名称放在台阶外的路面，门前有人时避开角色。
+		var label_at: Vector2 = lens.snap_pixel(front+Vector2(-signpost.size.x/2.,11.*zoom))
 		var proximity := Rect2(_player_feet-Vector2(25,84)*zoom,Vector2(50,92)*zoom)
 		if Rect2(label_at,signpost.size).intersects(proximity):
-			label_at.y = _player_feet.y-86*zoom-signpost.size.y
+			if absf(front.x-_player_feet.x)>12.*zoom:
+				label_at.x = proximity.end.x+3. if front.x>_player_feet.x else proximity.position.x-signpost.size.x-3.
+			else:
+				label_at.y = _player_feet.y+11.*zoom
+		var companion := Rect2(_target_feet-Vector2(23,40)*zoom,Vector2(46,48)*zoom)
+		if Rect2(label_at,signpost.size).intersects(companion):
+			label_at.y = maxf(proximity.end.y,companion.end.y)+3.
 		signpost.get_parent().position = label_at
-		signpost.visible = not GameState.bag_open and label_at.y>=29. and label_at.y<336. \
+		signpost.visible = not GameState.bag_open and label_at.y>=29. and label_at.y<336. and front.y>20. \
 			and label_at.x>1. and label_at.x+signpost.size.x<639.
-		_light(front+Vector2(0,-24)*zoom,46.*zoom,.73)
+		for source: Vector3 in item.sources:
+			if source.y*facing.y < -2.: continue
+			var lamp: Vector2 = lens.project(item.at+Vector2(source.x,source.y))-Vector2(0,source.z)*zoom
+			_light(lamp,45.*zoom,.84)
 	if item.kind=="lamp":
 		_light(p+LAMP*zoom*(1.5 if _city else 1.),65.*zoom,1.)
 	var dims: Vector2 = art.size
@@ -358,7 +399,7 @@ func _project_item(item: Dictionary,lens,side: int) -> void:
 	var rect := Rect2(p-base*zoom*object_scale,dims*zoom*object_scale)
 	if not art.parts.is_empty():
 		rect = rect.grow_individual(84.*zoom,64.*zoom,84.*zoom,1.)
-	if not rect.intersects(Rect2(0,0,640,360).grow(8.*zoom)) and not Rect2(0,0,640,360).grow(92.*zoom).has_point(p):
+	if not item.building and not rect.intersects(Rect2(0,0,640,360).grow(8.*zoom)) and not Rect2(0,0,640,360).grow(92.*zoom).has_point(p):
 		return
 	if z>_player_feet.y and rect.grow(46.*zoom).has_point(_player_feet-Vector2(0,39)*zoom):
 		alpha = .12 if item.building else (.06 if not art.parts.is_empty() else .27)
@@ -368,10 +409,20 @@ func _project_item(item: Dictionary,lens,side: int) -> void:
 	item.art = art
 	item.scale = Vector2(flip,1.) * object_scale * zoom
 	var covers_target := z>_target_feet.y and rect.grow(27.*zoom).has_point(_target_feet-Vector2(0,14)*zoom)
-	item.tint = Color(item.flex,item.seed,float(covers_target),alpha)
+	item.tint = Color(.125 if item.building else item.flex,item.seed,float(covers_target),alpha)
 	if not art.parts.is_empty():
 		item.wave = (item.at.x - item.at.y*.37) * .012
 	_sorted.append(item)
+
+
+static func _in_passage(relative: Vector2, depth: float) -> bool:
+	return absf(relative.x) < 25. and absf(relative.y) <= depth * .5
+
+
+static func _in_front(relative: Vector2, item: Dictionary, facing: Vector2) -> bool:
+	# 正侧视时忽略近零分量，避免转过正北或正西的一帧误判背墙。
+	return (absf(facing.x) > .001 and relative.x*signf(facing.x)>=item.span*.5) \
+		or (absf(facing.y) > .001 and relative.y*signf(facing.y)>=item.depth*.5)
 
 
 func _light(p: Vector2, radius: float, power: float) -> void:
@@ -396,10 +447,15 @@ func _draw_range(plane: MultiMeshInstance2D, start: int, end: int, pass_id: int)
 		if pass_id==1:
 			basis.y.y *= -1.
 		elif pass_id==2:
-			# 家园的短投影落在建筑所在田格附近。
-			var skew := Vector2(-.20,-.20) if _zone=="home" else Vector2(-.33,-.31)
-			basis.y = skew*item.scale.y
+			if _city and item.building:
+				basis = _sun_basis
+			else:
+				# 家园的短投影落在建筑所在田格附近。
+				var skew := Vector2(-.20,-.20) if _zone=="home" else Vector2(-.33,-.31)
+				basis.y = skew*item.scale.y
 		basis.origin = item.screen if pass_id==0 else item.screen-_pan
+		if _city and item.building and pass_id==2:
+			basis.origin += basis.basis_xform(Vector2(Halls.ANCHOR)-Vector2(Halls.SLOT)*.5)
 		_instance(mm,index,basis,item.art,item.tint)
 		index += 1
 		for leaf in item.art.parts:

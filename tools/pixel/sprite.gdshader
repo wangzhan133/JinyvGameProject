@@ -2,6 +2,8 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform sampler2D frost : source_color, filter_nearest, repeat_disable;
+uniform sampler2D halls : source_color, filter_nearest, repeat_disable;
+uniform sampler2D hall_shadows : filter_nearest, repeat_disable;
 uniform sampler2D noise_map : filter_linear, repeat_enable;
 uniform float snow_cover;
 uniform float wind;
@@ -10,7 +12,7 @@ uniform int pass_id;
 uniform bool garden = false;
 uniform vec2 plot_anchor;
 uniform vec2 traveler;
-uniform vec2 opponent;
+uniform vec2 focus_target;
 uniform float magnification = 1.;
 varying flat vec4 box;
 varying flat vec4 style;
@@ -43,7 +45,12 @@ void fragment() {
 	}
 	if(any(lessThan(a,vec2(0.))) || any(greaterThanEqual(a,box.zw))) discard;
 	vec2 u = (box.xy+a+.5) * TEXTURE_PIXEL_SIZE;
-	vec4 c = texture(TEXTURE,u);
+	bool building = style.r>.06 && style.r<.19;
+	vec4 c;
+	if(building) {
+		vec2 hx=(box.xy+a+.5)/vec2(textureSize(halls,0));
+		c = pass_id==2 ? texture(hall_shadows,hx) : texture(halls,hx);
+	} else c=texture(TEXTURE,u);
 	if(c.a<.02) discard;
 	if (pass_id==2) {
 		float shade = style.r>.2 && style.r<.8 ? .14 : .235;
@@ -55,7 +62,7 @@ void fragment() {
 			c.rgb *= mix(vec3(.75,.86,1.06),vec3(1.12,1.,.81),sun);
 			if (garden) c.rgb += vec3(.024,.077,.022)*(1.-sun);
 		}
-		if(snow_cover>.001) {
+		if(snow_cover>.001 && !building) {
 			float value = texture(noise_map, (floor((a+box.xy)*.5)*7.+style.g*122.)/512.).r;
 			c = mix(c,texture(frost,u),step(1.04-snow_cover,value));
 		}
@@ -74,13 +81,13 @@ void fragment() {
 				c.a *= mix(.10,1.,floor(5.*smoothstep(.40,1.,d)+.5)/5.);
 			}
 		} else if(style.a<.99 || style.b>.5) {
-			// 只让真正挡住旅人的局部像素淡出，保留整座门楼的轮廓。
+			// 分别淡出挡住旅人和精灵的像素，保留整座门楼的轮廓。
 			vec2 px = floor(SCREEN_UV*vec2(640.,360.));
 			vec2 q = (px-traveler)/(vec2(42.,85.)*magnification);
 			float mask = smoothstep(.44,1.,length(q));
 			float opacity = mix(style.a,1.,floor(mask*6.+.5)/6.);
 			if (style.b>.5) {
-				float open = smoothstep(.48,1.,length((px-opponent)/(vec2(32.,46.)*magnification)));
+				float open = smoothstep(.48,1.,length((px-focus_target)/(vec2(32.,46.)*magnification)));
 				opacity = min(opacity,mix(.19,1.,floor(open*6.+.5)/6.));
 			}
 			c.a *= opacity;

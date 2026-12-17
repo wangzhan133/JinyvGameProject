@@ -10,7 +10,7 @@ const Terrain := preload("res://tools/terrain.gd")
 const Art := preload("res://tools/tide_art.gd")
 signal row_changed(row: int)
 const BUILD_TYPES := [
-	{"id": "house", "name": "琉璃院"},
+	{"id": "house", "name": Art.Cottage.STYLES[0]},
 	{"id": "fence", "name": "栅栏"},
 	{"id": "flower", "name": "花"},
 	{"id": "tree", "name": "装饰树"},
@@ -20,6 +20,7 @@ const BUILD_TYPES := [
 
 var _build_mode := false
 var _selected := 0
+var _house_style := 0
 var _ghost: Polygon2D
 var _preview: Sprite2D
 var _balance: Label
@@ -150,7 +151,12 @@ func _update_hint() -> void:
 	_hint.text = "B 建造   %s 行囊   %s 照料   %s 回城" % [
 		InputConfig.primary_text("bag"), InputConfig.primary_text("interact"), return_key]
 	var selected: String = BUILD_TYPES[_selected].id
-	_style_building(_preview, selected)
+	_style_building(_preview, selected, "", _house_style if selected == "house" else 0)
+	var house_button: Button = _tool_btns[0]
+	var house := Art.home_icon("house",_house_style)
+	house_button.text = "1  " + Art.Cottage.STYLES[_house_style]
+	house_button.icon = Art.region(house, Rect2(house.get_image().get_used_rect()))
+	house_button.tooltip_text = "选中后再次点击或按 1，切换宅院样式"
 	var half := Vector2(Yard.footprint(Vector2i.ZERO, selected).size) * T * 0.5
 	_ghost.polygon = PackedVector2Array([-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)])
 	for i in _tool_btns.size():
@@ -167,6 +173,8 @@ func _toggle_build() -> void:
 
 
 func _select(i: int) -> void:
+	if i == 0 and _build_mode and _selected == 0:
+		_house_style = (_house_style + 1) % Art.Cottage.STYLES.size()
 	_selected = i
 	_build_mode = true
 	_notice_left = 0.0
@@ -234,11 +242,13 @@ func _place(cell: Vector2i) -> void:
 			_notify("树木只能种在院墙内的草地上。")
 		elif BUILD_TYPES[_selected].id == "house":
 			var area := Yard.footprint(cell, "house").size
-			_notify("琉璃院需要连续 %d × %d 格空地。" % [area.x, area.y])
+			_notify("%s需要连续 %d × %d 格空地。" % [Art.Cottage.STYLES[_house_style],area.x,area.y])
 		else:
 			_notify("请在院墙内选择空地。")
 		return
 	var entry := {"id": BUILD_TYPES[_selected].id, "gx": cell.x, "gy": cell.y}
+	if entry.id == "house" and _house_style > 0:
+		entry.style = _house_style
 	GameState.home_buildings.append(entry)
 	if not GameState.save():
 		GameState.home_buildings.pop_back()
@@ -278,17 +288,24 @@ func _spawn_building(entry: Dictionary, cell: Vector2i) -> void:
 	var sprite := Sprite2D.new()
 	sprite.set_meta("building", entry)
 	sprite.position = Yard.center(cell)
-	_style_building(sprite, str(entry.get("id", "fence")), str(entry.get("crop", "")))
+	var style = entry.get("style",0)
+	# JSON 中的整数可能以浮点读回。旧档和未知样式仍能按默认房屋显示。
+	if entry.id != "house" or typeof(style) not in [TYPE_FLOAT,TYPE_INT] \
+			or style < 0 or style >= Art.Cottage.STYLES.size() or style != int(style):
+		style = 0
+	_style_building(sprite, str(entry.get("id", "fence")), str(entry.get("crop", "")), int(style))
 	_buildings_root.add_child(sprite)
 	_occupied[cell] = sprite
 	row_changed.emit(cell.y)
 
 
-func _style_building(sprite: Sprite2D, id: String, crop := "") -> void:
+func _style_building(sprite: Sprite2D, id: String, crop := "", style := 0) -> void:
 	var visual := crop if id=="farm" and crop in ["growing","ripe"] else id
-	if sprite.get_meta("yard_item","")==visual: return
+	if sprite.get_meta("yard_item","")==visual and sprite.get_meta("house_style",0)==style: return
 	sprite.set_meta("yard_item", visual)
-	sprite.texture = Art.home_icon(visual)
+	if visual=="house" or sprite.has_meta("house_style"):
+		sprite.set_meta("house_style",style)
+	sprite.texture = Art.home_icon(visual,style)
 	sprite.centered = false
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.offset = -Vector2(Art.home_anchor(visual,Vector2i(sprite.texture.get_size())))
@@ -346,7 +363,8 @@ func _process(delta: float) -> void:
 	var cell := _cell_at(get_global_mouse_position())
 	var pointer := get_viewport().get_mouse_position()
 	_notice.position.y = 34 if pointer.y > 278 else 328
-	_notice.visible = _notice_left > 0.0 or (not _build_mode and _is_plot(cell))
+	var choosing_house := _build_mode and _selected == 0
+	_notice.visible = _notice_left > 0.0 or choosing_house or (not _build_mode and _is_plot(cell))
 	if _build_mode:
 		_ghost.visible = get_viewport().gui_get_hovered_control() == null and Yard.LAND.has_point(cell)
 		if _ghost.visible:
@@ -354,6 +372,9 @@ func _process(delta: float) -> void:
 			_ghost.color = Color(1.0, 0.95, 0.5, 0.48) if _can_build(cell) else Color(1.0, 0.3, 0.2, 0.48)
 	if _notice_left > 0.0:
 		_notice_left -= delta
+	elif choosing_house:
+		_notice.text = "%s  %d / %d   ·   再按 1 或点击房屋切换样式   ·   占地 9 × 5 格" % [
+			Art.Cottage.STYLES[_house_style], _house_style+1, Art.Cottage.STYLES.size()]
 	elif not _build_mode and _is_plot(cell):
 		var plot: Dictionary = _occupied[cell].get_meta("building")
 		match plot.get("crop", ""):
