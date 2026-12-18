@@ -2,7 +2,7 @@
 
 《鲸域》是一款支持 1–4 人局域网联机的 2D 等距像素 RPG。带着精灵从鲸阙皇城出发，沿河找灯水母，去沙滩找沙蟹。可以击败它们收集锻造材料，也可以指挥伙伴留手，投球捕捉。回城后能培养精灵、学习战技、打理家园，或进入演武场挑战五波对手。
 
-**开发者从这里开始**　[运行项目](#运行项目) · [开发交接](#开发交接) · [主城接手步骤](#主城接手步骤) · [回归测试](#回归测试) · [渲染与素材](docs/pixel-rendering.md)
+**开发者从这里开始**　[AI 开发交接](docs/AI_HANDOFF.md) · [运行项目](#运行项目) · [开发交接](#开发交接) · [主城接手步骤](#主城接手步骤) · [回归测试](#回归测试) · [渲染与素材](docs/pixel-rendering.md)
 
 ![鲸阙皇城的鲸尾广场、两侧月池与环城河](docs/capital.png)
 
@@ -112,7 +112,7 @@ godot --path .
 
 ## 开发交接
 
-这次更新替换了世界绘制、角色材质、音效库和野外地图系统。与此前的 [`main` 提交 eb08cca](https://github.com/wangzhan133/JinyvGameProject/commit/eb08cca85dc7e0ca3acf1f35cfaa5f9b962528aa) 相比，**当前主城采用环城河、双月池和可旋转镜头**。请从最新 `main` 开分支。旧版[框架总览](docs/鲸域-游戏框架总览.md)保留作历史记录，里面的地图名、截图和部分调用关系已经过时。
+本轮游戏进度在 **`develop`**，包括望潮桥、精灵花园、长枪加长与新版八向旅人。接手时先读 [AI 开发交接](docs/AI_HANDOFF.md)，核对分支、试玩路线与测试命令。当前主城采用环城河、双月池和可旋转镜头。旧版[框架总览](docs/鲸域-游戏框架总览.md)保留作历史记录，里面的地图名、截图和部分调用关系已经过时。
 
 第一次接手先按 F5，从皇城出城再回城，转动视角，进入家园放置和移除一块农田。这样能同时确认资源导入、入口、镜头切换和鼠标定位。遇到地图只有碰撞、缺少画面的情况，先检查 [project.godot](project.godot) 的自动加载项和 Godot 输出里的首条脚本错误。
 
@@ -170,7 +170,7 @@ $godot = 'Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . --import
 & ./tests/run.ps1 -Godot $godot
 & ./tests/run.ps1 -Godot $godot -Graphics -Suite architecture,bridge,capital,garden,rooms,yard,pixel_render,watershed
-& ./tests/run.ps1 -Godot $godot -Graphics -Suite lan,lan_groups
+& ./tests/run.ps1 -Godot $godot -Graphics -Suite lan,lan_garden,lan_groups
 ```
 
 | 改动 | 建议优先执行的测试 |
@@ -179,7 +179,7 @@ $godot = 'Godot_v4.7.2-stable_win64_console.exe'
 | 水岸、雪雨、声音 | `riverbank`、`watershed`、`weather`、`pixel_render`、`sound`、`music` |
 | 头像与状态栏 | `hud`、`companion_walk`、`trial` |
 | 角色、战斗和养成 | `traveler`、`handling`、`weapons`、`strikes`、`player_skills`、`combat`、`trial`、`adventure` |
-| 伙伴与跨图同步 | `companion_walk`、`pet_styles`、`lan`、`lan_groups` |
+| 伙伴与跨图同步 | `companion_walk`、`pet_styles`、`lan`、`lan_garden`、`lan_groups` |
 
 需要单项排查时，可在仓库根目录直接运行 `godot --headless --path . --script res://tests/check_capital.gd`。实际回读渲染缓冲时请去掉 `--headless`。手动启动联机测试时，每个角色各用一个进程，房主先启动。双人用 `check_lan.gd` 加 `-- host 24980`、`-- guest 24980`，花园双人用 `check_lan_garden.gd` 加 `-- host 24982`、`-- guest 24982`，四人用 `check_lan_groups.gd` 加 `-- host 24981`、`-- east 24981`、`-- west 24981`、`-- north 24981`。这些测试连接本机回环地址。交付前如有多台设备，再实测房间发现、手动加入和不同网卡下的连接。
 
