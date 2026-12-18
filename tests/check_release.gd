@@ -23,7 +23,7 @@ func _initialize() -> void:
 		"hunts_unlocked": true, "reef_materials": {"jelly": 1, "sandcrab": 1}})
 	_check(not FileAccess.file_exists("res://tests/check_release.gd"), "测试脚本位于导出包外")
 	_check(not FileAccess.file_exists("res://tools/foley/layers.zip"), "脚步原始分层留在制作目录")
-	for source in ["pets", "skills", "natures"]:
+	for source in ["pets", "skills", "natures", "duel_skills"]:
 		var path := "res://data/%s.json" % source
 		_check(JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary, "读取数据表 " + source)
 	var art = load("res://tools/tide_art.gd")
@@ -37,6 +37,8 @@ func _initialize() -> void:
 		_check(not ResourceLoader.exists("res://"+source),"已排除旧材质 "+source)
 	for resource in ["assets/pixel/traveler.png","assets/pixel/lance_body.png","assets/pixel/lance_flash.png",
 			"assets/pixel/tidelight.png","tools/pixel/stage.gd",
+			"tools/duel/book.gd","tools/duel/battle.gd","tools/duel/contest.gd","tools/duel/hall.gd",
+			"tools/duel/lobby.gd","tools/duel/skills.gd","tools/duel/board.gd","tools/duel/stage.gd",
 			"tools/pixel/soil.gdshader","tools/pixel/firmament.gdshader","tools/pixel/sprite.gdshader",
 			"tools/pixel/wave.gdshader","tools/pixel/diamonds.gdshader","tools/pixel/courtyard.gd",
 			"tools/pixel/pavilion.gd","tools/pixel/cottage.gd","tools/world/yard.gd","tools/riverbank.gdshader",
@@ -137,6 +139,21 @@ func _check_harbor() -> void:
 	_press(KEY_M)
 	var guide := current_scene.get_node("PortGuide")
 	_check(_gs.active_panel == guide, "港口指南")
+	_press(KEY_2)
+	var hall := current_scene.get_node_or_null("DuelHall")
+	_check(hall!=null and _gs.active_panel==hall and paused,"打开精灵对战")
+	if hall:
+		hall.lobby.team_size(2)
+		hall.lobby.start()
+		_check(hall.board!=null and hall.board.battle.fighters.size()==4,"无收藏时可以借用双打陪练")
+		if hall.board:
+			hall.board.confirm()
+			hall.board.confirm()
+			hall.board.skip()
+			_check(hall.board.history.size()==4 and hall.board.battle.round_no==2,"发布版双打完整回合")
+		hall._lobby()
+		hall._close()
+		_check(_gs.active_panel==guide,"对战退出后恢复指南")
 	guide.open("smith", true)
 	guide._forge_mail()
 	guide._wear_mail()
