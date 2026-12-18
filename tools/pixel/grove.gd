@@ -5,14 +5,15 @@ const VARIANTS := {
 	"pine":4, "fir":3, "cypress":2, "oak":5, "birch":4, "jungle":4, "palm":3, "cactus":4,
 	"shrub":5, "fern":4, "dry":3, "rock":4, "reeds":3, "lotus":3, "log":2,
 	"shells":2, "star":1, "flowers":5, "mushroom":3, "lamp":1,
-	"post":1, "fence":1, "flag":2, "boulder":3, "rush":4
+	"post":1, "fence":1, "flag":2, "boulder":3, "rush":4, "peach":4, "saffron":3, "bluebell":3, "azalea":3
 }
 
 
 func grow(kind: String, split := false) -> Image:
 	match kind:
 		"pine","fir","cypress": _conifer(kind)
-		"oak","birch","jungle": _deciduous(kind)
+		"oak","birch","jungle","peach": _deciduous(kind)
+		"saffron","bluebell","azalea": _garden_blossom(kind)
 		"palm": _palm()
 		"cactus": _cactus()
 		"shrub":
@@ -42,6 +43,26 @@ func grow(kind: String, split := false) -> Image:
 				image.blend_rect(part.image,Rect2i(Vector2i.ZERO,part.image.get_size()),part.at)
 		return image
 	return finish(Color("1e2d27") if kind in ["fern","rush","flowers","reeds","lotus","dry"] else Color("171923"))
+
+
+func _garden_blossom(kind: String) -> void:
+	var colors: Array = {"saffron":[Color("d96929"),Color("ffb838"),Color("fff48c")],
+		"bluebell":[Color("453a87"),Color("9991f9"),Color("d7e4ff")],
+		"azalea":[Color("af3351"),Color("ff718a"),Color("ffd6c4")]}[kind]
+	for j in 24:
+		var x := X+roll(-17,17)
+		var y := Y+roll(-5,2)
+		var tip := Vector2i(x+roll(-5,5),y-roll(6,17))
+		line(x,y,tip.x,tip.y,LEAF[roll(2,5)],2)
+		line(x,y-1,x+roll(-7,7),y-7,JADE[roll(3,6)],2)
+		if j%2==0:
+			var t := tip.y
+			var u := tip.x
+			bar(u-3,t,7,3,colors[0])
+			bar(u-3,t-1,7,2,colors[1])
+			bar(u-1,t-3,3,6,colors[1])
+			bar(u-2,t-2,2,1,colors[2])
+			bar(u-1,t,2,1,Color("fff3a3"))
 
 
 func _grass(kind: String, ramp: Array) -> void:

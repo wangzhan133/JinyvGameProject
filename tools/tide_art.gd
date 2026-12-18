@@ -117,11 +117,12 @@ static func equipment_icon(id: String) -> Texture2D:
 	return _pictures[id]
 
 
-static func home_icon(id: String) -> Texture2D:
+static func home_icon(id: String, style := 0) -> Texture2D:
 	if id=="house":
-		if not _pictures.has("cottage"):
-			_pictures.cottage = ImageTexture.create_from_image(Cottage.new().build())
-		return _pictures.cottage
+		var key := "cottage_%d" % style
+		if not _pictures.has(key):
+			_pictures[key] = ImageTexture.create_from_image(Cottage.new().build(style))
+		return _pictures[key]
 	if id=="tree":
 		if not _pictures.has("garden_fir"):
 			_pictures.garden_fir = ImageTexture.create_from_image(Grove.new(4).grow("fir"))

@@ -41,7 +41,12 @@ func _initialize() -> void:
 		_check(not path.is_empty(), "道路可达 " + spot.label)
 		_check(city._nearest(Vector2(dest * STEP)).get("action") == spot.action, "可交互 " + spot.label)
 	_check(graph.is_point_solid(Vector2i(Capital.base(Capital.GATES[0]).get_center()/STEP)), "正殿阻挡")
-	_check(graph.is_point_solid(Vector2i(240, 305)), "南城墙阻挡")
+	var bridge := Vector2i((Capital.BRIDGE_CENTER-Capital.FEET)/STEP)
+	_check(not graph.is_point_solid(bridge),"南城墙为桥面留出通道")
+	for side in [-1,1]:
+		_check(graph.is_point_solid(bridge+Vector2i(12*side,0)), "石栏阻挡 "+str(side))
+		_check(graph.is_point_solid(bridge+Vector2i(58*side,0)), "桥外环城河不可通行 "+str(side))
+	_check(city._nearest(Capital.GATES[1].at-Capital.FEET).is_empty(),"城门口不再提供出城交互")
 	print("[check_capital] ", "PASS" if failures == 0 else "FAIL", " 入口 ", city._spots.size(), "，出生位 4")
 	quit(1 if failures else 0)
 

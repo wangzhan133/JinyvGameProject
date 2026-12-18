@@ -3,6 +3,7 @@ extends SceneTree
 
 var lan: Node
 var gs: Node
+var music: Node
 var role := ""
 var failed := false
 var need_party := false
@@ -22,6 +23,9 @@ func _initialize() -> void:
 	gs.guest_inventory = true
 	gs.world_seed=19527 if role=="host" else 771
 	root.get_node("Combat").set_volume(0)
+	music = root.get_node("Music")
+	# 测试配置默认静音。单独打开配乐，校验实际播放通道。
+	music.set_volume(30)
 	root.get_node("InputConfig").sandbox = true
 	root.get_node("InputConfig").reset_defaults()
 	gs._restore({"caught": [], "pet_index": -1, "gold": 0, "balls": 5, "equipped_weapon": ""})
@@ -43,6 +47,8 @@ func _initialize() -> void:
 	lan.leave()
 	if role != "host":
 		_check(gs.sky.remote_minutes < 0 and gs.sky.minutes < 1200, "离开房间恢复单机时钟")
+	music.set_volume(0)
+	await create_timer(0.2, true, false, true).timeout
 	await process_frame
 	await process_frame
 	print("[check_lan_groups %s] %s" % [role, "FAIL" if failed else "PASS"])
@@ -73,6 +79,7 @@ func _wait(label: String, test: Callable) -> void:
 
 
 const FAR := Vector2(-26624, 41216)
+const WAITING_TARGET := FAR+Vector2(120,0) # 标记完成前，先留在长枪普攻范围外。
 const COAST := Vector2(-3072,5568)
 
 
@@ -113,7 +120,7 @@ func _host() -> void:
 			target = m
 	_check(target!=null and other!=null and target!=other,"两端均有独立生成的精灵")
 	if not (target and other): return
-	other.position = FAR+Vector2(90,0)
+	other.position = WAITING_TARGET
 	target.position = east.position+Vector2(76,0)
 	target.hp = 1
 	var before: float = other.hp
@@ -132,11 +139,13 @@ func _host() -> void:
 	await _wait("客机按键触发箭雨",func(): return west.weapon_pose.action==2 and west.weapon_pose.aim==Vector2.LEFT)
 	await _wait("房主只生成五支箭",func(): return lan.members(room.scene,"wave_effects").filter(func(n): return n.get("archer")==west).size()==5)
 	_check(lan.members(current_scene,"wave_effects").is_empty(),"主城没有野外投射物")
-	other.position = FAR+Vector2(20,0)
+	other.position = FAR+Vector2(75,0)
 	other.hp = 15
 	await _wait("远处的客机触发自动攻击并保护标记",func(): return north.locked_enemy==other and other.hp==1)
 	_check(north.facing_vec.x>.99,"远方精灵朝向正确")
 	await _wait("三人均完成战斗同步",func(): return lan.chat.history.size()==6)
+	_check(music._song=="court" and music._voices.court.playing and not music._voices.breakers.playing,
+		"房主在皇城不受后台旷野战斗影响")
 	north.position = COAST
 	room.scene._refresh(true)
 	for m in lan.members(room.scene,"monsters"): m.set_physics_process(false)
@@ -175,7 +184,7 @@ func _guest() -> void:
 	await _wait("首屏后继续收到完整快照",func(): return lan._last_snapshot>first)
 	await _report("到达")
 	if role=="north":
-		var point := FAR+Vector2(90,0)
+		var point := WAITING_TARGET
 		await _wait("远端目标存在",func(): return get_nodes_in_group("monsters").any(func(m): return m.position.distance_to(point)<2.))
 		lan.send_action("mark",point)
 		await _wait("标记传回",func(): return gs.marked_monster!=null)
@@ -193,6 +202,8 @@ func _guest() -> void:
 		_check(lan.world._replicas._effects.values().all(func(n): return not n.is_physics_processing()),"客机只回放箭矢")
 	await create_timer(.64).timeout
 	_check(gs.gold==2 and gs.player_skills.xp==12,"同世界保留经验与金币")
+	_check(music._song=="breakers" and music._voices.breakers.playing and music._voices.breakers.volume_linear > 0.,
+		"客机收到同图结算后切入战斗曲")
 	if role!="north":
 		_check(swordsman.weapon_pose.action==0 and swordsman.anim.visible,"恢复持剑待机")
 		_check(archer.weapon_pose.action==0 and archer.anim.visible,"恢复持弓待机")
@@ -209,6 +220,7 @@ func _guest() -> void:
 		await _wait("队员力竭，最后一位探险者仍在远处",func(): return swordsman.revive_time>0. and archer.revive_time>0. and local.hp>0.)
 		await _report("远端存活")
 	await _wait("全员返回皇城",func(): return lan.at_port() and lan.world and lan.world.heroes.size()==4)
+	await _wait("回城恢复皇城曲",func(): return music._song=="court" and music._voices.court.playing)
 	_check(gs.marked_monster==null and gs.gold==2,"回港清除标记并保留奖励")
 	need_party = false
 	await _report("核对完成")

@@ -413,7 +413,7 @@ func _pet_page() -> void:
 	if GameState.caught.is_empty():
 		Style.label(_body, Rect2(0, 97, 286, 25), "还没有同行的精灵", 15, Style.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		Style.label(_body, Rect2(0, 130, 286, 24), "去野外捕捉，或在东坊精灵仓库取回伙伴。", 12, Style.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		_hint.text = "从南面朱雀门出城，也可从皇城指南直达旷野。"
+		_hint.text = "南穿朱雀门，过望潮桥出城，也可从皇城指南直达旷野。"
 		return
 	var selected: Dictionary = GameState.caught[_selected]
 	_pet_details(selected)

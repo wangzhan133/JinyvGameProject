@@ -2,10 +2,17 @@ extends Node
 ## 出战精灵始终指向背包中的同一份记录。旧档中的独立副本只在读取时合并。
 
 signal rewarded(message: String)
+## 仅实际击败、捕捉、协助或探索结算时触发。单机与联机共用本机的奖励入口。
+signal field_rewarded(objective_complete: bool)
 signal save_failed(message: String)
 signal player_experience(amount: int, levels: int)
 signal skills_changed
 signal weapon_changed
+signal companions_changed
+
+# 仅在当前会话跨场景使用。花园显示原有伙伴记录，不再写入第二份精灵清单。
+var garden_watch: Dictionary = {}
+var from_garden := false
 
 const BAG_LIMIT := 6
 const BALL_PRICE := 2
@@ -238,6 +245,7 @@ func _player_xp(amount: int) -> int:
 func reward_defeat(elite: bool, defeated_family := "") -> void:
 	if sandbox:
 		return
+	field_rewarded.emit(elite)
 	_player_xp(PlayerSkills.ELITE_XP if elite else PlayerSkills.WILD_XP)
 	var title := "追猎完成" if elite else ""
 	if REEF_RECIPE.has(defeated_family):
@@ -252,10 +260,12 @@ func reward_defeat(elite: bool, defeated_family := "") -> void:
 
 
 func reward_capture_assist(elite: bool) -> void:
+	field_rewarded.emit(elite)
 	reward(120 if elite else 36, 10 if elite else 2, "协助捕捉")
 
 
 func complete_field() -> void:
+	field_rewarded.emit(true)
 	complete_outing(60, 4, "探索完成")
 
 
@@ -286,6 +296,7 @@ func select_pet(i: int) -> void:
 	if i < -1 or i >= caught.size() or i == pet_index:
 		return
 	_select(i)
+	companions_changed.emit()
 	save()
 
 
@@ -296,6 +307,7 @@ func bag_count() -> int:
 func catch_pet(family_id: String, inst: Dictionary, elite := false) -> bool:
 	if inst.is_empty():
 		return false
+	field_rewarded.emit(elite)
 	var sent_to_storage := caught.size() >= BAG_LIMIT
 	if sent_to_storage:
 		storage.append(inst)
@@ -311,6 +323,7 @@ func catch_pet(family_id: String, inst: Dictionary, elite := false) -> bool:
 		reward(135, 13, discovery if new_family else "精英捕获")
 	else:
 		reward(45, 5, discovery)
+	companions_changed.emit()
 	return sent_to_storage
 
 
@@ -318,6 +331,7 @@ func take_from_storage(i: int) -> bool:
 	if i < 0 or i >= storage.size() or caught.size() >= BAG_LIMIT:
 		return false
 	caught.append(storage.pop_at(i))
+	companions_changed.emit()
 	save()
 	return true
 
@@ -338,6 +352,7 @@ func release_pet(i: int) -> void:
 		_select(-1)
 	elif i < pet_index:
 		pet_index -= 1
+	companions_changed.emit()
 	save()
 
 

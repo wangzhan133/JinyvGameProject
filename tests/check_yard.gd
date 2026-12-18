@@ -1,6 +1,7 @@
 extends SceneTree
 ## 家园存档、建造事务和按行渲染。图形模式还会检查正面、倒影、阴影三个批次。
 const Yard := preload("res://tools/world/yard.gd")
+const Art := preload("res://tools/tide_art.gd")
 const LEGACY := [{"id":"house","gx":9,"gy":8},{"id":"farm","gx":12,"gy":8,"crop":"growing"},
 	{"id":"tree","gx":38,"gy":20}]
 var game: Node
@@ -23,11 +24,13 @@ func _initialize() -> void:
 	game.sandbox = true
 	game.guest_inventory = true
 	root.get_node("Combat").set_volume(0)
+	root.get_node("Music").set_volume(0)
 	stage = root.get_node("PixelStage")
 	_validation()
 	await _load_yard(LEGACY.duplicate(true))
 	_rejected_save()
 	await _cycle()
+	await _house_designs()
 	await _filled()
 	print("[check_yard] %d / %d %s (%s)" % [checks-failures,checks,"FAIL" if failures else "PASS",DisplayServer.get_name()])
 	quit(1 if failures else 0)
@@ -125,6 +128,74 @@ func _cycle() -> void:
 	await _settle()
 	_row(cottage,0,true)
 	_check(game.home_buildings.size()==1 and game.home_buildings.front().id=="tree","删除院落后其它行不受影响")
+
+
+func _house_designs() -> void:
+	await _load_yard([])
+	var houses := Art.Cottage.STYLES.size()
+	var images := {}
+	var entries := []
+	home._toggle_build()
+	for style in houses:
+		if style==1:
+			var select := InputEventKey.new()
+			select.keycode=KEY_1
+			select.pressed=true
+			home._unhandled_input(select)
+		elif style>1:
+			home._tool_btns[0].pressed.emit()
+		var tile := Art.home_icon("house",style)
+		_check(home._house_style==style and home._preview.texture==tile
+			and home._tool_btns[0].text.contains(Art.Cottage.STYLES[style]),"预览、按键与工具栏同步")
+		var base := tile.get_image()
+		var winter := Art.Cottage.new().build(style,true)
+		var bounds := base.get_used_rect()
+		var north := Yard.center(Yard.LAND.position+Yard.HOUSE_RADII)*.5
+		var left := bounds.position.x - Art.Cottage.ANCHOR.x
+		_check(north.y + bounds.position.y - Art.Cottage.ANCHOR.y >= 0.
+			and left >= -36 and left + bounds.size.x <= 36,
+			"最北一排屋顶完整且左右不侵占邻院 " + Art.Cottage.STYLES[style])
+		_check(bounds==winter.get_used_rect() and hash(base.get_data())!=hash(winter.get_data()),"红灯与瓦面有独立冬季材质")
+		images[hash(base.get_data())] = true
+		var cell := Vector2i(5+style*9,3)
+		home._place(cell)
+		_check(home._occupied[cell].texture==tile and home._occupied[cell].offset==home._preview.offset,
+			"放置后外观和基点与预览一致")
+		_check(not home._can_build(cell+Vector2i(8,0)), "重叠一格仍然禁止建造")
+		entries.append(home._occupied[cell].get_meta("building"))
+	_check(images.size()==houses and houses==3,"三种院落互不重复")
+	home._select(0)
+	_check(home._house_style==0,"再次切换回到默认宅院")
+	await _settle()
+	_row(Vector2i(5,3),houses,true)
+	entries.append({"id":"house","gx":41,"gy":8,"style":"legacy"})
+	await _load_yard(entries)
+	if stage._scenery:
+		var atlas=stage._scenery.sheet
+		var exact := true
+		var probe := MultiMesh.new()
+		probe.transform_format=MultiMesh.TRANSFORM_2D
+		probe.use_custom_data=true
+		probe.instance_count=1
+		for family in atlas.entries.values():
+			for art in family:
+				for region in [art]+art.parts:
+					probe.set_instance_custom_data(0,region.uv)
+					exact=exact and probe.get_instance_custom_data(0).is_equal_approx(region.uv)
+		_check(exact,"完整图集经过批绘上传后无整行偏移")
+	for i in houses:
+		var cell := Vector2i(5+i*9,3)
+		_check(home._occupied[cell].texture==Art.home_icon("house",i),"保存再读取保留样式 "+str(i))
+		if stage._scenery:
+			var depth := roundi(stage.lens.project(Yard.center(cell)).y)+18
+			var mesh: MultiMesh = stage._scenery._yard_batches[depth].layers[0].multimesh
+			var rect: Color = stage._scenery.sheet.item("home_house",i).uv
+			_check(mesh.get_instance_custom_data(i).is_equal_approx(rect),"批绘读取对应的宅院纹理")
+	_check(home._occupied[Vector2i(41,8)].texture==Art.home_icon("house"),"未知样式回落至默认院落")
+	for i in houses:
+		home._remove(Vector2i(5+i*9,3))
+	await _settle()
+	_row(Vector2i(5,3),0,true)
 
 
 func _filled() -> void:

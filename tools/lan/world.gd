@@ -6,6 +6,9 @@ const Replicas := preload("res://tools/lan/replicas.gd")
 const CITY_SPAWNS := [Vector2(54, 4), Vector2(-54, 4), Vector2(0, 47)]
 const FIELD_SPAWNS := [Vector2(64, -32), Vector2(-64, -32), Vector2(0, 68)]
 const Lens := preload("res://tools/pixel/lens.gd")
+const Stride := preload("res://tools/pixel/stride.gd")
+# 协议 12 的 foot 字段沿用原动作表长度，避免新旧客户端把半步误读成整步。
+const WIRE_FRAMES := {"walk": 8, "run": 6, "dash": 5}
 
 var scene: Node2D
 var zone := "city"
@@ -65,8 +68,9 @@ func _new_viewport() -> SubViewport:
 
 func _remove_local_nodes() -> void:
 	scene.set_process_unhandled_input(false)
-	if zone == "city":
+	if zone != "wild":
 		scene.set_physics_process(false)
+		if zone=="garden": scene.park_local()
 	else:
 		scene.get_node("HUD").free()
 		scene.get_node("Bag").free()
@@ -79,7 +83,7 @@ func park() -> void:
 	heroes.erase(1)
 	pets.erase(1)
 	_tags.erase(1)
-	if zone != "city":
+	if zone == "wild":
 		scene.marked_monster = GameState.marked_monster
 	_remove_local_nodes()
 	_background = _new_viewport()
@@ -98,7 +102,7 @@ func resume_local() -> void:
 	_background.queue_free()
 	_background = null
 	scene.set_process_unhandled_input(true)
-	if zone == "city":
+	if zone != "wild":
 		scene._build_actors()
 		scene.set_physics_process(true)
 		if not GameState.return_message.is_empty():
@@ -148,14 +152,14 @@ func _update_tag(id: int) -> void:
 	var title: String = ("房主 · " if id == 1 else "") + str(Lan.roster[id])
 	if hero.revive_time > 0.0:
 		title += "  复起 %ds" % ceili(hero.revive_time)
-	elif zone != "city" and id != Lan.local_id:
+	elif zone == "wild" and id != Lan.local_id:
 		title += "  %d HP" % ceili(hero.hp)
 	_tags[id].text = title
 	hero.anim.modulate.a = 0.4 if hero.revive_time > 0.0 else 1.0
 
 
 func update_directions() -> void:
-	var top := 38 if zone == "city" else 119
+	var top := 38 if zone != "wild" else 119
 	for id in _markers:
 		var hero: Node2D = heroes[id]
 		var marker: Label = _markers[id]
@@ -176,7 +180,7 @@ func _add_member(id: int) -> void:
 	hero.peer_id = id
 	hero.net_buttons = hero.INPUT_BLOCKED
 	hero.net_input_time = Time.get_ticks_msec()
-	hero.peaceful = zone == "city"
+	hero.peaceful = zone != "wild"
 	hero.collision_layer = 0
 	hero.collision_mask = 1 if Lan.hosting else 0
 	var anim := AnimatedSprite2D.new()
@@ -188,7 +192,7 @@ func _add_member(id: int) -> void:
 	hero.add_child(inventory)
 	if Lan.hosting:
 		var slot := Lan.roster.keys().find(id) - 1
-		if zone != "city":
+		if zone == "wild":
 			hero.position = scene.SPAWN + FIELD_SPAWNS[slot]
 		else:
 			hero.position = scene._spawn + CITY_SPAWNS[slot]
@@ -201,7 +205,7 @@ func _add_member(id: int) -> void:
 	scene.add_child(hero)
 	hero.set_process_unhandled_input(false)
 	hero.set_physics_process(Lan.hosting)
-	var pet = load("res://tools/pet.gd").new()
+	var pet = load("res://tools/garden_companion.gd" if zone=="garden" else "res://tools/pet.gd").new()
 	pet.name = "Companion%d" % id
 	pet.collision_layer = 0
 	pet.collision_mask = 0
@@ -291,29 +295,37 @@ func dispose() -> void:
 		_replicas.queue_free()
 
 
+static func _frame_scale(clip: String) -> float:
+	if not WIRE_FRAMES.has(clip):
+		return 1.
+	return float(Stride.CLIPS[clip].size()) / WIRE_FRAMES[clip]
+
+
 func snapshot() -> Array:
 	var crew := {}
 	for id in heroes:
 		_update_tag(id)
 		var h: Node = heroes[id]
 		var p: Node = pets[id]
+		var clip: String = h.anim.animation.get_slice("_", 0)
 		crew[id] = {
 			"sky_minutes": GameState.sky.local_minutes,
 			"lock": h.locked_enemy.get_instance_id() if is_instance_valid(h.locked_enemy) else 0,
-			"facing": h.facing_vec, "pace": h.anim.speed_scale,
+			"facing": h.facing_vec, "pace": h.anim.speed_scale, "travel": h.weapon_pose.travel,
 			"pos": h.position, "dir": h._last_dir, "walk": h.velocity != Vector2.ZERO,
-			"stride": h.anim.animation.get_slice("_", 0), "foot": h.anim.frame + h.anim.frame_progress,
+			"stride": clip, "foot": (h.anim.frame + h.anim.frame_progress) / _frame_scale(clip),
 			"hp": h.hp, "capacity": h.max_hp, "revive": h.revive_time, "shield": h.shield, "tide": h.tide,
 			"flood": h.flood_t, "cmd": h.pet_cmd, "fruit": h.used_fruit,
 			"dash": h._dash_cd, "skill": h._skill_cd, "ball": h._catch_cd,
 			"balls": h.inventory.available_balls(), "weapon": h.weapon_pose.weapon,
-			"attack": h._attack_cd, "aim": h.weapon_pose.aim,
+			"attack": h._attack_cd, "aim": h.weapon_pose.aim, "flight": h.weapon_pose.flight,
+			"strike": h.strike_area.snapshot(),
 			"motion": h.weapon_pose.action, "elapsed": h.weapon_pose.elapsed, "cut": h.weapon_pose.cut,
 			"pet": p.position, "moving": p.velocity, "family": p.instance.get("family_id", ""),
 			"stage": p._stage, "level": p._last_level, "health": p.hp, "max": p.max_hp,
 			"down": p._downed_t, "cooldown": p._skill_cd, "buried": p.concealed()
 		}
-	return [crew, Replicas.capture(scene) if zone != "city" else {}]
+	return [crew, Replicas.capture(scene) if zone == "wild" else {}]
 
 
 func apply_snapshot(state: Array) -> void:
@@ -337,7 +349,7 @@ func apply_snapshot(state: Array) -> void:
 		if not fresh and same_capacity and h.hp > data.hp:
 			Combat.damage_number(scene, h.position, h.hp - data.hp, "player")
 			Combat.flash(h, Color(2.2, 0.8, 0.8))
-		elif not fresh and same_capacity and zone != "city" and h.hp < data.hp:
+		elif not fresh and same_capacity and zone == "wild" and h.hp < data.hp:
 			Combat.damage_number(scene, h.position, data.hp - h.hp, "heal")
 		if not fresh and h.shield < data.shield:
 			p._spawn_ring_fx(data.pos, 27, Color("99e7ff"))
@@ -346,16 +358,20 @@ func apply_snapshot(state: Array) -> void:
 		h._last_dir = data.dir
 		h.facing_vec = data.facing
 		h.anim.speed_scale = data.pace
-		h.show_motion(data.get("stride", "walk" if data.walk else "idle"), data.get("foot", -1.))
+		h.weapon_pose.travel = data.get("travel", Vector2.ZERO)
+		var clip: String = data.get("stride", "walk" if data.walk else "idle")
+		h.show_motion(clip, data.get("foot", -1.) * _frame_scale(clip))
 		if data.dash > h._dash_cd and not fresh:
 			h._spawn_afterimage()
 		if h.inventory.equipped_weapon == data.weapon:
+			h.weapon_pose.flight=data.flight
 			h.weapon_pose.pose_at(data.motion, data.aim, data.elapsed, data.get("cut", 0))
+			h.strike_area.replay(data.strike)
 		# 客机刚换装时可能收到旧快照。保留本地新上限，只同步房主计算的生命比例。
 		if id != Lan.local_id:
 			h.hp = data.hp
 			h.max_hp = data.capacity
-		elif zone != "city":
+		elif zone == "wild":
 			h.hp = data.hp if same_capacity else h.max_hp * data.hp / data.capacity
 		h.revive_time = data.revive
 		h.shield = data.shield

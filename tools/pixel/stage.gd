@@ -7,6 +7,7 @@ const Lens := preload("res://tools/pixel/lens.gd")
 const Ground := preload("res://tools/pixel/ground.gd")
 const Batches := preload("res://tools/pixel/batches.gd")
 const Rain := preload("res://tools/pixel/precipitation.gd")
+const Shot := preload("res://tools/combat/shot.gd")
 const Weapon := preload("res://tools/combat/weapon_pose.gd")
 
 var lens := Lens.new()
@@ -24,6 +25,7 @@ var _present: ShaderMaterial
 var _reticle: Node2D
 var _step := 0.0
 var _actor_list: Array = []
+var _outside_lens
 
 
 func _ready() -> void:
@@ -49,7 +51,17 @@ func _watch() -> void:
 	_rain = null
 	_ground = null
 	_current = scene as Node2D
-	zone = scene.scene_file_path.get_file().get_basename() if scene else ""
+	var next := scene.scene_file_path.get_file().get_basename() if scene else ""
+	# 花园自带较宽的取景。离园时完整恢复皇城的倍率与转向。
+	if zone=="garden" and next!="garden" and _outside_lens:
+		lens=_outside_lens
+		_outside_lens=null
+	if next=="garden" and zone!="garden":
+		_outside_lens=lens
+		lens=Lens.new()
+		lens.zoom_step=2
+		lens.zoom=Lens.ZOOM_STEPS[2]
+	zone=next
 	if zone not in Ground.ZONES or not _current:
 		get_viewport().canvas_transform = Transform2D.IDENTITY
 		return
@@ -82,7 +94,7 @@ func _watch() -> void:
 		soil.set_shader_parameter("lot_size",float(Ground.Yard.CELL))
 	_ground.make_tiles(terrain)
 	_scenery = Batches.new(_frame,_ground,_current,mirror,terrain)
-	var water := _pass(terrain,"water",preload("res://tools/riverbank.gdshader"))
+	var water := _pass(terrain,"water",preload("res://tools/riverbank.gdshader"),1)
 	water.set_shader_parameter("mirror_view",mirror.get_texture())
 	water.set_shader_parameter("wave_view",waves.get_texture())
 	var base := Sprite2D.new()
@@ -112,7 +124,8 @@ func _viewport(title: String) -> SubViewport:
 	var view := SubViewport.new()
 	view.name = title
 	view.size = Lens.FRAME
-	view.transparent_bg = title=="Waves"
+	# Terrain 的 A 通道在水面合成后记录反光遮罩，贴回主画面时恢复不透明。
+	view.transparent_bg = title=="Waves" or title=="Terrain"
 	view.world_2d = World2D.new()
 	view.disable_3d = true
 	view.gui_disable_input = true
@@ -158,8 +171,19 @@ func aim_point(actor: Node2D, screen: Vector2) -> Vector2:
 	var inverse := canvas.affine_inverse()
 	if not _frame or actor.get_viewport()!=get_viewport():
 		return inverse*screen
+	var hit := _under_pointer(actor,screen)
+	if hit: return hit.global_position
+	var chest := shoulder(actor)
+	return actor.global_position+inverse.basis_xform(screen-chest)
+
+
+func shoulder(actor: Node2D) -> Vector2:
+	return lens.project(actor.visual_position()+Shot.FEET)+(Weapon.WORLD_CHEST-Shot.FEET)*lens.zoom
+
+
+func _under_pointer(actor: Node2D,screen: Vector2) -> Node2D:
 	var closest := INF
-	var target := Vector2.INF
+	var target: Node2D
 	for creature in Lan.members(actor,"monsters"):
 		if not creature.is_visible_in_tree() or creature.is_queued_for_deletion() or creature.hp<=0.:
 			continue
@@ -179,17 +203,42 @@ func aim_point(actor: Node2D, screen: Vector2) -> Vector2:
 			var local: Vector2 = part.get_global_transform_with_canvas().affine_inverse()*screen-part.offset
 			var dist := (local/(texture.get_size()*.5)).length_squared()
 			if dist<=1. and dist<closest:
-				target = creature.global_position
+				target = creature
 				closest = dist
 			break
-	if target!=Vector2.INF:
-		return target
-	var chest := lens.project(actor.visual_position()+Vector2(0,8)) + (Weapon.WORLD_CHEST - Vector2(0,8))*lens.zoom
-	return actor.global_position+inverse.basis_xform(screen-chest)
+	return target
+
+
+## xy 是世界方向，zw 是高度补偿。只调整可见的箭路，碰撞仍按物理坐标计算。
+func bow_ray(actor: Node2D,screen: Vector2,at_release := false) -> Vector4:
+	var canvas := actor.get_canvas_transform()
+	var inverse := canvas.affine_inverse()
+	if not _frame or actor.get_viewport()!=get_viewport():
+		var d := inverse*screen-actor.global_position
+		var unit := d.normalized()
+		return Vector4(unit.x,unit.y,d.length(),0.)
+	# 物理发射点用本步移动后的实际坐标。两步之间的预览仍使用插值肩线。
+	var chest := shoulder(actor)
+	if at_release:
+		chest=lens.project(actor.global_position+Shot.FEET)+(Weapon.WORLD_CHEST-Shot.FEET)*lens.zoom
+	var diff := screen-chest
+	var flat := inverse.basis_xform(diff)
+	var fall := 0.
+	var target := _under_pointer(actor,screen)
+	if target:
+		# 点击身体时，将准星在身高方向的偏移分给箭路。水平偏移留在碰撞圆内。
+		var delta := diff-canvas.basis_xform(target.global_position-actor.global_position)
+		var side := inverse.basis_xform(Vector2(delta.x,0.)).limit_length(float(target.hit_radius)*.94)
+		flat=target.global_position-actor.global_position+side
+		fall=clampf(delta.y/lens.zoom,0.,64.)
+	var dir := flat.normalized()
+	if flat.length_squared()<.0001:
+		dir=actor.facing_vec.normalized() if actor.facing_vec else Vector2.DOWN
+	return Vector4(dir.x,dir.y,flat.length(),fall)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _frame or zone not in ["city","wild"] or get_tree().paused or GameState.bag_open or PauseMenu.is_open() or Lan.typing():
+	if not _frame or zone not in ["city","wild","garden"] or get_tree().paused or GameState.bag_open or PauseMenu.is_open() or Lan.typing():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		lens.scroll(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
@@ -208,8 +257,9 @@ func _camera(player: Node2D) -> void:
 	# 1366×768 等窗口会留一列边，分别取内容区两个轴的实际倍率。
 	lens.density = get_viewport().get_stretch_transform().get_scale().max(Vector2.ONE)
 	lens.step_zoom(_step)
-	if zone in ["city","wild"]:
-		lens.aim(player.visual_position()+Vector2(0,8),_step,follow.offset if follow else Vector2.ZERO)
+	if zone in ["city","wild","garden"]:
+		var point: Vector2 = _current.camera_point(player) if zone=="garden" else player.visual_position()+Vector2(0,8)
+		lens.aim(point,_step,follow.offset if follow else Vector2.ZERO)
 	get_viewport().canvas_transform = lens.world_to_view
 	_frame.transform = lens.view_to_world
 
@@ -231,12 +281,13 @@ func _process(dt: float) -> void:
 		return
 	_present.set_shader_parameter("pan",lens.residual)
 	_track_target(player)
-	_ground.project(lens)
+	var source: Vector3 = _scenery.daylight()
+	_ground.project(lens,source)
 	if zone=="home":
 		_shaders.soil.set_shader_parameter("placing",_current._build_mode and not GameState.bag_open)
 	var audio: Vector2 = _ground.bed_mix(lens.focus)
 	Combat.ambience(_step,audio.x,audio.y,Weather._rain,zone!="arena")
-	_scenery.project(lens,_actor_list)
+	_scenery.project(lens,_actor_list,source,_step)
 	_rain.step(_step,_actor_list,_scenery._sorted)
 	for key in _shaders:
 		var mat: ShaderMaterial = _shaders[key]
@@ -244,10 +295,23 @@ func _process(dt: float) -> void:
 		Weather.apply_to(mat)
 		mat.set_shader_parameter("debug_layer",debug_layer)
 	var light: ShaderMaterial = _shaders.sky_light
-	light.set_shader_parameter("traveler",lens.project(player.visual_position()+Vector2(0,8))-Vector2(0,38)*lens.zoom)
-	light.set_shader_parameter("light_count",_scenery.lights.size())
-	if not _scenery.lights.is_empty():
-		light.set_shader_parameter("lights",_scenery.lights)
+	light.set_shader_parameter("traveler",_scenery._player_feet-Vector2(0,38)*lens.zoom)
+	light.set_shader_parameter("focus_target",_scenery._target_feet-Vector2(0,14)*lens.zoom)
+	var pet := _current.get_node_or_null("Pet") as Node2D
+	var ally := Vector2(-1000,-1000)
+	if pet and pet.is_visible_in_tree():
+		var at := pet.global_position+Ground.Capital.FEET
+		ally = Ground.Capital.project_feet(lens,at) if zone=="city" else lens.project(at)
+		ally.y -= 14.*lens.zoom
+	light.set_shader_parameter("companion",ally)
+	var lamps: Batches.Lamps = _scenery.lamps
+	if lamps.changed:
+		var count := lamps.lights.size() if lamps.enabled else 0
+		light.set_shader_parameter("light_count",count)
+		_shaders.water.set_shader_parameter("light_count",count)
+		if count>0:
+			light.set_shader_parameter("lights",lamps.lights)
+			_shaders.water.set_shader_parameter("reflections",lamps.reflections)
 
 
 func _track_target(player: Node2D) -> void:
@@ -312,27 +376,46 @@ func _actors() -> void:
 	var upright := inverse
 	upright.x *= lens.zoom
 	upright.y *= lens.zoom
+	var visitor_bounds := Rect2(Vector2.ZERO,Vector2(Lens.FRAME)).grow(55.*lens.zoom)
 	for pivot in get_tree().get_nodes_in_group("upright"):
-		if pivot.get_viewport()!=get_viewport() or not pivot.is_visible_in_tree():
+		if pivot.get_viewport()!=get_viewport():
 			continue
 		var actor: Node2D = pivot.get_parent()
+		var resident := zone=="garden" and pivot.has_meta("garden_resident")
+		if not resident and not pivot.is_visible_in_tree(): continue
 		var feet: Vector2 = actor.visual_position() if actor.is_in_group("player") else actor.global_position
 		feet += Vector2(0,8)
-		var projected := lens.project(feet)
+		var projected := Ground.Capital.project_feet(lens,feet) if zone=="city" else lens.project(feet)
+		if pivot.has_meta("projectile"):
+			# 只吸附起点，箭身沿连续向量移动，避免起点与终点分开取整造成抖动。
+			projected=lens.project(actor.origin+Shot.FEET)+lens.world_to_view.basis_xform(actor.global_position-actor.origin)
+		if resident:
+			pivot.visible=visitor_bounds.has_point(projected)
+			if not pivot.visible: continue
 		var base := upright
 		base.origin = lens.unproject(projected)-upright.basis_xform(Vector2(0,8))
 		pivot.global_transform = base
+		if resident:
+			_actor_list.append(actor)
+			# 无雨草坪不会采样水面。只为可能投到莲池里的个体创建倒影。
+			if not _ground: continue
+			if Weather._rain<=.01 and Ground.Park.water_distance(feet)>80.: continue
+			var key := actor.get_instance_id()
+			live[key]=true
+			_mirror(actor,pivot,key,projected,0.)
+			continue
 		# 头顶的名字与血条随角色移动，字号和 HUD 一样只使用设置中的界面倍率。
 		for part in pivot.get_children():
 			if part is Control:
 				part.scale = Vector2.ONE * (DisplayConfig.ui_scale/lens.zoom)
 		if pivot.has_meta("projectile"):
-			# 投射物的逻辑旋转属于物理轨迹，显示旋转由轨迹在屏幕上的方向决定。
-			pivot.get_child(0).rotation = lens.world_to_view.basis_xform(actor.global_transform.x).angle()
+			actor.project_flight(lens.world_to_view,lens.zoom)
 		if pivot.has_meta("effect"):
 			continue
 		if actor.is_in_group("player"):
-			actor.update_bearing(lens.bearing,Lens.PITCH if zone in ["city","wild"] else 1.)
+			var open := lens.room_size==Vector2.ZERO
+			actor.update_bearing(lens.bearing,Lens.PITCH if open else 1.,
+				Lens.SCALE if open else lens.world_to_view.x.length()/lens.zoom)
 		_actor_list.append(actor)
 		if not _ground or not Rect2(Vector2.ZERO,Vector2(Lens.FRAME)).grow(154.*lens.zoom).has_point(projected):
 			continue
@@ -343,7 +426,9 @@ func _actors() -> void:
 			below = _ground.immersion(feet,Weather.waterline)
 			var water := Vector4(projected.y-below*lens.zoom,lens.zoom,Weather._elapsed,0.) if below>0. else Vector4.ZERO
 			actor.anim.material.set_shader_parameter("water",water)
-		_mirror(actor,pivot,id,projected,below)
+		# 站上石桥后，身体上升，倒影相对水线向下移动同样的高度。
+		var reflected := 2.*lens.project(feet)-projected if zone=="city" else projected
+		_mirror(actor,pivot,id,reflected,below)
 	for key in _copies.keys():
 		if not live.has(key):
 			_copies[key].root.queue_free()
@@ -354,9 +439,28 @@ func _actors() -> void:
 	for pivot in get_tree().get_nodes_in_group("upright_text"):
 		if pivot.get_viewport()==get_viewport():
 			var anchor: Vector2 = pivot.get_meta("anchor")
+			var at := lens.project(anchor)
+			if pivot.has_meta("skill_actor"):
+				var subject: Node2D = pivot.get_meta("skill_actor").get_ref()
+				if not is_instance_valid(subject):
+					pivot.hide()
+					continue
+				at = _skill_label(lens.project(subject.visual_position()+Shot.FEET), pivot.get_child(0))
 			var t := inverse
-			t.origin = lens.unproject(lens.project(anchor))
+			t.origin = lens.unproject(at)
 			pivot.global_transform = t
+
+
+# 战技名跟随脚点并预留发髻和上飘空间。画面上缘太近时放到肩外。
+func _skill_label(feet: Vector2, label: Label) -> Vector2:
+	var at := feet - Vector2(0, 90. * lens.zoom + label.size.y + 5.)
+	var ceiling := 28. + maxf(0.,label.scale.y - 1.) * label.size.y
+	if at.y < ceiling:
+		var margin := label.size.x * label.scale.x * .5
+		var gap := 27. * lens.zoom + margin
+		at.x += gap if feet.x < gap + margin + 4. else -gap
+		at.y = maxf(ceiling,feet.y - 68. * lens.zoom)
+	return at.round()
 
 
 func _mirror(actor: Node2D,pivot: Node2D,id: int,screen: Vector2,below: float) -> void:
@@ -406,5 +510,8 @@ func _mirror(actor: Node2D,pivot: Node2D,id: int,screen: Vector2,below: float) -
 		var original = actor.weapon_pose
 		var pose = pair.pose
 		pose.transform = original.transform
-		pose.carry(original.weapon,original.display_dir,original._column)
-		pose.pose_at(original.action,original.view_aim(),original.elapsed,original.cut)
+		pose.carry(original.weapon,original.display_dir,original._column,original.tracking)
+		pose.set_bearing(original._bearing,original._pitch,original._scale)
+		pose.flight=original.flight
+		pose.travel=original.travel
+		pose.pose_at(original.action,original.aim,original.elapsed,original.cut)

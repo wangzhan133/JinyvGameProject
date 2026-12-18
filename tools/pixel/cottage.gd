@@ -1,5 +1,10 @@
 extends "res://tools/pixel/brush.gd"
-## 安澜居的琉璃院，屋基九格宽、五格深。田格中心在台阶上方 18 原画像素。
+## 安澜居的三种宅院，屋基九格宽、五格深。房屋锚点在台阶上方 18 原画像素。
+const STYLES := ["琉璃院", "月洞居", "徽风院"]
+const LAMP := Vector2i(27,-9)
+const IVORY := Color("ebdfc1")
+const SNOW_TILE := [Color("334459"),Color("49617b"),Color("657d99"),Color("809bb6"),Color("b2ccde"),Color("dbeaf2"),Color("f2f8f9"),Color("fffdf4")]
+const INK_TILE := [Color("171f2e"),Color("20283a"),Color("303c50"),Color("40536a"),Color("536981"),Color("688591"),Color("93a7ad"),Color("d4d8c6")]
 const ROOT := Vector2i(80,118)
 const X := ROOT.x
 const Y := ROOT.y
@@ -13,33 +18,142 @@ const BEAM := Color("1e3741")
 const EDGE := Color("291d2c")
 const LACQUER := Color("6c3028")
 const ANCHOR := ROOT-Vector2i(0,18)
+var _winter := false
 
 
 func _init() -> void:
 	super(161,124,86341)
 
 
-func build() -> Image:
-	_plinth(X,Y,31,6,9)
-	_front(26,Y-43,Y-6,8)
-	_roof(X,Y-43,33,18,14,OCHRE,true)
-	for side: int in [-1,1]:
-		var px := X+side*27
-		_lantern(px,Y-27)
-		_pot(px,Y-1,side<0)
-		var left := X-23 if side<0 else X+11
-		_rail(left,Y-5,11)
-	bar(X-9,Y-41,19,9,BRASS)
-	bar(X-8,Y-40,17,7,BEAM)
-	for n in 3:
-		var px := X-5+5*n
-		bar(px-1,Y-38,3,3,LIGHT)
-		bar(px,Y-39,1,5,BRASS)
+func build(style := 0, winter := false) -> Image:
+	_winter = winter
+	match style:
+		1: _moon_gate()
+		2: _courtyard()
+		_: _jade_hall()
+	# 两个灯心与批绘的光源使用同一锚点，风雪和昼夜不移动台基。
+	for s: int in [-1,1]:
+		var at := X+s*LAMP.x
+		_lantern(at,ANCHOR.y+LAMP.y,style==1)
 	return finish(EDGE)
 
 
-## 琉璃瓦。圆筒瓦的迎光、侧光和勾头随坡面变化，远端陇距变窄。
-func _roof(cx: int, y: int, r: int, ridge: int, rise: int, tile: Array, crown := true) -> void:
+func _jade_hall() -> void:
+	# 两层檐口之间留一排明窗。飞檐和屋脊控制在九格屋基之内。
+	_plinth(X,Y,31,7,9)
+	_front(27,Y-39,Y-7,8)
+	bar(X-18,Y-54,37,16,RED[0])
+	bar(X-18,Y-53,37,15,RED[3])
+	for i in [-1,0,1]:
+		_lattice(X+int(i)*11-4,Y-51,8,6)
+	# 北排地块的锚点离画面顶端仅 52 像素，收短上层脊饰与层高。
+	_roof(X,Y-55,24,13,7,JADE)
+	_roof(X,Y-39,32,18,8,JADE)
+	bar(X-9,Y-37,19,8,OCHRE[2])
+	bar(X-8,Y-36,17,6,BEAM)
+	# 鲸纹照壁和回纹门楣。
+	path([X-6,Y-35,X-4,Y-34,X-2,Y-34,X,Y-31,X+2,Y-34,X+4,Y-34,X+6,Y-35],BRASS,2)
+	line(X-4,Y-35,X-1,Y-33,LIGHT)
+	line(X+4,Y-35,X+1,Y-33,LIGHT)
+	for s: int in [-1,1]:
+		_rail(X-24 if s<0 else X+11,Y-6,12)
+		_pot(X+s*26,Y-1,s<0)
+
+
+func _moon_gate() -> void:
+	_plinth(X,Y,32,5,8)
+	var cy := Y-20
+	# 白墙夹月洞，洞内是一条石径、竹叶和远处的暖窗。
+	bar(X-31,Y-33,63,28,ROCK[3])
+	bar(X-31,Y-29,63,20,IVORY)
+	bar(X-30,Y-10,61,1,ROCK[5])
+	for s: int in [-1,1]:
+		_lattice(X+s*21-4,cy-5,8,10,Color("ffc881"))
+		_post(X+s*30,Y-35,Y-5,3)
+	oval(X,cy,15,15,ROCK[4])
+	oval(X,cy,14,14,INK_TILE[1])
+	oval(X,cy,12,12,INK_TILE[4])
+	oval(X,cy,11,11,Color("173c3e"))
+	oval(X,cy+3,8,6,Color("2a6053"))
+	poly([X-6,cy+12,X-1,cy+3,X+4,cy+3,X+7,cy+12],ROCK[3])
+	for j in range(4):
+		bar(X-j-1,cy+4+j*2,5+j*2,1,ROCK[5])
+	# 洞内有远房的亮窗、影壁和竹枝，留出一条进深。
+	bar(X-5,cy-6,11,7,RED[1])
+	_lattice(X-3,cy-5,7,5,Color("ffcf73"))
+	line(X-9,cy-7,X+6,cy-7,INK_TILE[0],2)
+	line(X-7,cy+4,X-6,cy-9,JADE[5])
+	for j in 3:
+		var y := cy-j*3
+		line(X-6,y,X-3,y-2,JADE[5+j%2],2)
+		line(X-7,y+2,X-10,y-1,JADE[4])
+	bar(X-32,Y-36,65,4,INK_TILE[1])
+	for x in range(X-31,X+32,3): bar(x,Y-36,2,2,INK_TILE[5])
+	# 从主门后露出两座偏房。
+	for s: int in [-1,1]:
+		_roof(X+s*20,Y-37,12,6,7,INK_TILE)
+	_roof(X,Y-37,22,11,15,INK_TILE)
+	bar(X-6,Y-35,13,5,BEAM)
+	bar(X-5,Y-34,11,1,BRASS)
+	for s: int in [-1,1]:
+		_pot(X+s*26,Y-1,s>0)
+	# 斜伸出墙的红梅，枝干从左侧屋檐后探出。
+	path([X-24,Y-45,X-27,Y-51,X-23,Y-56,X-24,Y-62],LACQUER,2)
+	line(X-23,Y-55,X-16,Y-58,LACQUER,2)
+	line(X-26,Y-52,X-32,Y-56,LACQUER,2)
+	for p: Vector2i in [Vector2i(-31,-56),Vector2i(-27,-52),Vector2i(-24,-60),Vector2i(-20,-57),Vector2i(-16,-59)]:
+		oval(X+p.x,Y+p.y,3,2,Color("a6424d"))
+		oval(X+p.x-1,Y+p.y-1,2,2,Color("ef8580"))
+		dot(X+p.x,Y+p.y-2,LIGHT)
+
+
+func _courtyard() -> void:
+	# 三叠封火山墙，灰瓦随阶向上收分。深木格与粉墙之间留大块空白。
+	var tile := SNOW_TILE if _winter else INK_TILE
+	_plinth(X,Y,31,6,8)
+	bar(X-30,Y-53,61,46,ROCK[3])
+	bar(X-30,Y-37,61,25,IVORY)
+	bar(X-29,Y-35,59,2,ROCK[4])
+	bar(X-28,Y-12,57,4,ROCK[2])
+	bar(X-29,Y-12,59,1,ROCK[5])
+	for s: int in [-1,1]:
+		_lattice(X+16*s-5,Y-31,10,14)
+		_post(X+10*s,Y-37,Y-6,3)
+		# 两边的墙帽分三段，透出中间的正屋。
+		for k in 3:
+			var px := X+s*(30-4*k)
+			var top := Y-44-k*9
+			bar(px-3,top,7,10,ROCK[4])
+			bar(px-2,top,5,10,IVORY)
+			bar(px-4,top-1,9,3,INK_TILE[1])
+			bar(px-4,top-2,9,2,tile[4])
+			bar(px-4,top-3,8,1,tile[6])
+			bar(px+3*s,top-5,2,4,INK_TILE[2])
+	_door(X,Y-6,8,29)
+	bar(X-22,Y-56,45,15,INK_TILE[1])
+	for j in range(13):
+		var half := 19+j/3
+		bar(X-half,Y-55+j,half*2+1,1,tile[4 if j%4 else 3])
+		for i in range(-6,7):
+			var x := X+roundi(float(i)*half/6.)
+			bar(x,Y-55+j,1,1,tile[6 if i<=0 else 5])
+			dot(x+1,Y-55+j,tile[2])
+	bar(X-19,Y-58,39,3,INK_TILE[2])
+	bar(X-19,Y-58,39,1,tile[5])
+	bar(X-30,Y-42,61,6,INK_TILE[0])
+	bar(X-31,Y-42,63,2,tile[4])
+	for i in range(-30,31,3):
+		bar(X+i,Y-40,2,2,INK_TILE[3])
+	bar(X-9,Y-37,19,3,LACQUER)
+	for s: int in [-1,1]:
+		bar(X+27*s-1,Y-37,3,29,RED[1])
+		bar(X+27*s-2,Y-11,5,6,ROCK[2])
+		_pot(X+s*23,Y-2,s>0)
+
+
+## 琉璃瓦。圆筒瓦的迎光、侧光和勾头随坡面变化，远端垄距变窄。
+func _roof(cx: int, y: int, r: int, ridge: int, rise: int, tile: Array) -> void:
+	if _winter: tile = SNOW_TILE
 	var lift := clampi(r/6,4,10)
 	var ridge_y := y-rise
 	var ribs := roundi(r*.29)
@@ -76,36 +190,17 @@ func _roof(cx: int, y: int, r: int, ridge: int, rise: int, tile: Array, crown :=
 		path([end-7*s,tip+3,end-3*s,tip+1,end,tip-3,end+s,tip-3],EDGE,3)
 		path([end-7*s,tip+2,end-3*s,tip,end,tip-4,end+s,tip-4],tile[6])
 		bar(end-1,tip-3,2,3,tile[4])
-		if crown:
-			for j in range(1,4):
-				var a := r-j*3
-				var b := ridge_y+roundi((rise-lift)*pow(maxf(0.,float(a-ridge)/maxi(1,r-ridge)),.68))
-				var px := cx+s*a
-				bar(px-1,b-2,3,3,tile[1])
-				bar(px-1,b-3,2,3,tile[5])
-				dot(px+s,b-3,LIGHT)
-	if ridge<5:
-		_finial(cx,ridge_y,5)
-		return
 	bar(cx-ridge-1,ridge_y-3,ridge*2+3,5,tile[1])
 	bar(cx-ridge,ridge_y-3,ridge*2+1,2,tile[5])
 	bar(cx-ridge,ridge_y-3,ridge+2,1,tile[7])
 	for dx in range(-ridge+2,ridge-1,4): bar(cx+dx,ridge_y-1,2,1,tile[4])
 	for s: int in [-1,1]:
 		var px := cx+ridge*s
-		path([px-2*s,ridge_y-1,px+2*s,ridge_y-5,px+s,ridge_y-8,px-s,ridge_y-7],tile[1],3)
-		path([px-3*s,ridge_y-2,px+s,ridge_y-6,px,ridge_y-8,px-2*s,ridge_y-7],tile[5],2)
+		var tip := maxi(Y-67,ridge_y-8)
+		path([px-2*s,ridge_y-1,px+2*s,ridge_y-5,px+s,tip,px-s,tip+1],tile[1],3)
+		path([px-3*s,ridge_y-2,px+s,ridge_y-6,px,tip,px-2*s,tip+1],tile[5],2)
 		bar(px-2,ridge_y-4,4,2,tile[6])
 		dot(px,ridge_y-6,tile[7])
-	if crown: _finial(cx,ridge_y-3,3)
-
-
-func _finial(x: int, y: int, r: int) -> void:
-	bar(x-r,y-2,2*r+1,3,OCHRE[1])
-	bar(x-r+1,y-2,2*r-1,1,LIGHT)
-	dome(x,y-r-1,r-1,r-1,OCHRE)
-	line(x,y-r*2,x,y-r*2-3,BRASS)
-	dot(x,y-r*2-4,LIGHT)
 
 
 func _brackets(cx: int, y: int, r: int) -> void:

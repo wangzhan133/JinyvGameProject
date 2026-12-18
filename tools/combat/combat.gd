@@ -2,7 +2,11 @@ extends Node
 ## 战斗公共反馈：命中停顿、伤害数字、震屏、受击闪白
 ## 由 project.godot 的 [autoload] 注册为 Combat。
 
+signal cue_played(id: String)
+signal audio_stopping
+
 const MAX_NUMBERS := 12
+const AUDIBLE_RADIUS := 420.0
 const Bank := preload("res://tools/combat/sound_bank.gd")
 const CUES := Bank.TRACKS
 const AIR := ["air_wind","air_woods","air_surf","air_rain"]
@@ -36,10 +40,11 @@ func finish() -> void:
 	if _closing: return
 	_closing = true
 	var tree := get_tree()
+	audio_stopping.emit()
 	for voice in _voices.values()+_air_voices.values():
 		voice.stop()
-	if not _voices.is_empty() or not _air_voices.is_empty():
-		await tree.create_timer(.09,true,false,true).timeout
+	# 音效静音时，混音器仍可能持有正在循环的音乐。
+	await tree.create_timer(.09,true,false,true).timeout
 	tree.quit()
 
 
@@ -66,16 +71,16 @@ func cue(id: String, source: Node = null) -> void:
 		_play(id,1.)
 
 
-func at_point(id: String, pos: Vector2) -> void:
+func at_point(id: String, pos: Vector2, gain := 1.0, pitch := 1.0) -> void:
 	var scene := get_tree().current_scene
 	var listener := scene.get_node_or_null("Player") as Node2D if scene else null
 	if listener: _ear = listener.global_position
 	var distance := _ear.distance_to(pos)
-	if distance<420.:
-		_play(id,1.-smoothstep(62.,420.,distance))
+	if distance < AUDIBLE_RADIUS:
+		_play(id, gain * (1. - smoothstep(62., AUDIBLE_RADIUS, distance)), pitch)
 
 
-func _play(id: String, gain: float) -> void:
+func _play(id: String, gain: float, pitch := 1.0) -> void:
 	if _closing or InputConfig.sound_level<=0 or DisplayServer.get_name()=="headless" or not CUES.has(id) or id in AIR:
 		return
 	var now := Time.get_ticks_msec()
@@ -91,8 +96,10 @@ func _play(id: String, gain: float) -> void:
 		_voices[id] = player
 	var voice: AudioStreamPlayer = _voices[id]
 	_gains[id] = gain
+	voice.pitch_scale = pitch
 	voice.volume_db = linear_to_db(maxf(.0001,InputConfig.sound_level/100.*gain))
 	voice.play()
+	cue_played.emit(id)
 
 
 ## 海浪、风、枝叶和雨各自淡入淡出，始终只保留四条循环声轨。
@@ -196,7 +203,8 @@ func damage_number(parent: Node, pos: Vector2, amount: float, kind: String = "en
 
 
 ## 大字提示（涨潮 / 闪避 / 宠物指令）。
-func popup_text(parent: Node, pos: Vector2, text: String, color: Color = Color(1, 1, 1), size: int = 12) -> void:
+func popup_text(parent: Node, pos: Vector2, text: String, color: Color = Color(1, 1, 1),
+		size: int = 12, skill_actor: Node2D = null) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
 	var lbl := Label.new()
@@ -209,7 +217,9 @@ func popup_text(parent: Node, pos: Vector2, text: String, color: Color = Color(1
 	lbl.add_theme_constant_override("outline_size", 4)
 	lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.08, 0.95))
 	lbl.add_theme_color_override("font_color", color)
-	var pin := feedback(parent,pos,lbl,55.)
+	var pin := feedback(parent,pos,lbl,0. if skill_actor else 55.)
+	if skill_actor:
+		pin.set_meta("skill_actor", weakref(skill_actor))
 	var tw := pin.create_tween()
 	tw.tween_property(lbl, "position:y", lbl.position.y - 22.0, 0.7) \
 		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)

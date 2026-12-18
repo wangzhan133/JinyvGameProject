@@ -11,6 +11,7 @@ const MANUAL_AIM := 8
 const INPUT_BLOCKED := 16
 const BUTTON_MASK := ATTACK | DASH | SKILL | MANUAL_AIM | INPUT_BLOCKED
 const Targeting := preload("res://tools/combat/targeting.gd")
+const Shot := preload("res://tools/combat/shot.gd")
 const ACCEL_SECONDS := .25
 const BRAKE_SECONDS := .14
 
@@ -19,6 +20,14 @@ var peer_id := 1
 var net_move := Vector2.ZERO
 var net_buttons := 0
 var net_input_time := 0
+var net_flight := Vector2.ZERO
+var _bow_tracking := false
+var _bow_pointer := false
+var _pointer_tap := false
+var bow_click_id := 0
+var _last_bow_click := 0
+var _bow_cursor := Vector2.INF
+var _manual_link := false
 var revive_time := 0.0
 var display_balls := 0
 var _gear_health := 0
@@ -91,6 +100,7 @@ const PET_CMDS := ["跟随", "进攻", "驻守"]
 
 @onready var anim: AnimatedSprite2D = $AnimatedSprite2D
 @onready var weapon_pose := WeaponPose.new()
+@onready var strike_area := preload("res://tools/combat/strike_area.gd").new()
 
 
 func _ready() -> void:
@@ -111,6 +121,7 @@ func _ready() -> void:
 	weapon_pose.position = Art.Traveler.WORLD_OFFSET
 	add_child(weapon_pose)
 	var visuals := PixelStage.mount(self, [anim,weapon_pose])
+	strike_area.attach(self,weapon_pose)
 	visuals.draw.connect(_draw_shadow.bind(visuals))
 	inventory.weapon_changed.connect(_weapon_changed)
 	_face_direction()
@@ -142,20 +153,23 @@ func _set_player_sprite() -> void:
 
 
 var _view_offset := 0
-var _locked_view_dir := -1
+var _projected_dir := -1
 
 
-func update_bearing(angle: float, pitch := .5) -> void:
-	weapon_pose.set_bearing(angle,pitch)
+func update_bearing(angle: float, pitch := .5, factor := 1.) -> void:
+	weapon_pose.set_bearing(angle,pitch,factor)
 	var step := posmod(-roundi(angle / (PI * 0.25)),8)
-	# 等距投影压缩纵轴。锁定时先投影朝向，再选身体和武器共用的八向格。
-	if locked_enemy and not anim.animation.begins_with("dash_") and not facing_vec.is_zero_approx():
-		var look := weapon_pose.screen_direction(facing_vec)
-		if _locked_view_dir < 0 or look.dot(_dir_vec(_locked_view_dir)) < cos(PI/8.+.045):
-			_locked_view_dir = weapon_pose.facing_index(look)
-		step = posmod(_locked_view_dir-_last_dir,8)
+	# 等距投影压缩纵轴。按屏幕上的行进和锁定方向选八向格，转身时沿弧线换向。
+	var heading := _dash_dir if anim.animation.begins_with("dash_") else facing_vec
+	# 停步后仍使用最后的精确方向。脚本直接指定八向格时优先尊重该方向。
+	if heading.dot(_dir_vec(_last_dir)) >= cos(PI / 8. + .05):
+		var look := weapon_pose.screen_direction(heading)
+		if _projected_dir < 0 or look.dot(_dir_vec(_projected_dir)) < cos(PI/8.+.045):
+			_projected_dir = weapon_pose.facing_index(look)
+		step = posmod(_projected_dir-_last_dir,8)
 	else:
-		_locked_view_dir = -1
+		_projected_dir = -1
+	step = posmod(step + Art.Stride.turn_offset(_sprite_column()),8)
 	if step == _view_offset:
 		return
 	_view_offset = step
@@ -175,7 +189,7 @@ func _refresh_frames() -> void:
 func _face_direction() -> void:
 	var direction := posmod(_last_dir+_view_offset,8)
 	anim.flip_h = direction > 4
-	weapon_pose.carry(inventory.equipped_weapon, direction, _sprite_column())
+	weapon_pose.carry(inventory.equipped_weapon, direction, _sprite_column(), is_instance_valid(locked_enemy))
 
 
 func _sprite_column() -> int:
@@ -191,11 +205,15 @@ func show_motion(clip: String, at := -1.0) -> void:
 	var name := StringName(clip + "_" + DIR_NAMES[_last_dir])
 	if anim.animation != name:
 		var same := anim.animation.begins_with(clip + "_")
+		var launched := anim.animation.begins_with("launch_") and clip == "run"
 		var frame := anim.frame
 		var progress := anim.frame_progress
 		anim.play(name)
 		if same:
 			anim.set_frame_and_progress(frame, progress)
+		elif launched:
+			# 起跑末格由右脚向前接地，从同一条腿的着地格继续。
+			anim.set_frame_and_progress(Art.Stride.CLIPS.run.size() / 2, 0.)
 	if at >= 0.:
 		var last := anim.sprite_frames.get_frame_count(name) - 1
 		anim.set_frame_and_progress(mini(floori(at), last), minf(1., at - mini(floori(at), last)))
@@ -365,11 +383,12 @@ func read_move() -> Vector2:
 
 func read_buttons() -> int:
 	var buttons := 0
-	if InputConfig.is_pressed("attack"):
+	if _pointer_tap or InputConfig.is_pressed("attack"):
 		buttons |= ATTACK
 		var mouse := int(InputConfig.bindings.attack.mouse)
-		if mouse > 0 and Input.is_mouse_button_pressed(mouse):
+		if _pointer_tap or (mouse > 0 and Input.is_mouse_button_pressed(mouse)):
 			buttons |= MANUAL_AIM
+		_pointer_tap=false
 	if InputConfig.is_pressed("dash"):
 		buttons |= DASH
 	if InputConfig.is_pressed("skill"):
@@ -377,6 +396,19 @@ func read_buttons() -> int:
 	if external_aim != Vector2.INF:
 		buttons |= MANUAL_AIM
 	return buttons
+
+
+func receive_controls(buttons: int,click_id := 0) -> void:
+	# 轻点编号随下一帧一起到达。即使只收到松开状态，也能辨认一次新点击。
+	var fresh := click_id>_last_bow_click
+	if fresh: _last_bow_click=click_id
+	if buttons & INPUT_BLOCKED:
+		_pointer_tap=false
+	elif weapon_pose.weapon=="wood_bow" and (fresh or ((buttons & (ATTACK|MANUAL_AIM))==(ATTACK|MANUAL_AIM) \
+			and not (net_buttons & ATTACK))):
+		_pointer_tap=true
+	net_buttons=buttons & BUTTON_MASK
+	net_input_time=Time.get_ticks_msec()
 
 
 func visual_position() -> Vector2:
@@ -420,6 +452,34 @@ func _combat_aim(buttons: int) -> Vector2:
 	return _aim_dir() if buttons & MANUAL_AIM or locked.is_zero_approx() else locked
 
 
+func bow_input(at_release := false) -> Vector4:
+	if external_aim.is_finite() and not external_aim.is_zero_approx():
+		var unit := external_aim.normalized()
+		return Vector4(unit.x,unit.y,net_flight.x,net_flight.y)
+	return PixelStage.bow_ray(self,_bow_cursor if _bow_cursor.is_finite() else get_viewport().get_mouse_position(),at_release)
+
+
+func _track_bow(at_release := false) -> void:
+	if not _bow_tracking or weapon_pose.elapsed>=weapon_pose.contact_time(): return
+	if _bow_pointer:
+		var ray := bow_input(at_release)
+		weapon_pose.aim=Vector2(ray.x,ray.y)
+		weapon_pose.flight=Vector2(ray.z,ray.w)
+	elif Targeting.live(locked_enemy):
+		var rel := locked_enemy.global_position-global_position
+		if rel.is_zero_approx(): return
+		weapon_pose.aim=rel.normalized()
+		weapon_pose.flight=Vector2(rel.length(),Shot.FEET.y-Shot.CHEST.y-locked_enemy.hit_radius)
+	weapon_pose.queue_redraw()
+
+
+func _draw_bow(buttons: int) -> void:
+	if weapon_pose.weapon!="wood_bow" or weapon_pose.action==WeaponPose.IDLE: return
+	_bow_tracking=true
+	_bow_pointer=bool(buttons & MANUAL_AIM) or _lock_direction().is_zero_approx()
+	_track_bow()
+
+
 func _can_auto_attack() -> bool:
 	if not Targeting.live(locked_enemy) or _catch_cd > 0. or _queued_skill != Vector2.ZERO:
 		return false
@@ -445,8 +505,9 @@ func _move_and_face(input: Vector2, delta: float, blocked: bool) -> void:
 			_dir8(facing_vec)
 	# 撞墙停步，沿墙滑动或加速时按实际速度调整腿部循环，不改变攻击和闪避时序。
 	var walking := input if velocity.length_squared()>.25 else Vector2.ZERO
-	var clip := stride.step(delta, walking, flood_t > 0., locked_enemy != null)
+	var clip := stride.step(delta, walking, flood_t > 0., locked_enemy != null, velocity.length())
 	anim.speed_scale = Art.Stride.rate(clip,velocity,facing_vec)
+	weapon_pose.travel = velocity.normalized() * signf(anim.speed_scale)
 	show_motion(clip)
 
 
@@ -491,6 +552,9 @@ func _physics_process(delta: float) -> void:
 		if Time.get_ticks_msec() - net_input_time < 300:
 			input = net_move
 			buttons = net_buttons
+			if _pointer_tap:
+				buttons|=ATTACK|MANUAL_AIM
+				_pointer_tap=false
 	elif not GameState.bag_open and not PauseMenu.is_open() and not Lan.typing():
 		input = read_move()
 		buttons = read_buttons()
@@ -499,6 +563,9 @@ func _physics_process(delta: float) -> void:
 	if blocked:
 		input = Vector2.ZERO
 		buttons = 0
+		_pointer_tap=false
+		_manual_link=false
+		_bow_cursor=Vector2.INF
 		_queued_skill = Vector2.ZERO
 		_queued_tap = Vector2.ZERO
 		_was_attacking = false
@@ -511,17 +578,21 @@ func _physics_process(delta: float) -> void:
 
 	if peaceful or _dash_t > 0.0 or _returning:
 		return
+	if _bow_tracking and not blocked and weapon_pose.action!=WeaponPose.IDLE:
+		_track_bow(weapon_pose.elapsed+delta>=weapon_pose.contact_time())
 	_advance_attack(delta)
 	if hp <= 0 or peaceful or _returning or blocked:
 		return
-	# 按住普攻时仍可在收招前按战技，记住按键瞬间的目标方向。
+	# 近战保留按键瞬间的方向。木弓在松弦前继续跟随光标或锁定目标。
 	if buttons & SKILL and _skill_cd <= 0.0 and _queued_skill == Vector2.ZERO:
 		_queued_skill = _combat_aim(buttons)
+		_manual_link=bool(buttons & MANUAL_AIM)
 		_queued_tap = Vector2.ZERO
 	# 在收招前的 0.16 秒允许提前轻点一次。按住沿用原间隔，不会在松手后多打一下。
 	var attacking := (buttons & ATTACK) != 0
 	if attacking and not _was_attacking and _attack_cd > 0. and _attack_cd <= .16 and _queued_skill == Vector2.ZERO:
 		_queued_tap = _combat_aim(buttons)
+		_manual_link=bool(buttons & MANUAL_AIM)
 	_was_attacking = attacking
 	if _queued_skill != Vector2.ZERO and weapon_pose.action == weapon_pose.BASIC \
 			and weapon_pose.elapsed >= weapon_pose.contact_time() + .065:
@@ -533,9 +604,13 @@ func _physics_process(delta: float) -> void:
 		return
 	if _queued_skill != Vector2.ZERO:
 		_use_skill(_queued_skill)
+		_draw_bow(buttons | (MANUAL_AIM if _manual_link else 0))
+		_manual_link=false
 		_queued_skill = Vector2.ZERO
 	elif manual and _attack_cd <= 0.0:
 		_attack_at(_queued_tap if _queued_tap != Vector2.ZERO else _combat_aim(buttons))
+		_draw_bow(buttons | (MANUAL_AIM if _manual_link else 0))
+		_manual_link=false
 		_queued_tap = Vector2.ZERO
 	elif auto:
 		_attack_at(_lock_direction(), true)
@@ -544,6 +619,18 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if peaceful or GameState.bag_open or PauseMenu.is_open() or Lan.typing():
 		return
+	# 轻点可能在两个物理步之间按下又松开。保留一次点击，按住仍走原有冷却。
+	if weapon_pose.weapon=="wood_bow":
+		if event is InputEventMouseButton and InputConfig.pressed_event(event,"attack"):
+			_bow_cursor=event.position
+			_pointer_tap=true
+			bow_click_id+=1
+			return
+		if event is InputEventMouseMotion:
+			# 界面布局刷新时会补发没有位移的悬停事件，不能用旧坐标覆盖刚点下的目标。
+			if not event.relative.is_zero_approx() or not event.screen_relative.is_zero_approx():
+				_bow_cursor=event.position
+			return
 	for action in ["pet_cmd", "mark", "catch", "heal"]:
 		if not InputConfig.pressed_event(event, action):
 			continue
@@ -626,6 +713,12 @@ func _spawn_afterimage() -> void:
 # ---------------------------------------------------------------- 攻击 / 技能
 
 func cancel_attack() -> void:
+	strike_area.clear()
+	_bow_tracking=false
+	_bow_pointer=false
+	_pointer_tap=false
+	_manual_link=false
+	_bow_cursor=Vector2.INF
 	_automatic = false
 	_queued_skill = Vector2.ZERO
 	_queued_tap = Vector2.ZERO
@@ -683,6 +776,10 @@ func _begin_attack(kind: int, dir: Vector2) -> bool:
 		weapon_pose.stop()
 	if weapon_pose.action != weapon_pose.IDLE:
 		return false
+	_bow_tracking=false
+	_bow_pointer=false
+	weapon_pose.flight=Vector2.ZERO
+	strike_area.clear()
 	_automatic = false
 	_combat_t = 6.0
 	facing_vec = (dir if dir != Vector2.ZERO else facing_vec).normalized()
@@ -708,6 +805,7 @@ func _advance_attack(delta: float) -> void:
 		return
 	var special := kind == weapon_pose.SPECIAL
 	var bow := weapon_pose.weapon == "wood_bow"
+	_bow_tracking=false
 	var take := weapon_pose.cut
 	if bow or weapon_pose.weapon=="none":
 		take = _sound_take
@@ -721,15 +819,17 @@ func _advance_attack(delta: float) -> void:
 	if special:
 		Combat.shake(_camera(), 2.5, 0.12)
 		Combat.popup_text(get_parent(), global_position,
-			GameState.WEAPONS.get(weapon_pose.weapon, {"skill":"回旋斩"}).skill, Color(0.95, 0.9, 0.6), 12)
+			GameState.WEAPONS.get(weapon_pose.weapon, {"skill":"回旋斩"}).skill, Color(0.95, 0.9, 0.6), 12, self)
 	if bow:
 		if special:
 			for i in range(-2, 3):
-				_spawn_arrow(dir.rotated(i * 0.18), 12.0 * mult)
+				_spawn_arrow(dir.rotated(i * Shot.SPREAD),12.0*mult,i==0)
 		else:
 			_spawn_arrow(dir, 18.0 * mult)
 		return
 	var damage := atk * mult * (1.2 if special else 1.0)
+	if weapon_pose.weapon in ["tide_sword","twin_lance"]:
+		strike_area.contact(global_position)
 	for m in Lan.members(self, "monsters"):
 		if Targeting.live(m) and Targeting.touches(weapon_pose.weapon,
 				m.global_position - global_position, m.hit_radius, dir, special):
@@ -741,19 +841,24 @@ func _melee_hit(enemy: Node2D, damage: float) -> void:
 		return
 	if _automatic and not in_trial and enemy == Lan.marks(get_parent()).marked_monster and enemy.hp <= 1.:
 		return
+	if weapon_pose.weapon in ["tide_sword","twin_lance"]:
+		strike_area.mark(enemy.global_position-global_position,enemy.hit_radius)
 	enemy.take_hit(damage, global_position, _automatic)
 	add_tide(4.0)
 	if enemy.get("family_id") == "sandcrab" and not enemy.is_queued_for_deletion():
 		take_damage(damage * 0.3)
 
 
-func _spawn_arrow(dir: Vector2, dmg: float) -> void:
+func _spawn_arrow(dir: Vector2, dmg: float,center := true) -> void:
 	var arrow := preload("res://tools/arrow.gd").new()
 	arrow.add_to_group("wave_effects")
 	arrow.dir = dir
 	arrow.damage = dmg
 	arrow.archer = self
-	arrow.position = global_position + dir * 12.0
+	arrow.origin=global_position
+	arrow.path=weapon_pose.flight
+	arrow.show_point=center and _bow_pointer
+	arrow.position = arrow.origin+dir*Shot.START
 	arrow.rotation = dir.angle()
 	get_parent().add_child(arrow)
 

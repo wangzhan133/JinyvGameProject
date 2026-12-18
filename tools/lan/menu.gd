@@ -116,7 +116,7 @@ func _refresh() -> void:
 
 func _draw_room() -> void:
 	UI.clear(_room)
-	var location := {"city": "鲸阙皇城", "wild": "旷野"}
+	var location := {"city": "鲸阙皇城", "wild": "旷野", "garden":"精灵花园"}
 	UI.label(_room, Rect2(20, 51, 170, 25), "%s  ·  %d / %d 人" % [
 		location[Lan.zone], Lan.roster.size(), Lan.CAPACITY], 13, UI.SEA)
 	UI.label(_room, Rect2(200, 51, 288, 25), "UDP  %d" % Lan.port, 12, UI.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)

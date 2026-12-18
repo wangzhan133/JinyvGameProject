@@ -2,7 +2,8 @@ extends RefCounted
 ## 只记录游戏分钟。三天的天气表随时间一起循环，读档、预报和联机不各自掷骰。
 
 const DAY := 1440
-const RATE := 3.0 # 现实一秒走三分钟，八分钟一昼夜。
+const DAY_MINUTES := 16 # 现实分钟，只影响天时推移。
+const RATE := DAY / (DAY_MINUTES * 60.0)
 const START := 540.0
 const HOURS := [6, 12, 18, 22]
 const PERIODS := ["清晨", "白天", "黄昏", "夜晚"]
@@ -15,6 +16,14 @@ const FORECAST := [
 	CLEAR, CLOUD, RAIN, CLEAR, CLEAR, CLOUD, SNOW, SNOW
 ]
 const CYCLE := DAY * 3
+# 世界单位/高度单位。0.66 给最高的飞檐在 432×424 日照格里留出边沿。
+const HIGH_CAST := .26
+const LOW_CAST := .66
+const MOON_CAST := .80
+const MOON_STRENGTH := .50
+const CLOUD_LOSS := .28 # 满云量、满降水量时直射强度与投影长度各自的衰减比例。
+const PRECIPITATION_LOSS := .40
+const DRY_MINUTES := 78. # 雨停后的石面反光，游戏分钟。只影响材质，不生成积水。
 
 var local_minutes := START
 var remote_minutes := -1.0
@@ -98,3 +107,21 @@ static func warmth(at: float) -> float:
 	var sunrise := 1.0 - smoothstep(0.0, 1.9, absf(hour - 6.2))
 	var sunset := 1.0 - smoothstep(0.0, 2.0, absf(hour - 18.2))
 	return 0.76 * sunrise + sunset
+
+
+## xy 从地面指向光源，乘物高并取反就是世界投影。z 为直射强度。
+## 日弧由东经南到西，月弧经北回到东方，交接时没有方向翻转或零向量。
+static func sunlight(at: float, cloud: float, rain: float, snow: float) -> Vector3:
+	var axis := Vector2.from_angle(TAU*(fposmod(at,DAY)/DAY-.25))
+	var moon := darkness(at)
+	var haze := CLOUD_LOSS*cloud+PRECIPITATION_LOSS*maxf(rain,snow)
+	var length := lerpf(HIGH_CAST,LOW_CAST,axis.x*axis.x)
+	axis *= length*lerpf(1.,MOON_CAST,moon)*(1.-haze)
+	return Vector3(axis.x,axis.y,lerpf(1.,MOON_STRENGTH,moon)*(1.-haze))
+
+
+static func sheen(at: float, rain: float) -> float:
+	var age := fposmod(at+30.,180.)
+	if weather(at)!=RAIN and weather(at-age-1.)==RAIN:
+		return 1.-smoothstep(0.,DRY_MINUTES,age)
+	return rain

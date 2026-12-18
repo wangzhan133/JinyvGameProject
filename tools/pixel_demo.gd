@@ -129,7 +129,7 @@ func _garden() -> void:
 	game.home_buildings = []
 	for x in [16,39,62]:
 		var y := 10 if x==39 else 14
-		game.home_buildings.append({"id":"house","gx":x,"gy":y})
+		game.home_buildings.append({"id":"house","gx":x,"gy":y,"style":[16,39,62].find(x)})
 		for s: int in [-1,1]:
 			game.home_buildings.append({"id":"tree","gx":x+s*7,"gy":y+1})
 			for j in range(3,8):

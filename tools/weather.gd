@@ -3,7 +3,7 @@ extends Node2D
 const Clock := preload("res://tools/sky_clock.gd")
 const Icon := preload("res://tools/sky_icon.gd")
 const UI := preload("res://tools/harbor_ui.gd")
-const OUTDOORS := ["city","wild","home"]
+const OUTDOORS := ["city","wild","home","garden"]
 
 var _badge := CanvasLayer.new()
 var _card: Panel
@@ -20,6 +20,7 @@ var cover := 0.0
 var warmth := 0.0
 var clouds := 0.0
 var waterline := 0.5
+var sheen := 0.0
 var wind := 0.0
 var wind_travel := 0.0
 
@@ -71,14 +72,14 @@ func _process(delta: float) -> void:
 	if _zone != zone:
 		_zone = zone
 		match zone:
-			"city": _card.position = Vector2(509, 34)
+			"city","garden": _card.position = Vector2(509, 34)
 			"home": _card.position = Vector2(509, 3)
 			_: _card.position = Vector2(8, 89)
 		_card.pivot_offset_ratio = Vector2(1, 0) if _card.position.x > 8 else Vector2.ZERO
-		_compass.visible = zone in ["wild","city"]
+		_compass.visible = zone in ["wild","city","garden"]
 		_compass.position = Vector2(589, 56)
 		_card.modulate.a = 1.0
-	if zone == "city":
+	if zone in ["city","garden"]:
 		_compass.position = Vector2(roundf(590.-128.*DisplayConfig.ui_scale),_card.position.y)
 	if zone == "home":
 		_clear_sight(scene, building, delta)
@@ -91,6 +92,7 @@ func _process(delta: float) -> void:
 	_night = Clock.darkness(at) if visible else 0.0
 	warmth = Clock.warmth(at) if visible else 0.0
 	_rain = conditions.y if visible else 0.0
+	sheen = Clock.sheen(at,_rain) if visible else 0.
 	clouds = conditions.x if visible else 0.0
 	snow = Clock.snowfall(at) if visible else 0.0
 	cover = Clock.cover(at) if visible else 0.0
@@ -110,6 +112,7 @@ func apply_to(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("dusk",warmth)
 	mat.set_shader_parameter("clouds",clouds)
 	mat.set_shader_parameter("rain",_rain)
+	mat.set_shader_parameter("wet_stone",sheen)
 	mat.set_shader_parameter("snow_cover",cover)
 	mat.set_shader_parameter("waterline",waterline)
 	mat.set_shader_parameter("wind",wind)

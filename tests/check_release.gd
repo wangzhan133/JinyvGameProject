@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_gs._restore({"caught": [], "gold": 100, "trial_records": {"calm": {"wins": 1}},
 		"hunts_unlocked": true, "reef_materials": {"jelly": 1, "sandcrab": 1}})
 	_check(not FileAccess.file_exists("res://tests/check_release.gd"), "测试脚本位于导出包外")
+	_check(not FileAccess.file_exists("res://tools/foley/layers.zip"), "脚步原始分层留在制作目录")
 	for source in ["pets", "skills", "natures"]:
 		var path := "res://data/%s.json" % source
 		_check(JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary, "读取数据表 " + source)
@@ -39,19 +40,29 @@ func _initialize() -> void:
 			"tools/pixel/soil.gdshader","tools/pixel/firmament.gdshader","tools/pixel/sprite.gdshader",
 			"tools/pixel/wave.gdshader","tools/pixel/diamonds.gdshader","tools/pixel/courtyard.gd",
 			"tools/pixel/pavilion.gd","tools/pixel/cottage.gd","tools/world/yard.gd","tools/riverbank.gdshader",
+			"tools/pixel/halls.gd","tools/pixel/pavilion.gdshader","tools/pixel/timber.gd",
+			"tools/pixel/joinery.gd","tools/pixel/tiled_roof.gd","tools/pixel/stone_bridge.gd",
+			"tools/garden.gd","tools/garden_book.gd","tools/garden_resident.gd","tools/garden_companion.gd",
+			"tools/world/garden.gd","tools/world/garden_walk.gd","tools/pixel/garden_gate.gd","tools/harbor_actors.gd",
 			"tools/sky_light.gdshader","tools/combat/weapon_pose.gd","assets/sound/whale.wav",
-			"tools/combat/targeting.gd","tools/pixel/traveler.gdshader","tools/pixel/present.gdshader",
+			"tools/combat/shot.gd","tools/combat/strike_area.gd","tools/combat/strike_art.gd","tools/arrow.gd",
+			"tools/combat/targeting.gd","tools/pixel/travel_pose.gd","tools/pixel/traveler.gdshader","tools/pixel/present.gdshader",
 			"assets/sound/wade_1.wav","assets/sound/wade_2.wav","assets/sound/wade_3.wav",
 			"assets/sound/puddle_1.wav","assets/sound/puddle_2.wav","assets/sound/puddle_3.wav"]:
 		_check(load("res://" + resource)!=null,"加载 "+resource)
 	var sound := root.get_node("Combat")
+	var music := root.get_node("Music")
+	music.set_volume(30)
+	for id in ["court", "bridges", "ginkgo", "kites", "breakers", "triumph"]:
+		var song := load("res://assets/music/%s.ogg" % id) as AudioStreamOggVorbis
+		_check(song != null and song.get_length() > 7.0 and music._voices[id].stream == song, "配乐 " + id)
 	_check(sound.CUES.size()==75,"正式音效库")
 	for id in sound.CUES:
 		var sample: AudioStreamWAV = sound.CUES[id]
 		_check(sample.mix_rate==44100 and sample.get_length()>.1 and
 				((id in sound.AIR)==(sample.loop_mode==AudioStreamWAV.LOOP_FORWARD)),"可播放 "+id)
 	_gs.world_seed = 19527
-	for area in ["city", "wild", "home", "arena"]:
+	for area in ["city", "garden", "wild", "home", "arena"]:
 		if change_scene_to_file("res://scenes/%s.tscn" % area) != OK:
 			_check(false, "加载场景 " + area)
 			continue
@@ -64,9 +75,31 @@ func _initialize() -> void:
 			await RenderingServer.frame_post_draw
 			_check(stage._views.size()==3 and not stage._views.Terrain.get_texture().get_image().is_empty(),
 				"离屏渲染 "+area)
+			if area=="city":
+				var halls := stage._scenery._halls as SubViewport
+				_check(halls != null and halls.get_texture().get_image().get_used_rect().has_area(),
+					"发布版皇城有实际屋架图像")
+			if area=="home":
+				_check(stage._scenery.sheet.entries.home_house.size()==3, "发布版包含三种家园宅院")
 		match area:
 			"city":
 				_check_harbor()
+				var capital = load("res://tools/capital.gd")
+				_check(current_scene._nearest(capital.GARDEN.at-capital.FEET).get("action")=="garden"
+					and current_scene._nearest(capital.REGISTER.at-capital.FEET).get("action")=="register","北门与花园名册")
+				_check(current_scene._nearest(capital.EXIT.at-capital.FEET).get("action")=="wild" and
+					current_scene._nearest(capital.GATES[1].at-capital.FEET).is_empty(),"只在桥上或桥南出城")
+			"garden":
+				var visitor := PetData.make_instance("watercat",1,13,"renzhen")
+				_gs.storage.append(visitor)
+				_gs.companions_changed.emit()
+				for i in 3: await physics_frame
+				var resident: Node2D = current_scene._resident(visitor)
+				_check(is_instance_valid(resident) and resident.sprite.texture!=null,"寄养精灵可散步")
+				current_scene._book.open(visitor)
+				_check(_gs.active_panel==current_scene._book,"花园名册与个体详情")
+				_press(KEY_ESCAPE)
+				_gs.storage.pop_back()
 			"wild":
 				await _check_handling()
 				_check_field(area)
@@ -82,6 +115,8 @@ func _initialize() -> void:
 				await scene_changed
 				_check(not paused and current_scene.name == "City", "回港恢复操作")
 	# 以真实时钟等待结算音播放完，避免主循环在音频线程还持有 WAV 时直接退出。
+	music.set_volume(0)
+	_check(music._voices.values().all(func(v): return not v.playing), "停止背景音乐")
 	if DisplayServer.get_name()!="headless":
 		var until := Time.get_ticks_msec()+2500
 		for voice in sound._voices.values():
@@ -92,6 +127,8 @@ func _initialize() -> void:
 		sound.set_volume(0)
 		await create_timer(.12,true,false,true).timeout
 		_check(sound._air_voices.values().all(func(v): return not v.playing),"静音立即停止循环环境声")
+	else:
+		OS.delay_msec(200)
 	print("[check_release] %d / %d %s" % [_checks - _failures, _checks, "PASS" if not _failures else "FAIL"])
 	quit(1 if _failures else 0)
 
@@ -147,6 +184,11 @@ func _check_handling() -> void:
 	_check(hero.velocity.x < 0. and hero.velocity.length() < hero.speed, "发布包起步逐步加速")
 	_check(hero.locked_enemy == target and hero.facing_vec.x > .99, "发布包后撤锁敌")
 	_check(hero._automatic and hero.weapon_pose.action == hero.weapon_pose.BASIC, "发布包近战自动起手")
+	_check(hero.strike_area.get_parent()==hero,"发布包角色带有攻击范围显示")
+	var screen: Vector2 = stage.shoulder(hero)+Vector2(116.,-21.)
+	var ray: Vector4 = stage.bow_ray(hero,screen)
+	var local: Vector2 = hero.weapon_pose.plane().basis_xform(Vector2(ray.x,ray.y)*ray.z)+Vector2.DOWN*ray.w
+	_check((stage.shoulder(hero)+local*stage.lens.zoom).distance_to(screen)<.01,"发布包弓箭反投影和准星对齐")
 	hero.external_move = Vector2.ZERO
 	_gs.equipped_weapon = original
 

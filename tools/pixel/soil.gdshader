@@ -1,6 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 #include "res://tools/pixel/surface.gdshaderinc"
+#include "res://tools/pixel/meadow.gdshaderinc"
 
 uniform bool placing = false;
 uniform vec4 lots;
@@ -113,7 +114,8 @@ void fragment() {
 	vec3 col = grass(p,mass);
 	if(zone==0) col = wilderness(p,col,mass);
 	float edge = bounds(p);
-	if(zone>=2) {
+	if(zone==4) col=meadow(p,col,data,mass,jitter);
+	else if(zone>=2) {
 		vec4 plan = texture(court_map,UV);
 		col = mix(grass(floor(UV*vec2(640.,360.)),mass),plan.rgb,plan.a);
 	} else if(data.b>.5) col = paving(p,mass);
@@ -146,13 +148,32 @@ void fragment() {
 		if(data.x<0. || zone!=0 || rock.y>.78) col=bed;
 		if(abs(data.x-2.)<.65 && (zone!=0 || rock.y>.78)) col *= .64;
 	}
+	if(zone==1 && p.y>=bridge.w-14.) {
+		// 南岸的黄土官道由桥脚逐渐收窄，衔接旷野。桥外更远处随林地转弯。
+		float along = max(0.,p.y-bridge.w);
+		float bend = smoothstep(40.,245.,along);
+		float offset = abs(p.x-(bridge.x+bridge.z)*.5-sin(along*.017)*54.*bend);
+		float path = offset+(mass-.5)*16.+jitter*4.;
+		float edge = mix(42.,21.,smoothstep(0.,145.,along));
+		if(path<edge) {
+			vec3 loam = grain(p,vec2(1.,0.))*(.75+mass*.31);
+			if(abs(offset-edge*.53)<2.) loam*=.90;
+			col=mix(loam,col,smoothstep(edge-8.,edge,path));
+		}
+	}
 	if(on_bridge(p)) col = deck(p);
 	else if(zone == 0 && p.x>bridge.x && p.x<bridge.z && p.y>=bridge.w && p.y<bridge.w+6.) col *= .61;
+	// 湿石和木桥的细反光固定在铺装上。仅改变干地底色，不扩张积水、波纹或脚步区域。
+	if(wet_stone>.001 && ((zone==1 && data.b>.5) || on_bridge(p))) {
+		float sheen = field(p*vec2(1.62,14.4))*.74+mass*.26;
+		float gleam = step(.622,sheen)*.054+step(.708,sheen)*.095;
+		col = mix(col,col*vec3(.82,.89,.96)+vec3(.79,.91,1.)*gleam,wet_stone);
+	}
 	if(snow_cover>0.) {
 		vec3 snow = grain(p,vec2(1.))*(.92+floor(mass*4.)*.04);
 		float glaze = snow_mask(p);
 		if(data.b>.5 || on_bridge(p)) snow = mix(col,snow,zone>=2 ? .70 : .83);
-		if(zone>=2 && data.a>.5) glaze *= .23;
+		if((zone==2 || zone==3) && data.a>.5) glaze *= .23;
 		col = mix(col,snow,glaze);
 	}
 	// 只在建造时显示田界和格点，雨雪下仍能分清一格农田的大小。
