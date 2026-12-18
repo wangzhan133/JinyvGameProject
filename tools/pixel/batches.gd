@@ -6,22 +6,98 @@ const Bridge := preload("res://tools/pixel/stone_bridge.gd")
 const Park := preload("res://tools/world/garden.gd")
 const Halls := preload("res://tools/pixel/halls.gd")
 const Lens := preload("res://tools/pixel/lens.gd")
+const Clock := preload("res://tools/sky_clock.gd")
+const Lamps := preload("res://tools/pixel/lamps.gd")
+const Targeting := preload("res://tools/combat/targeting.gd")
 const Capital := preload("res://tools/capital.gd")
 const Yard := preload("res://tools/world/yard.gd")
 const Land := preload("res://tools/world/land.gd")
 const VISIBLE := Rect2(-260,-92,1160,772)
 const FLEX := ["flag","reeds","rush","flowers","fern","dry","home_flower","saffron","bluebell","azalea"]
 const LAMP := Vector2(0,-34)
-const LIGHT_ZONE := Rect2(-61,-61,762,482)
+# 灯池半径、灯芯高度均为 1× 画幅像素，功率以独立灯柱为 1。安澜居按固定画幅计。
+const LAMP_RADIUS := 65.
+const BRIDGE_RADIUS := 56.
+const BRIDGE_POWER := .94
+const EAVE_RADIUS := 45.
+const EAVE_POWER := .84
+const WINDOW_RADIUS := 62.
+const WINDOW_HEIGHT := 52.
+const WINDOW_POWER := .46
+const HOME_RADIUS := 38.
+const HOME_POWER := .92
+const BURST_RADIUS := 52.
+const BURST_HEIGHT := 20.
+const BURST_POWER := .62
+const TIDE_RADIUS := 67.
+const TIDE_HEIGHT := 19.
+const FIRE_RADIUS := 38.
+const FIRE_HEIGHT := 13.
+const STRIKE_FADE := .18 # 秒，接触前后短促照亮，只取已有动作相位。
+const TIDE_FADE := .35 # 剩余秒数，随涨潮和燃烧各自的状态结束而熄灭。
+const FIRE_FADE := .22
+const SNAP_MINUTES := 3. # 跳时、读档时直接在新时间选灯，不重演过渡。
+const SUN_STEP := 1. # 游戏分钟。最高处每次约移动一个高度图像素，避免 60 Hz 重绘整张屋架。
+const HAZE_STEP := .01 # 云雨过渡的采样步长。
+const YARD_CAST := .52 # 固定俯视院落的像素高度换算，控制台基附近的投影距离。
+const TRAVELER_HEIGHT := 52. # 世界单位，只取身体重心以下，避免武器把影子拉过墙。
+const SPIRIT_HEIGHT := 22.
+const BODY_RADIUS := 7.
+const BRIDGE_INSET := 1. # 与石栏内侧留一单位的余量。
+const RAIL_X := [-Bridge.RAIL,Bridge.RAIL]
+const LAMP_Y := [-Bridge.LAMP_Y,Bridge.LAMP_Y]
+const VENDORS := ["seller","keeper"]
+
+## 每棵树的静态叶簇只解算一次。正面、倒影和投影共用局部锚点和行波相位。
+class Crown:
+	var local: Array[Transform2D] = []
+	var style := PackedColorArray()
+	var uv := PackedColorArray()
+
+	func _init(item: Dictionary) -> void:
+		for leaf in item.art.parts:
+			var size: Vector2 = leaf.size
+			local.append(Transform2D(Vector2(size.x,0),Vector2(0,size.y),size*.5-Vector2(leaf.anchor)))
+			var phase: float = item.wave + leaf.center.x*signf(item.scale.x)*.037 + leaf.center.y*.011
+			style.append(Color(.35 if item.flip else .65,fposmod(phase/TAU,1.),0.,1.))
+			uv.append(leaf.uv)
+
+	func project(mm: MultiMesh,index: int,basis: Transform2D,tint: Color) -> int:
+		for j in local.size():
+			var c := style[j]
+			c.b = tint.b
+			c.a = tint.a
+			mm.set_instance_transform_2d(index,basis*local[j])
+			mm.set_instance_color(index,c)
+			mm.set_instance_custom_data(index,uv[j])
+			index+=1
+		return index
 
 var sheet
 var _halls: Halls
 var _sun_basis := Transform2D.IDENTITY
-var lights := PackedVector4Array()
+var _cast_basis := Transform2D.IDENTITY
+var _yard_basis := Transform2D.IDENTITY
+var sunlight := Vector3.ZERO
+var lamps := Lamps.new()
+var lights: PackedVector4Array:
+	get: return lamps.lights
+var _last_minute := -INF
+var _last_bearing := 0.
+var _last_zoom := 1.
+var _last_focus := Vector2.INF
 var _ink: Array[ShaderMaterial] = []
 var _planes: Array[MultiMeshInstance2D] = []
 var _reflection: MultiMeshInstance2D
 var _shadow: MultiMeshInstance2D
+var _bodies: MultiMeshInstance2D
+var _deck: MultiMeshInstance2D
+var _body_ink := ShaderMaterial.new()
+var _body_keys := PackedVector4Array()
+var _deck_keys := PackedVector4Array()
+var _last_ground := Transform2D.IDENTITY
+var _last_density := Vector2.ZERO
+var _last_cast := Vector2.INF
 var _frame: Node2D
 var _items: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
@@ -42,6 +118,10 @@ var _sorted: Array[Dictionary] = []
 var _pages := {}
 var _last_key := Vector2i.MAX
 var _radius := 0
+var _order: Array[int] = []
+var _prior_order: Array[int] = []
+var _prior_neighbors := PackedVector2Array()
+var _prior_target := Vector2.INF
 
 
 func _init(frame: Node2D, ground, scene: Node2D, mirror: SubViewport, floor_view: SubViewport) -> void:
@@ -67,6 +147,12 @@ func _init(frame: Node2D, ground, scene: Node2D, mirror: SubViewport, floor_view
 		_ink.append(mat)
 	_rng.seed = 3186+ground.ZONES.find(_zone)
 	_populate(ground)
+	_body_ink.shader = preload("res://tools/pixel/actor_shadow.gdshader")
+	_bodies = _batch(floor_view,2,0)
+	_bodies.material = _body_ink
+	if _city:
+		_deck = _batch(frame,2,0)
+		_deck.material = _body_ink
 	if _zone=="home":
 		_scene.row_changed.connect(_mark_row)
 		for at in _scene._occupied: _mark_row(at.y)
@@ -179,6 +265,7 @@ func _capital() -> void:
 		var building := _put(gate.title,base.get_center())
 		building.building = true
 		building.passable = gate.action == "arch"
+		building.windows = gate.action not in ["arch","notice","altar"]
 		building.art = Halls.tile(i)
 		building.sources = Halls.lamps[i]
 		building.span = base.size.x
@@ -321,7 +408,80 @@ func _sort_y(a: Dictionary,b: Dictionary) -> bool:
 	return a.y < b.y
 
 
-func project(lens,actors: Array) -> void:
+## 纵轴指向光源，原画脚点以上的像素落在它的反方向。横轴也投影，侧光时树冠不塌成线。
+static func cast_basis(lens: Lens,source: Vector2) -> Transform2D:
+	var lateral := source.normalized().orthogonal()
+	if lens.room_size==Vector2.ZERO: lateral /= Lens.SCALE
+	var view := lens.world_to_view
+	return Transform2D(view.basis_xform(lateral)/lens.zoom,view.basis_xform(source)/lens.zoom,Vector2.ZERO)
+
+
+## 从脚点往外找第一面墙。先在世界平面裁掉影长，屋架透明时也不会穿过门柱。
+static func clip_cast(foot: Vector2,ray: Vector2,walls: Array) -> float:
+	var reach := 1.
+	var bounds := Rect2(foot,ray).abs()
+	for wall: Rect2 in walls:
+		if not bounds.intersects(wall,true): continue
+		var start := wall.position-foot
+		var end := wall.end-foot
+		var x := Vector2(start.x,end.x)/ray.x if absf(ray.x)>.0001 else Vector2(-1,2)
+		var y := Vector2(start.y,end.y)/ray.y if absf(ray.y)>.0001 else Vector2(-1,2)
+		var enter := maxf(minf(x.x,x.y),minf(y.x,y.y))
+		if enter>=0. and enter<=minf(maxf(x.x,x.y),maxf(y.x,y.y)):
+			reach = minf(reach,enter)
+	return reach
+
+
+func _prepare_bodies(plane: MultiMeshInstance2D,keys: PackedVector4Array,count: int,dirty: bool) -> void:
+	var mm := plane.multimesh
+	if count>mm.instance_count:
+		mm.instance_count = maxi(count,mm.instance_count*2)
+		dirty = true
+	if keys.size()!=mm.instance_count:
+		keys.resize(mm.instance_count)
+		dirty = true
+	if dirty: keys.fill(Vector4.INF)
+
+
+func _body(lens: Lens,actor: Node2D,foot: Vector2,at: Vector2,deck: bool,index: int) -> void:
+	var hero := actor.is_in_group("player")
+	var radius := BODY_RADIUS if hero else 6.
+	if actor.is_in_group("monsters"): radius = clampf(actor.hit_radius*.53,6.,18.)
+	var height := TRAVELER_HEIGHT if hero else maxf(SPIRIT_HEIGHT,radius*2.5)
+	var keys := _deck_keys if deck else _body_keys
+	var key := Vector4(foot.x,foot.y,radius,height)
+	if keys[index]==key: return
+	keys[index]=key
+	var ray := -Vector2(sunlight.x,sunlight.y)*height
+	if deck:
+		# 向两侧及桥头收束，两个端点各自采样拱高，不能按水面高度平移整段影子。
+		var half := Capital.CLEAR_WIDTH*.5-BRIDGE_INSET
+		radius = minf(radius,maxf(.5,half-absf(foot.x-Capital.BRIDGE_CENTER.x)))
+		var span := Vector2(half,Capital.BRIDGE.size.y*.5)-Vector2.ONE*radius
+		var delta := foot-Capital.BRIDGE_CENTER
+		var limit := ((span-delta*ray.sign())/ray.abs().max(Vector2(.0001,.0001))).min_axis_index()
+		ray *= clampf((span[limit]-delta[limit]*signf(ray[limit]))/maxf(absf(ray[limit]),.0001),0.,1.)
+	elif _city or _zone=="garden":
+		ray *= clip_cast(foot,ray,Capital.BLOCKS if _city else Park.WALLS)
+	var end: Vector2 = Capital.project_feet(lens,foot+ray) if deck else at+lens.world_to_view.basis_xform(ray)
+	var side := lens.world_to_view.basis_xform(ray.normalized().orthogonal())*radius*2.
+	var back := at-(end-at).limit_length(radius*lens.zoom*.6)
+	var center := (end+back)*.5
+	if not deck: center -= _pan
+	var plane := _deck if deck else _bodies
+	plane.multimesh.set_instance_transform_2d(index,Transform2D(side,end-back,center))
+
+
+func daylight() -> Vector3:
+	var at := Clock.START if _zone=="arena" else snappedf(GameState.sky.minutes,SUN_STEP)
+	return Clock.sunlight(at,snappedf(Weather.clouds,HAZE_STEP),
+		snappedf(Weather._rain,HAZE_STEP),snappedf(Weather.snow,HAZE_STEP))
+
+
+func project(lens,actors: Array,source: Vector3,dt := 0.) -> void:
+	sunlight = source
+	_cast_basis = cast_basis(lens,Vector2(sunlight.x,sunlight.y))
+	_ink[2].set_shader_parameter("direct",sunlight.z)
 	for m in _ink:
 		m.set_shader_parameter("snow_cover",Weather.cover)
 		m.set_shader_parameter("wind",Weather.wind)
@@ -330,6 +490,14 @@ func project(lens,actors: Array) -> void:
 	var player := _scene.get_node("Player")
 	_local_foot = player.visual_position()+Capital.FEET
 	_player_feet = Capital.project_feet(lens,_local_foot) if _city else lens.project(_local_foot)
+	var evening := maxf(Weather._night,Weather.warmth*.63)
+	var instant := absf(GameState.sky.minutes-_last_minute)>SNAP_MINUTES or absf(lens.zoom-_last_zoom)>.25 \
+		or absf(angle_difference(_last_bearing,lens.bearing))>PI*.25 or _last_focus.distance_to(lens.focus)>128.
+	lamps.begin(_player_feet,_pan,evening,dt,instant)
+	_last_minute = GameState.sky.minutes
+	_last_bearing = lens.bearing
+	_last_zoom = lens.zoom
+	_last_focus = lens.focus
 	var target: Node2D = player.locked_enemy
 	if _halls:
 		# 和平地图优先为观赏目标或当前伙伴留出可见区域。
@@ -343,11 +511,25 @@ func project(lens,actors: Array) -> void:
 	_ink[0].set_shader_parameter("focus_target",_target_feet-Vector2(0,14)*lens.zoom)
 	_ink[0].set_shader_parameter("magnification",lens.zoom)
 	if _halls:
-		_halls.project(lens.bearing, Weather.cover, maxf(Weather._night, Weather.warmth*.63))
+		_halls.project(lens.bearing, Weather.cover, evening,sunlight)
 		_sun_basis.x = lens.world_to_view.x/Halls.SUN_SCALE
 		_sun_basis.y = lens.world_to_view.y/Halls.SUN_SCALE
 	var facing := Vector2(lens.world_to_view.x.y,lens.world_to_view.y.y).normalized()
-	var order: Array[int] = []
+	_order.clear()
+	var cast := Vector2(sunlight.x,sunlight.y)
+	# 窗口分辨率变化会改变 snap_pixel 的格距，即使相机的投影矩阵没变。
+	var moved: bool = _last_ground!=lens.world_to_view or _last_density!=lens.density
+	var dirty: bool = moved or _last_cast!=cast
+	_last_ground = lens.world_to_view
+	_last_density = lens.density
+	_last_cast = cast
+	_body_ink.set_shader_parameter("strength",sunlight.z)
+	_prepare_bodies(_bodies,_body_keys,actors.size(),dirty)
+	if _city: _prepare_bodies(_deck,_deck_keys,actors.size(),dirty)
+	var low := 0
+	var high := 0
+	var bridge_z := 0
+	var bounds := Rect2(Vector2.ZERO,Vector2(Lens.FRAME)).grow(64.*lens.zoom)
 	_neighbors.clear()
 	for actor in actors:
 		var feet: Vector2 = actor.visual_position() if actor.is_in_group("player") else actor.global_position
@@ -356,13 +538,33 @@ func project(lens,actors: Array) -> void:
 		if _halls and (_city or actor.is_in_group("player") or actor==target): _neighbors.append(foot)
 		var index := clampi(int(p.y),-150,640)
 		actor.z_index = -1650+index*2
-		if index not in order:
-			order.append(index)
+		if index not in _order:
+			_order.append(index)
+		if not bounds.has_point(p): continue
+		if _zone=="wild" or _zone=="arena": _combat_light(actor,lens,foot,p)
+		if _city and Capital.BRIDGE.has_point(foot):
+			_body(lens,actor,foot,p,true,high)
+			bridge_z = mini(bridge_z,actor.z_index)
+			high+=1
+		else:
+			_body(lens,actor,foot,p,false,low)
+			low+=1
+	_bodies.multimesh.visible_instance_count = low
+	if _city:
+		_deck.multimesh.visible_instance_count = high
+		_deck.z_index = bridge_z
 	if _zone=="home":
 		_garden(lens)
+		for depth in _yard_batches:
+			for p: Vector2 in _yard_batches[depth].lamps:
+				var h := -float(Atlas.Art.Cottage.LAMP.y)
+				lamps.offer(Vector3(p.x,p.y,h),p+Vector2(0,h),h,HOME_RADIUS,HOME_POWER)
+		lamps.finish()
 		return
-	order.sort()
-	lights.clear()
+	_order.sort()
+	_order.append(1024)
+	var key := _last_key
+	var radius := _radius
 	_sorted.clear()
 	for item in _items:
 		_project_item(item,lens,facing)
@@ -374,12 +576,22 @@ func project(lens,actors: Array) -> void:
 				continue
 			for item in _pages[k]:
 				_project_item(item,lens,facing)
+	lamps.finish()
+	# 叶簇行波、覆雪、色温都走材质。原地待机不用反复向 GPU 发送整片林冠的三个批次。
+	moved = moved or key!=_last_key or radius!=_radius
+	var depth_changed := moved or _prior_neighbors!=_neighbors or _prior_target!=_target_feet
 	_sorted.sort_custom(_sort_y)
-	_draw_range(_reflection,0,_sorted.size(),1)
-	_draw_range(_shadow,0,_sorted.size(),2)
+	if dirty or moved: _draw_range(_shadow,_sorted,0,_sorted.size(),2)
+	if depth_changed: _draw_range(_reflection,_sorted,0,_sorted.size(),1)
+	if not depth_changed and _order==_prior_order: return
+	_prior_order.assign(_order)
+	_prior_target = _target_feet
+	var spare := _prior_neighbors
+	_prior_neighbors = _neighbors
+	_neighbors = spare
 	var start := 0
 	var used := 0
-	for border in order+[1024]:
+	for border in _order:
 		var stop := start
 		while stop<_sorted.size() and _sorted[stop].y<=border:
 			stop+=1
@@ -391,7 +603,7 @@ func project(lens,actors: Array) -> void:
 		batch.z_index = -1651+mini(640,border)*2
 		if border==1024:
 			batch.z_index = -360
-		_draw_range(batch,start,stop,0)
+		_draw_range(batch,_sorted,start,stop,0)
 		batch.show()
 		start = stop
 		used+=1
@@ -409,6 +621,11 @@ func _garden(lens) -> void:
 	var cell := Yard.cell_at(_scene.get_global_mouse_position())
 	var inspect: bool = (_scene._build_mode or _scene._is_plot(cell)) and not GameState.bag_open
 	_ink[0].set_shader_parameter("plot_anchor",lens.project(Yard.center(cell)) if inspect else Vector2(-100,-100))
+	if _cast_basis!=_yard_basis:
+		_yard_basis = _cast_basis
+		for depth in _yard_batches:
+			var cached: Dictionary = _yard_batches[depth]
+			_draw_range(cached.layers[2],cached.casters,0,cached.casters.size(),2)
 	if _dirty_rows.is_empty(): return
 	for row in _dirty_rows:
 		_sorted.clear()
@@ -433,10 +650,6 @@ func _garden(lens) -> void:
 		_store_row(y+18)
 	_sorted.clear()
 	_dirty_rows.clear()
-	lights.clear()
-	for depth in _yard_batches:
-		for p in _yard_batches[depth].lamps:
-			_light(p,38.,.92)
 
 
 func _store_row(depth: int) -> void:
@@ -452,7 +665,8 @@ func _store_row(depth: int) -> void:
 		if item.kind=="home_house":
 			var lamp := Atlas.Art.Cottage.LAMP
 			for side: int in [-1,1]: batch.lamps.append(item.screen+Vector2(side*lamp.x,lamp.y))
-	for i in 3: _draw_range(batch.layers[i],0,_sorted.size(),i)
+	batch.casters = _sorted.duplicate()
+	for i in 3: _draw_range(batch.layers[i],_sorted,0,_sorted.size(),i)
 
 
 func _project_item(item: Dictionary,lens,facing: Vector2) -> void:
@@ -469,7 +683,7 @@ func _project_item(item: Dictionary,lens,facing: Vector2) -> void:
 	if item.has("bridge"):
 		_project_bridge(item,lens,p,zoom,facing)
 		return
-	var art: Dictionary = item.art if item.building else sheet.item(item.kind,item.slot)
+	var art: Dictionary = item.art if item.has("art") else sheet.item(item.kind,item.slot)
 	var alpha := 1.0
 	var z := p.y
 	if item.building:
@@ -487,15 +701,19 @@ func _project_item(item: Dictionary,lens,facing: Vector2) -> void:
 				z = maxf(z, _target_feet.y + 1.)
 		_position_sign(item,lens,zoom)
 		for source: Vector3 in item.sources:
-			if source.y*facing.y < -2.: continue
-			var lamp: Vector2 = lens.project(item.at+Vector2(source.x,source.y))-Vector2(0,source.z)*zoom
-			_light(lamp,45.*zoom,.84)
+			var visible_side := smoothstep(-.16,.22,facing.y*signf(source.y)) if source.y!=0. else 1.
+			if visible_side>0.:
+				_light(lens,item.at+Vector2(source.x,source.y),source.z,EAVE_RADIUS,EAVE_POWER*visible_side)
+		if item.get("windows",false):
+			var face := signf(facing.y)
+			var amount := smoothstep(.12,.65,absf(facing.y))
+			if amount>0.: _light(lens,item.at+Vector2(0,item.depth*.4*face),WINDOW_HEIGHT,WINDOW_RADIUS,WINDOW_POWER*amount)
 	if item.kind=="lamp":
-		_light(p+LAMP*zoom*(1.5 if _city else 1.),65.*zoom,1.)
+		_light(lens,item.at,-LAMP.y*(1.5 if _city else 1.),LAMP_RADIUS,1.,Lamps.MAIN)
 	var dims: Vector2 = art.size
 	var base: Vector2 = art.anchor
 	var object_scale := 1.
-	if item.kind in ["seller","keeper"]: object_scale = 1.24
+	if item.kind in VENDORS: object_scale = 1.24
 	if item.kind=="lamp" and _city: object_scale = 1.5
 	if item.kind=="peach" and _zone=="garden" and item.at.y>680.: object_scale=.85
 	var rect := Rect2(p-base*zoom*object_scale,dims*zoom*object_scale)
@@ -512,7 +730,7 @@ func _project_item(item: Dictionary,lens,facing: Vector2) -> void:
 	item.scale = Vector2(flip,1.) * object_scale * zoom
 	var covers_target := z>_target_feet.y and rect.grow(27.*zoom).has_point(_target_feet-Vector2(0,14)*zoom)
 	item.tint = Color(.125 if item.building else item.flex,item.seed,float(covers_target),alpha)
-	if not art.parts.is_empty():
+	if not art.parts.is_empty() and not item.has("crown"):
 		item.wave = (item.at.x - item.at.y*.37) * .012
 	_sorted.append(item)
 
@@ -540,9 +758,9 @@ func _project_bridge(item: Dictionary,lens,p: Vector2,zoom: float,facing: Vector
 	var near_rail: bool = item.bridge==1
 	if not near_rail:
 		_position_sign(item,lens,zoom)
-		for x: float in [-Bridge.RAIL,Bridge.RAIL]:
-			for y: float in [-Bridge.LAMP_Y,Bridge.LAMP_Y]:
-				_light(lens.project(item.at+Vector2(x,y))-Vector2(0,Bridge.LAMP_Z)*zoom,55.*zoom,.94)
+		for x: float in RAIL_X:
+			for y: float in LAMP_Y:
+				_light(lens,item.at+Vector2(x,y),Bridge.LAMP_Z,BRIDGE_RADIUS,BRIDGE_POWER,Lamps.MAIN)
 	# 按坡高排序，桥面垫在脚下，只有靠镜头的雕栏能遮住脚边。
 	var z := p.y
 	for foot in _neighbors:
@@ -572,22 +790,42 @@ static func _in_front(relative: Vector2, item: Dictionary, facing: Vector2) -> b
 		or (absf(facing.y) > .001 and relative.y*signf(facing.y)>=item.depth*.5)
 
 
-func _light(p: Vector2, radius: float, power: float) -> void:
-	if lights.size()<32 and LIGHT_ZONE.grow(maxf(0.,radius-61.)).has_point(p):
-		lights.append(Vector4(p.x,p.y,radius,power))
+func _light(lens: Lens,foot: Vector2,height: float,radius: float,power: float,kind := Lamps.LANTERN) -> void:
+	lamps.offer(Vector3(foot.x,foot.y,height),lens.project(foot),height*lens.zoom,radius*lens.zoom,power,kind)
 
 
-func _draw_range(plane: MultiMeshInstance2D, start: int, end: int, pass_id: int) -> void:
+func _combat_light(actor: Node2D,lens: Lens,foot: Vector2,p: Vector2) -> void:
+	# 只读动作、涨潮和燃烧的既有状态。客机回放按自己的镜头投影，不为灯光发送事件。
+	var zoom := lens.zoom
+	var id := actor.get_instance_id() & 0xffffff
+	if actor.is_in_group("player"):
+		var pose: Node2D = actor.weapon_pose
+		if pose.action==pose.SPECIAL:
+			var pulse := 1.-smoothstep(.02,STRIKE_FADE,absf(pose.elapsed-pose.contact_time()))
+			if pulse>0.:
+				var extent := Targeting.reach(pose.weapon,true)*.69 if pose.weapon=="twin_lance" else 16.
+				var strike := lens.project(foot+pose.aim*extent)
+				var color := 1. if pose.weapon=="twin_lance" else -1.
+				lamps.offer(Vector3(id,0,-1),strike,BURST_HEIGHT*zoom,BURST_RADIUS*zoom,color*pulse*BURST_POWER,Lamps.EFFECT)
+		if actor.flood_t>0.:
+			var tide := smoothstep(0.,TIDE_FADE,actor.flood_t)*(.31+.07*cos(actor.flood_t*4.))
+			lamps.offer(Vector3(id,0,-2),p,TIDE_HEIGHT*zoom,TIDE_RADIUS*zoom,-tide,Lamps.EFFECT)
+	elif actor.is_in_group("monsters") and actor.has_status("burn"):
+		var fire := smoothstep(0.,FIRE_FADE,actor.statuses.burn)*(.47+.04*sin(Weather._elapsed*7.))
+		lamps.offer(Vector3(id,0,-3),p,FIRE_HEIGHT*zoom,FIRE_RADIUS*zoom,fire,Lamps.EFFECT)
+
+
+func _draw_range(plane: MultiMeshInstance2D, items: Array[Dictionary], start: int, end: int, pass_id: int) -> void:
 	var mm := plane.multimesh
 	var count := end-start
 	for i in range(start,end):
-		count += _sorted[i].art.parts.size()
+		count += items[i].art.parts.size()
 	if count>mm.instance_count:
 		mm.instance_count = maxi(count,mm.instance_count*2)
 	mm.visible_instance_count = count
 	var index := 0
 	for i in range(start,end):
-		var item: Dictionary = _sorted[i]
+		var item: Dictionary = items[i]
 		var basis := Transform2D.IDENTITY
 		basis.x.x = item.scale.x
 		basis.y.y = item.scale.y
@@ -597,21 +835,19 @@ func _draw_range(plane: MultiMeshInstance2D, start: int, end: int, pass_id: int)
 			if _halls and item.building:
 				basis = _sun_basis
 			else:
-				# 家园的短投影落在建筑所在田格附近。
-				var skew := Vector2(-.20,-.20) if _zone=="home" else Vector2(-.33,-.31)
-				basis.y = skew*item.scale.y
+				basis.x = _cast_basis.x*item.scale.x
+				basis.y = _cast_basis.y*item.scale.y
+				if _zone=="home": basis.y *= YARD_CAST
+				if item.kind=="home_house" or item.kind=="home_fence": basis.x = Vector2.RIGHT
 		basis.origin = item.screen if pass_id==0 else item.screen-_pan
 		if _halls and item.building and pass_id==2:
 			basis.origin += basis.basis_xform(Vector2(Halls.ANCHOR)-Vector2(Halls.SLOT)*.5)
 		_instance(mm,index,basis,item.art,item.tint)
 		index += 1
-		for leaf in item.art.parts:
-			var tint: Color = item.tint
-			var phase: float = item.wave + leaf.center.x*signf(item.scale.x)*.037 + leaf.center.y*.011
-			tint.r = .35 if item.flip else .65
-			tint.g = fposmod(phase/TAU,1.)
-			_instance(mm,index,basis,leaf,tint)
-			index += 1
+		if not item.art.parts.is_empty():
+			if not item.has("crown"): item.crown = Crown.new(item)
+			var crown: Crown = item.crown
+			index = crown.project(mm,index,basis,item.tint)
 
 
 static func _instance(mm: MultiMesh, index: int, basis: Transform2D, art: Dictionary, tint: Color) -> void:

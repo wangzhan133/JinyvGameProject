@@ -30,6 +30,8 @@ func _initialize() -> void:
 		var b := Clock.conditions(start + 0.001)
 		_check(a.distance_to(b) < 0.001, "天气连续过渡 %d" % slot)
 	_check(Clock.conditions(900).y == 1 and Clock.conditions(540).x == 0, "晴雨分明")
+	_check(Clock.sheen(960.,1.)==1. and Clock.sheen(1080.,0.)>0. and Clock.sheen(1140.,0.)==0.,
+		"雨停后石面有余光，随后干燥")
 	sky.local_minutes = Clock.CYCLE - 3
 	sky.advance(2)
 	_check(sky.minutes == 0 and sky.next_hour(6) == 360, "跨日循环")
@@ -64,6 +66,19 @@ func _initialize() -> void:
 	await process_frame
 	_check(visual.visible and visual._night > 0.99 and visual._rain > 0.99, "皇城雨夜")
 	if DisplayServer.get_name() != "headless":
+		var stage := root.get_node("PixelStage")
+		var before: Vector3 = stage._scenery.sunlight
+		_check(before.z<.2 and visual.sheen>.99, "休息和读档后立即显示雨夜的弱月影")
+		sky.remote_minutes = 540.
+		await process_frame
+		await process_frame
+		_check(stage._scenery.sunlight.z>.99 and visual.sheen==0. and visual._night==0.,
+			"客机使用房主晴天九点的光影")
+		sky.remote_minutes = -1.
+		await process_frame
+		await process_frame
+		_check(stage._scenery.sunlight.distance_to(before)<.01 and visual.sheen>.99,
+			"退出房间恢复本地天时和湿地")
 		var night := await _brightness()
 		sky.local_minutes = 540
 		var day := await _brightness()

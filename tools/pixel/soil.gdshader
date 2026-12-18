@@ -163,6 +163,12 @@ void fragment() {
 	}
 	if(on_bridge(p)) col = deck(p);
 	else if(zone == 0 && p.x>bridge.x && p.x<bridge.z && p.y>=bridge.w && p.y<bridge.w+6.) col *= .61;
+	// 湿石和木桥的细反光固定在铺装上。仅改变干地底色，不扩张积水、波纹或脚步区域。
+	if(wet_stone>.001 && ((zone==1 && data.b>.5) || on_bridge(p))) {
+		float sheen = field(p*vec2(1.62,14.4))*.74+mass*.26;
+		float gleam = step(.622,sheen)*.054+step(.708,sheen)*.095;
+		col = mix(col,col*vec3(.82,.89,.96)+vec3(.79,.91,1.)*gleam,wet_stone);
+	}
 	if(snow_cover>0.) {
 		vec3 snow = grain(p,vec2(1.))*(.92+floor(mass*4.)*.04);
 		float glaze = snow_mask(p);

@@ -1,12 +1,31 @@
 shader_type canvas_item;
-render_mode unshaded;
+render_mode unshaded, blend_disabled;
 #include "res://tools/pixel/surface.gdshaderinc"
 
 // 反射物、天空与独立波纹场。底色从画完干地的屏幕拷贝采样。
 uniform sampler2D dry_view : hint_screen_texture, filter_nearest, repeat_disable;
 uniform sampler2D mirror_view : source_color, filter_nearest, repeat_disable;
 uniform sampler2D wave_view : filter_linear, repeat_disable;
+uniform vec4 reflections[32]; // xy 为水线下的灯芯，z 画幅半径，w 有符号的暖/冷强度。
+uniform int light_count;
+uniform vec2 reflected_span = vec2(.22,.58); // 横向收窄，纵向沿倒影拉长，相对于正面灯池。
+uniform float reflected_limit = .87;
 uniform int debug_layer;
+
+// 仅在实际水域、雨洼计算。与镜面读同一个波纹偏移，横纹绑定到水面，不用帧噪声。
+vec3 reflected_light(vec2 pixel,float ripple) {
+	vec2 amount = vec2(0.);
+	for(int i=0;i<32;i++) {
+		if(i>=light_count) break;
+		vec4 l = reflections[i];
+		vec2 d = (pixel-l.xy)/(l.z*reflected_span);
+		float falloff = max(0.,1.-dot(d,d));
+		float core = max(0.,1.-dot(d,d)*4.);
+		amount += vec2(max(l.w,0.),max(-l.w,0.))*(.58*falloff*falloff+.46*core);
+	}
+	vec3 tint = vec3(1.,.59,.18)*amount.x+vec3(.21,.81,1.)*amount.y;
+	return min(vec3(reflected_limit),tint*(.52+.18*floor(ripple*4.)));
+}
 
 float caustic(vec2 p) {
 	float a = field(p*5.4+vec2(clock*5.1,clock*3.2));
@@ -148,6 +167,13 @@ void fragment() {
 			col += vec3(.25,.33,.37)*glint*(1.-.83*clouds)*(1.-.87*night);
 		}
 		col += vec3(.69,.90,.94)*wave.r*.62*max(wet,puddle);
-		COLOR = vec4(col,1.);
+		float mask = max(wet,max(puddle,edge));
+		if(light_count>0 && mask>.01) {
+			float ripple = field(p*vec2(1.1,16.)+vec2(clock*2.,clock*4.));
+			vec3 gleam = reflected_light(uv*vec2(640.,360.),ripple);
+			col += gleam*mix(.26+.24*strength,.96,wet)*mask*(1.-col*.61);
+		}
+		// 水体 A=.5，岸上 A=1。主画面据此阻止同一盏灯再次照在倒影上。
+		COLOR = vec4(col,1.-.5*mask);
 	}
 }

@@ -18,6 +18,8 @@ var sun := SubViewport.new()
 var mirror := SubViewport.new()
 var _shader := ShaderMaterial.new()
 var _reflected := ShaderMaterial.new()
+var _shadow := ShaderMaterial.new()
+var _sunlight := Vector3.INF
 var _last := Vector3.INF
 
 
@@ -67,11 +69,10 @@ func _ready() -> void:
 		var model := Model.new()
 		_mesh = model.build()
 		lamps = model.lamp_sets
-	# 从固定日照方向取一次最高点，屋檐下的自遮挡与地面投影共用它。
+	# 日照方向只由天时决定，屋檐自遮挡和地面投影共用同一张高度图。
 	_layer(sun, "RoofShadow")
-	var shadow := ShaderMaterial.new()
-	_set_view(sun,shadow)
-	shadow.set_shader_parameter("sun_view",true)
+	_set_view(sun,_shadow)
+	_shadow.set_shader_parameter("sun_view",true)
 	# 从水面下方再看一次屋架，让倒影里的檐底、廊柱和台阶仍对准陆地。
 	_layer(mirror, "WaterReflection")
 	_set_view(mirror,_reflected)
@@ -124,17 +125,30 @@ static func tile(index: int) -> Dictionary:
 	return {"uv":Color(p.x,p.y,SLOT.x,SLOT.y),"parts":[],"anchor":Vector2(ANCHOR),"size":Vector2(SLOT)}
 
 
-func project(bearing: float,cover: float,evening: float) -> void:
+func project(bearing: float,cover: float,evening: float,light: Vector3) -> void:
 	var state := Vector3(bearing,snappedf(cover,.02),snappedf(evening,.025))
-	if _last == state:
+	if _last == state and _sunlight==light:
 		return
+	# 用同一世界斜率投三个面。平移、缩放、转镜和单纯的强度变化不重画高度图。
+	if _sunlight.x!=light.x or _sunlight.y!=light.y:
+		var source := Vector3(light.x,light.y,1.)
+		_shadow.set_shader_parameter("SUN",source)
+		_shader.set_shader_parameter("SUN",source)
+		_reflected.set_shader_parameter("SUN",source)
+		sun.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_sunlight = light
 	_last = state
 	var direction := Vector2.from_angle(bearing)*sqrt(2.)
 	if direction.abs().is_equal_approx(Vector2.ONE):
 		direction = direction.round()
-	for layer: ShaderMaterial in [_shader, _reflected]:
-		layer.set_shader_parameter("direction",direction)
-		layer.set_shader_parameter("snow",state.y)
-		layer.set_shader_parameter("evening",state.z)
+	_illuminate(_shader,direction)
+	_illuminate(_reflected,direction)
 	mirror.render_target_update_mode = SubViewport.UPDATE_ONCE
 	render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _illuminate(layer: ShaderMaterial,direction: Vector2) -> void:
+	layer.set_shader_parameter("direction",direction)
+	layer.set_shader_parameter("snow",_last.y)
+	layer.set_shader_parameter("evening",_last.z)
+	layer.set_shader_parameter("direct",_sunlight.z)

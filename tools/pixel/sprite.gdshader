@@ -9,6 +9,7 @@ uniform float snow_cover;
 uniform float wind;
 uniform float clock;
 uniform int pass_id;
+uniform float direct = 1.; // 天气与天时衰减，仍由同一批脚点投影。
 uniform bool garden = false;
 uniform vec2 plot_anchor;
 uniform vec2 traveler;
@@ -53,8 +54,8 @@ void fragment() {
 	} else c=texture(TEXTURE,u);
 	if(c.a<.02) discard;
 	if (pass_id==2) {
-		float shade = style.r>.2 && style.r<.8 ? .14 : .235;
-		c = vec4(.035,.078,.119,garden ? shade*.76 : shade);
+		float shade = style.r>.2 && style.r<.8 ? .115 : .265;
+		c = vec4(.035,.078,.135,shade*direct*(garden ? .76 : 1.));
 	} else {
 		if (style.r>.2 && style.r<.8) {
 			// 叶底偏蓝，叶缘才接受暖光。积雪在这层材质之后覆盖。
@@ -88,7 +89,8 @@ void fragment() {
 			float opacity = mix(style.a,1.,floor(mask*6.+.5)/6.);
 			if (style.b>.5) {
 				float open = smoothstep(.48,1.,length((px-focus_target)/(vec2(32.,46.)*magnification)));
-				opacity = min(opacity,mix(.19,1.,floor(open*6.+.5)/6.));
+				// 树冠下的锁定精灵也要能看见受击闪白和身体轮廓。
+				opacity = min(opacity,mix(building ? .19 : .065,1.,floor(open*6.+.5)/6.));
 			}
 			c.a *= opacity;
 		}

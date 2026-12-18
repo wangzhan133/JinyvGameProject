@@ -1,11 +1,18 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform int zone;
+uniform int columns = 120;
+uniform float tile = 16.; // 格心间距，世界单位。
+uniform vec2 east;
+uniform vec2 south;
+uniform vec3 key_light; // xy 为转镜后的地面光向 / √2，z 为天时、天气衰减。
 varying flat vec4 cell;
 
 void vertex() {
 	UV.y = 1. - UV.y;
 	cell = INSTANCE_CUSTOM;
+	vec2 center = (vec2(float(INSTANCE_ID%columns),float(INSTANCE_ID/columns))+.5)*tile;
+	VERTEX += round(east*center.x+south*center.y);
 }
 
 void fragment() {
@@ -17,7 +24,9 @@ void fragment() {
 	if(cell.a>.64 && cell.b>.5) {
 		tone = vec4(vec3(.29,.41,.45),.07*cell.r);
 		if(edge>7.27) {
-			tone = (v.y<8.) ? vec4(.22,.27,.29,.26) : vec4(.96,.88,.69,.22);
+			float face = dot(sign(v-vec2(16.,8.)),key_light.xy);
+			tone = mix(vec4(.22,.27,.29,.26),vec4(.96,.88,.69,.22),.5+.5*face);
+			tone.a *= .32+.68*key_light.z;
 		}
 		if(zone==3 && abs(edge-4.)<.45 && cell.r>.81) {
 			tone = vec4(.23,.76,.69,.42);

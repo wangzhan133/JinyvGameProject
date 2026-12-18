@@ -35,7 +35,7 @@ var deck := Rect2()
 var _home: Node
 var _tiles: MultiMeshInstance2D
 var _last_angle := INF
-var _centers := PackedVector2Array()
+var _last_sun := Vector3.INF
 
 
 func _init(area: String, scene: Node) -> void:
@@ -320,21 +320,23 @@ static func puddle_at(point: Vector2, rain: float) -> bool:
 
 func make_tiles(parent: Node) -> void:
 	if zone!="city": return
-	# 自制菱形 TileMap 用同一块 QuadMesh 和定长印花，转向时只重算格心。
+	# 铺装高光和格心共用一组朝向。静态格序上传一次，转镜时不再逐个回写 11520 个实例。
 	var tile := QuadMesh.new()
 	tile.size = Vector2(32,16)
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_2D
 	batch.use_custom_data = true
 	batch.mesh = tile
-	for y in size.y/TILE:
-		for x in size.x/TILE:
-			_centers.append(Vector2(x*TILE+8,y*TILE+8))
-	batch.instance_count = _centers.size()
+	var columns := size.x/TILE
+	batch.instance_count = columns*(size.y/TILE)
+	var extent := ceilf(Vector2(size).length()*Lens.SCALE)+TILE
+	batch.custom_aabb = AABB(Vector3(-extent,-extent,-1),Vector3(extent*2.,extent*2.,2))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4984
-	for i in _centers.size():
-		var data := grid.get_pixelv(Vector2i(_centers[i])/SAMPLE)
+	for i in batch.instance_count:
+		var center := Vector2i(i%columns,i/columns)*TILE+Vector2i.ONE*(TILE/2)
+		var data := grid.get_pixelv(center/SAMPLE)
+		batch.set_instance_transform_2d(i,Transform2D.IDENTITY)
 		batch.set_instance_custom_data(i,Color(rng.randf(),data.g,data.b,data.r))
 	_tiles = MultiMeshInstance2D.new()
 	_tiles.name = "LogicalDiamonds"
@@ -342,11 +344,13 @@ func make_tiles(parent: Node) -> void:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://tools/pixel/diamonds.gdshader")
 	m.set_shader_parameter("zone",ZONES.find(zone))
+	m.set_shader_parameter("columns",columns)
+	m.set_shader_parameter("tile",float(TILE))
 	_tiles.material = m
 	parent.add_child(_tiles)
 
 
-func project(lens) -> void:
+func project(lens,source: Vector3) -> void:
 	if window:
 		window.project(lens.focus,lens.zoom)
 		return
@@ -354,9 +358,15 @@ func project(lens) -> void:
 	var t: Transform2D = lens.world_to_view
 	_tiles.position = t.origin.round()
 	_tiles.scale = Vector2.ONE * lens.zoom
-	if is_equal_approx(lens.bearing,_last_angle):
-		return
-	_last_angle = lens.bearing
-	for i in _centers.size():
-		var center := (t.basis_xform(_centers[i]) / float(lens.zoom)).round()
-		_tiles.multimesh.set_instance_transform_2d(i,Transform2D(0,center))
+	var rotated := not is_equal_approx(lens.bearing,_last_angle)
+	if rotated:
+		_last_angle = lens.bearing
+		_tiles.material.set_shader_parameter("east",t.x/lens.zoom)
+		_tiles.material.set_shader_parameter("south",t.y/lens.zoom)
+	if rotated or source!=_last_sun:
+		_last_sun = source
+		# 在未压缩的地面上计算迎光棱，格心仍按原镜头的俯角显示。
+		var ray := t.basis_xform(Vector2(source.x,source.y))
+		ray.y /= Lens.PITCH
+		ray = ray.normalized()/Lens.SCALE
+		_tiles.material.set_shader_parameter("key_light",Vector3(ray.x,ray.y,source.z))

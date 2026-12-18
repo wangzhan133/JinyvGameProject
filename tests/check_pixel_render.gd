@@ -386,6 +386,15 @@ func _passes(land: Ground) -> void:
 	_check(crests>=30 and normals>=10,"落雨视口存在波峰和不同法向")
 	var day := mirror.get_texture().get_image()
 	var terrain := surface.get_texture().get_image()
+	var reflection_pixels := 0
+	var solid_pixels := 0
+	for y in range(0,terrain.get_height(),4):
+		for x in range(0,terrain.get_width(),4):
+			var alpha := terrain.get_pixel(x,y).a
+			reflection_pixels+=int(absf(alpha-.5)<.01)
+			solid_pixels+=int(alpha>.99)
+	_check(reflection_pixels>100 and solid_pixels>100,"地表 A 通道区分水域和干地，保留正面物件的独立受光")
+	_check(stage._scenery._bodies.multimesh.visible_instance_count>=1,"脚点投影已加入地表批次")
 	gs.sky.local_minutes = 2800.
 	for i in 6:
 		await process_frame

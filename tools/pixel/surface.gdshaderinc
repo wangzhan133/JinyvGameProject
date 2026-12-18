@@ -18,6 +18,7 @@ uniform float night;
 uniform float dusk;
 uniform float clouds;
 uniform float rain;
+uniform float wet_stone; // 0 干燥，1 雨中。退雨反光与雨洼遮罩分开。
 uniform float snow_cover;
 uniform float waterline;
 uniform float wind;

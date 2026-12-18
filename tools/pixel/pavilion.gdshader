@@ -17,7 +17,9 @@ uniform bool sun_view = false;
 uniform bool reflected = false;
 uniform sampler2D sun_map : filter_nearest, repeat_disable;
 uniform float sun_scale;
-const vec3 SUN = vec3(-.365,.51,1.);
+// 复用原有屋架高度图。xy 为世界平面斜率，z 固定为单位高度。
+uniform vec3 SUN = vec3(0.,.26,1.);
+uniform float direct = 1.;
 varying vec3 world;
 varying vec2 shadow_px;
 varying flat vec3 wall_normal;
@@ -66,7 +68,7 @@ void fragment() {
 	} else {
 	vec3 n = normalize(wall_normal);
 	float sun = dot(n,normalize(SUN));
-	float light = .81 + .38*floor(sun*7.+.5)/7.;
+	float light = mix(.97,.81 + .38*floor(sun*7.+.5)/7.,direct);
 	vec3 c = COLOR.rgb;
 	float emission = 0.;
 	int k = int(kind);
@@ -174,7 +176,7 @@ void fragment() {
 		if(flake<clamp((snow-.03)*1.2-(1.-n.z)*.42,0.,1.))
 			c=mix(c,vec3(.78,.87,.93),k==1 ? .78 : .90);
 	}
-	vec3 lit=c*light*mix(vec3(1.),vec3(.63,.68,.79),block*(1.-evening*.38));
+	vec3 lit=c*light*mix(vec3(1.),vec3(.63,.68,.79),block*direct);
 	ALBEDO=clamp(mix(lit,c,emission),vec3(0.),vec3(1.));
 	}
 }

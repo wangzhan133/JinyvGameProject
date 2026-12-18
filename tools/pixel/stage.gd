@@ -94,7 +94,7 @@ func _watch() -> void:
 		soil.set_shader_parameter("lot_size",float(Ground.Yard.CELL))
 	_ground.make_tiles(terrain)
 	_scenery = Batches.new(_frame,_ground,_current,mirror,terrain)
-	var water := _pass(terrain,"water",preload("res://tools/riverbank.gdshader"))
+	var water := _pass(terrain,"water",preload("res://tools/riverbank.gdshader"),1)
 	water.set_shader_parameter("mirror_view",mirror.get_texture())
 	water.set_shader_parameter("wave_view",waves.get_texture())
 	var base := Sprite2D.new()
@@ -124,7 +124,8 @@ func _viewport(title: String) -> SubViewport:
 	var view := SubViewport.new()
 	view.name = title
 	view.size = Lens.FRAME
-	view.transparent_bg = title=="Waves"
+	# Terrain 的 A 通道在水面合成后记录反光遮罩，贴回主画面时恢复不透明。
+	view.transparent_bg = title=="Waves" or title=="Terrain"
 	view.world_2d = World2D.new()
 	view.disable_3d = true
 	view.gui_disable_input = true
@@ -280,12 +281,13 @@ func _process(dt: float) -> void:
 		return
 	_present.set_shader_parameter("pan",lens.residual)
 	_track_target(player)
-	_ground.project(lens)
+	var source: Vector3 = _scenery.daylight()
+	_ground.project(lens,source)
 	if zone=="home":
 		_shaders.soil.set_shader_parameter("placing",_current._build_mode and not GameState.bag_open)
 	var audio: Vector2 = _ground.bed_mix(lens.focus)
 	Combat.ambience(_step,audio.x,audio.y,Weather._rain,zone!="arena")
-	_scenery.project(lens,_actor_list)
+	_scenery.project(lens,_actor_list,source,_step)
 	_rain.step(_step,_actor_list,_scenery._sorted)
 	for key in _shaders:
 		var mat: ShaderMaterial = _shaders[key]
@@ -294,9 +296,22 @@ func _process(dt: float) -> void:
 		mat.set_shader_parameter("debug_layer",debug_layer)
 	var light: ShaderMaterial = _shaders.sky_light
 	light.set_shader_parameter("traveler",_scenery._player_feet-Vector2(0,38)*lens.zoom)
-	light.set_shader_parameter("light_count",_scenery.lights.size())
-	if not _scenery.lights.is_empty():
-		light.set_shader_parameter("lights",_scenery.lights)
+	light.set_shader_parameter("focus_target",_scenery._target_feet-Vector2(0,14)*lens.zoom)
+	var pet := _current.get_node_or_null("Pet") as Node2D
+	var ally := Vector2(-1000,-1000)
+	if pet and pet.is_visible_in_tree():
+		var at := pet.global_position+Ground.Capital.FEET
+		ally = Ground.Capital.project_feet(lens,at) if zone=="city" else lens.project(at)
+		ally.y -= 14.*lens.zoom
+	light.set_shader_parameter("companion",ally)
+	var lamps: Batches.Lamps = _scenery.lamps
+	if lamps.changed:
+		var count := lamps.lights.size() if lamps.enabled else 0
+		light.set_shader_parameter("light_count",count)
+		_shaders.water.set_shader_parameter("light_count",count)
+		if count>0:
+			light.set_shader_parameter("lights",lamps.lights)
+			_shaders.water.set_shader_parameter("reflections",lamps.reflections)
 
 
 func _track_target(player: Node2D) -> void:

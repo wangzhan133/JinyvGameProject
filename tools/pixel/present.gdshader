@@ -6,4 +6,5 @@ uniform vec2 pan;
 void fragment() {
 	vec2 uv = UV - pan * TEXTURE_PIXEL_SIZE;
 	COLOR = texture(TEXTURE, clamp(uv, .5 * TEXTURE_PIXEL_SIZE, 1. - .5 * TEXTURE_PIXEL_SIZE));
+	COLOR.a = 1.; // Terrain.a 仅供光照区分反光面，不是场景透明度。
 }
