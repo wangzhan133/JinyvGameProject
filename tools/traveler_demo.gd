@@ -13,21 +13,23 @@ const GOLD := Color("eed39c")
 const PAPER := Color("e5e1d7")
 const RULE := Color("c4beb0")
 const DIRECTIONS := {"S":"南", "SE":"东南", "E":"东", "NE":"东北", "N":"北", "NW":"西北", "W":"西", "SW":"西南"}
-const WEAPONS := {"twin_lance":"双月长枪", "wood_bow":"木弓", "tide_sword":"潮汐短剑"}
-# 装备、镜头题名、顺序、时长倍率、停留帧数。短促的转向和连段放慢以便逐帧审阅。
+const WEAPONS := {"twin_lance":"双月长枪", "wood_bow":"木弓", "tide_sword":"潮汐短剑", "none":"徒手"}
+# 装备、镜头题名、顺序、时长倍率、停留帧数、最终朝向。短促动作放慢以便逐帧审阅。
 const REEL := [
-	["twin_lance", "待机", ["idle"], 1., 0],
-	["twin_lance", "行走", ["start", "walk", "walk", "stop"], 1., 0],
-	["twin_lance", "奔跑", ["launch", "run", "run", "run"], 1., 0],
-	["twin_lance", "急停", ["brake"], 1.4, 5],
-	["twin_lance", "转身", ["launch", "run", "turn"], 1.25, 4],
-	["twin_lance", "受击", ["hurt"], 1.6, 5],
-	["twin_lance", "倒地", ["down"], 1., 9],
-	["twin_lance", "起身", ["rise"], 1.2, 6],
-	["twin_lance", "四段连击", ["cut_1", "cut_2", "cut_3", "cut_4"], 1., 6],
-	["twin_lance", "破晓", ["charge", "quick"], 1.4, 7],
-	["wood_bow", "射击与箭雨", ["shot", "shot", "volley"], 1.55, 6],
-	["tide_sword", "连击与回旋斩", ["cut_1", "cut_2", "cut_3", "cut_4", "rising_spin"], 1.25, 9],
+	["twin_lance", "待机", ["idle"], 1., 0, "SE"],
+	["twin_lance", "行走", ["start", "walk", "walk", "stop"], 1., 0, "SE"],
+	["twin_lance", "奔跑", ["launch", "run", "run", "run"], 1., 0, "E"],
+	["twin_lance", "急停", ["brake"], 1.4, 5, "E"],
+	["twin_lance", "转身", ["launch", "run", "turn", "run"], 1.25, 0, "W"],
+	["twin_lance", "闪避", ["dash", "brake"], 1.8, 3, "W"],
+	["none", "踏步与奔跑", ["walk", "launch", "run", "run", "brake"], 1., 4, "NE"],
+	["twin_lance", "受击", ["hurt"], 1.6, 5, "SE"],
+	["twin_lance", "倒地", ["down"], 1., 9, "SE"],
+	["twin_lance", "起身", ["rise"], 1.2, 6, "SE"],
+	["wood_bow", "射击与箭雨", ["shot", "shot", "volley"], 1.55, 6, "E"],
+	["tide_sword", "连击与回旋斩", ["cut_1", "cut_2", "cut_3", "cut_4", "rising_spin"], 1.25, 9, "SE"],
+	["twin_lance", "四段连击", ["cut_1", "cut_2", "cut_3", "cut_4"], 1., 6, "E"],
+	["twin_lance", "破晓", ["charge", "quick"], 1.4, 7, "E"],
 ]
 
 var ui: Script
@@ -152,8 +154,8 @@ func _read(relative: String) -> Image:
 
 func _poster() -> bool:
 	_stage(POSTER)
-	var lead := Vector2i(504, 1252)
-	_backdrop(Vector2i(1024, POSTER.y), lead, 470)
+	var lead := Vector2i(452, 1252)
+	_backdrop(Vector2i(1024, POSTER.y), lead, 428)
 	_header(POSTER.x, 160, "八向站姿")
 	ui.rect(view, Rect2(1024, 160, 2, 1280), Color("99958a"))
 	ui.rect(view, Rect2(1096, 798, 1392, 2), RULE)
@@ -168,7 +170,7 @@ func _poster() -> bool:
 			return false
 		if dir == "SE":
 			_sprite(image, lead - pivot * 11, 11)
-		var feet := Vector2i(1222 + 380 * (i % 4), 622 + 624 * (i / 4))
+		var feet := Vector2i(1260 + 356 * (i % 4), 622 + 624 * (i / 4))
 		var shade := Image.create_empty(49, 5, false, Image.FORMAT_RGBA8)
 		_oval(shade, Vector2i(24, 2), Vector2i(24, 2), Color("c6c1b6"))
 		_sprite(shade, feet - Vector2i(98, 8), 4)
@@ -189,7 +191,6 @@ func _movie() -> bool:
 	var feet := Vector2i(960, 920)
 	_backdrop(MOVIE, feet, 348)
 	_header(MOVIE.x, 124, "")
-	var direction: int = manifest.columns.find("E")
 	var actor := Sprite2D.new()
 	actor.centered = false
 	actor.region_enabled = true
@@ -200,7 +201,13 @@ func _movie() -> bool:
 		equipment_label.text = WEAPONS[scene[0]]
 		action_label.text = scene[1]
 		var names: Array = scene[2]
+		var target: int = manifest.columns.find(scene[5])
+		var turn := names.find("turn")
+		var right_foot := false
 		for i in names.size():
+			var direction := posmod(target + 4, 8) if i < turn else target
+			if names[i] != "run":
+				right_foot = names[i] == "launch"
 			var name := "%s/%s.png" % [scene[0], names[i]]
 			var sheet_info: Dictionary = manifest.sheets.get(name,{})
 			var durations: Array = sheet_info.get("durations_ms", [])
@@ -233,7 +240,8 @@ func _movie() -> bool:
 					count += int(scene[4])
 				if count <= 0:
 					continue
-				actor.region_rect = Rect2(Vector2i(direction, row) * cell, cell)
+				var frame := (row + steps / 2) % steps if right_foot and names[i] == "run" else row
+				actor.region_rect = Rect2(Vector2i(direction, frame) * cell, cell)
 				if not await _expose(count):
 					return false
 		print(scene[1], " → ", frame_index)

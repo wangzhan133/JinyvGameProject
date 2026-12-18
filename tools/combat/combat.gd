@@ -203,7 +203,8 @@ func damage_number(parent: Node, pos: Vector2, amount: float, kind: String = "en
 
 
 ## 大字提示（涨潮 / 闪避 / 宠物指令）。
-func popup_text(parent: Node, pos: Vector2, text: String, color: Color = Color(1, 1, 1), size: int = 12) -> void:
+func popup_text(parent: Node, pos: Vector2, text: String, color: Color = Color(1, 1, 1),
+		size: int = 12, skill_actor: Node2D = null) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
 	var lbl := Label.new()
@@ -216,7 +217,9 @@ func popup_text(parent: Node, pos: Vector2, text: String, color: Color = Color(1
 	lbl.add_theme_constant_override("outline_size", 4)
 	lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.08, 0.95))
 	lbl.add_theme_color_override("font_color", color)
-	var pin := feedback(parent,pos,lbl,55.)
+	var pin := feedback(parent,pos,lbl,0. if skill_actor else 55.)
+	if skill_actor:
+		pin.set_meta("skill_actor", weakref(skill_actor))
 	var tw := pin.create_tween()
 	tw.tween_property(lbl, "position:y", lbl.position.y - 22.0, 0.7) \
 		.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)

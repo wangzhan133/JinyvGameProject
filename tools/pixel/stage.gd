@@ -424,9 +424,28 @@ func _actors() -> void:
 	for pivot in get_tree().get_nodes_in_group("upright_text"):
 		if pivot.get_viewport()==get_viewport():
 			var anchor: Vector2 = pivot.get_meta("anchor")
+			var at := lens.project(anchor)
+			if pivot.has_meta("skill_actor"):
+				var subject: Node2D = pivot.get_meta("skill_actor").get_ref()
+				if not is_instance_valid(subject):
+					pivot.hide()
+					continue
+				at = _skill_label(lens.project(subject.visual_position()+Shot.FEET), pivot.get_child(0))
 			var t := inverse
-			t.origin = lens.unproject(lens.project(anchor))
+			t.origin = lens.unproject(at)
 			pivot.global_transform = t
+
+
+# 战技名跟随脚点并预留发髻和上飘空间。画面上缘太近时放到肩外。
+func _skill_label(feet: Vector2, label: Label) -> Vector2:
+	var at := feet - Vector2(0, 90. * lens.zoom + label.size.y + 5.)
+	var ceiling := 28. + maxf(0.,label.scale.y - 1.) * label.size.y
+	if at.y < ceiling:
+		var margin := label.size.x * label.scale.x * .5
+		var gap := 27. * lens.zoom + margin
+		at.x += gap if feet.x < gap + margin + 4. else -gap
+		at.y = maxf(ceiling,feet.y - 68. * lens.zoom)
+	return at.round()
 
 
 func _mirror(actor: Node2D,pivot: Node2D,id: int,screen: Vector2,below: float) -> void:
@@ -476,7 +495,8 @@ func _mirror(actor: Node2D,pivot: Node2D,id: int,screen: Vector2,below: float) -
 		var original = actor.weapon_pose
 		var pose = pair.pose
 		pose.transform = original.transform
-		pose.carry(original.weapon,original.display_dir,original._column)
+		pose.carry(original.weapon,original.display_dir,original._column,original.tracking)
 		pose.set_bearing(original._bearing,original._pitch,original._scale)
 		pose.flight=original.flight
+		pose.travel=original.travel
 		pose.pose_at(original.action,original.aim,original.elapsed,original.cut)

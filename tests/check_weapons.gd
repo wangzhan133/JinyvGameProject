@@ -69,15 +69,19 @@ func _outfit() -> void:
 	_check(pose.action == pose.IDLE, "港内只展示武器")
 	for direction in 8:
 		hero._last_dir = direction
-		hero.anim.play("walk_" + hero.DIR_NAMES[direction])
-		for col in 8:
-			hero.anim.frame = col
-			hero._face_direction()
-			var view := posmod(direction + int(hero._view_offset), 8)
-			var hand: Vector2 = pose._hand(view, col)
-			var forward := Vector2.from_angle(pose._rest_angle(hand))
-			_check(pose.display_dir == view and pose._column == col and hand.x * forward.x > 0,
-				"步行握点与内侧弓弦 %d/%d" % [direction, col])
+		for clip in ["walk", "run"]:
+			var frames: Array = hero.stride.CLIPS[clip]
+			hero.anim.play(clip + "_" + hero.DIR_NAMES[direction])
+			for frame in frames.size():
+				hero.anim.frame = frame
+				hero._face_direction()
+				var view := posmod(direction + int(hero._view_offset), 8)
+				var hand: Vector2 = pose._hand(view, frames[frame])
+				var forward := Vector2.from_angle(pose._rest_angle(hand))
+				var side := -1. if view >= 4 else 1.
+				_check(pose.display_dir == view and pose._column == frames[frame]
+					and hand.x * forward.x > 0 and hand.x * side > 0.,
+					"握点与内侧弓弦 %s %d/%d" % [clip, direction, frame])
 	var bag := current_scene.get_node("Bag")
 	_key(KEY_TAB, true)
 	_key(KEY_TAB, false)
@@ -232,7 +236,7 @@ func _moving_attacks() -> void:
 	hero.external_move = Vector2.ZERO
 
 
-# 图形模式下从透明视口直接检查成像，避免场景地面掩盖缺口。每列一个朝向，每行一个步行帧。
+# 图形模式下从透明视口直接检查成像，避免场景地面掩盖缺口。每列一个朝向，分批读完整走跑周期。
 func _render_attacks() -> void:
 	var view := SubViewport.new()
 	view.transparent_bg = true
@@ -244,20 +248,32 @@ func _render_attacks() -> void:
 		sample.position = Vector2(128 + (i % 8) * 256, 172 + floori(i / 8.0) * 256)
 		sample.scale = Vector2.ONE * 2
 		view.add_child(sample)
-	for item in ["wood_bow", "tide_sword", "none"]:
+	var cycle: Array = hero.stride.CLIPS.walk + hero.stride.CLIPS.run
+	for item in ["wood_bow", "tide_sword", "twin_lance", "none"]:
 		for kind in [pose.BASIC, pose.SPECIAL]:
-			for sample in view.get_children():
-				var i: int = sample.get_index()
-				sample.carry(item, 2, floori(i / 8.0))
-				sample.pose_at(kind, hero._dir_vec(i % 8), 0)
-			for phase in [0.0, 0.3, 0.55, 0.85]:
+			for first in range(0, cycle.size(), 8):
 				for sample in view.get_children():
-					sample.pose_at(kind, sample.aim, phase * sample.duration())
-				await RenderingServer.frame_post_draw
-				var image := view.get_texture().get_image()
-				for sample in view.get_children():
-					_check(_body_intact(image, Vector2i(sample.position)), "移动攻击衣摆 %s/%d/%s/%d" %
-						[item, kind, phase, sample.get_index()])
+					var i: int = sample.get_index()
+					var f := first + i / 8
+					sample.visible = f < cycle.size()
+					if not sample.visible: continue
+					# 破晓的枪芒较长，投影到单个测试格内，避免覆盖相邻角色。
+					if item == "twin_lance":
+						sample.set_bearing(0., .5, .72)
+					else:
+						sample.set_bearing(INF)
+					sample.travel = hero._dir_vec((i + 2) % 8)
+					sample.carry(item, (i + 2) % 8, cycle[f], true)
+					sample.pose_at(kind, hero._dir_vec(i % 8), 0)
+				for phase in [0.0, 0.3, 0.55, 0.85]:
+					for sample in view.get_children():
+						sample.pose_at(kind, sample.aim, phase * sample.duration())
+					await RenderingServer.frame_post_draw
+					var image := view.get_texture().get_image()
+					for sample in view.get_children():
+						if not sample.visible: continue
+						_check(_body_intact(image, Vector2i(sample.position)), "移动攻击衣摆 %s/%d/%s/%d/%d" %
+							[item, kind, phase, first, sample.get_index()])
 	view.queue_free()
 
 

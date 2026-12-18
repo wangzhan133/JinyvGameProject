@@ -153,20 +153,23 @@ func _set_player_sprite() -> void:
 
 
 var _view_offset := 0
-var _locked_view_dir := -1
+var _projected_dir := -1
 
 
 func update_bearing(angle: float, pitch := .5, factor := 1.) -> void:
 	weapon_pose.set_bearing(angle,pitch,factor)
 	var step := posmod(-roundi(angle / (PI * 0.25)),8)
-	# 等距投影压缩纵轴。锁定时先投影朝向，再选身体和武器共用的八向格。
-	if locked_enemy and not anim.animation.begins_with("dash_") and not facing_vec.is_zero_approx():
-		var look := weapon_pose.screen_direction(facing_vec)
-		if _locked_view_dir < 0 or look.dot(_dir_vec(_locked_view_dir)) < cos(PI/8.+.045):
-			_locked_view_dir = weapon_pose.facing_index(look)
-		step = posmod(_locked_view_dir-_last_dir,8)
+	# 等距投影压缩纵轴。按屏幕上的行进和锁定方向选八向格，转身时沿弧线换向。
+	var heading := _dash_dir if anim.animation.begins_with("dash_") else facing_vec
+	# 停步后仍使用最后的精确方向。脚本直接指定八向格时优先尊重该方向。
+	if heading.dot(_dir_vec(_last_dir)) >= cos(PI / 8. + .05):
+		var look := weapon_pose.screen_direction(heading)
+		if _projected_dir < 0 or look.dot(_dir_vec(_projected_dir)) < cos(PI/8.+.045):
+			_projected_dir = weapon_pose.facing_index(look)
+		step = posmod(_projected_dir-_last_dir,8)
 	else:
-		_locked_view_dir = -1
+		_projected_dir = -1
+	step = posmod(step + Art.Stride.turn_offset(_sprite_column()),8)
 	if step == _view_offset:
 		return
 	_view_offset = step
@@ -186,7 +189,7 @@ func _refresh_frames() -> void:
 func _face_direction() -> void:
 	var direction := posmod(_last_dir+_view_offset,8)
 	anim.flip_h = direction > 4
-	weapon_pose.carry(inventory.equipped_weapon, direction, _sprite_column())
+	weapon_pose.carry(inventory.equipped_weapon, direction, _sprite_column(), is_instance_valid(locked_enemy))
 
 
 func _sprite_column() -> int:
@@ -202,11 +205,15 @@ func show_motion(clip: String, at := -1.0) -> void:
 	var name := StringName(clip + "_" + DIR_NAMES[_last_dir])
 	if anim.animation != name:
 		var same := anim.animation.begins_with(clip + "_")
+		var launched := anim.animation.begins_with("launch_") and clip == "run"
 		var frame := anim.frame
 		var progress := anim.frame_progress
 		anim.play(name)
 		if same:
 			anim.set_frame_and_progress(frame, progress)
+		elif launched:
+			# 起跑末格由右脚向前接地，从同一条腿的着地格继续。
+			anim.set_frame_and_progress(Art.Stride.CLIPS.run.size() / 2, 0.)
 	if at >= 0.:
 		var last := anim.sprite_frames.get_frame_count(name) - 1
 		anim.set_frame_and_progress(mini(floori(at), last), minf(1., at - mini(floori(at), last)))
@@ -498,8 +505,9 @@ func _move_and_face(input: Vector2, delta: float, blocked: bool) -> void:
 			_dir8(facing_vec)
 	# 撞墙停步，沿墙滑动或加速时按实际速度调整腿部循环，不改变攻击和闪避时序。
 	var walking := input if velocity.length_squared()>.25 else Vector2.ZERO
-	var clip := stride.step(delta, walking, flood_t > 0., locked_enemy != null)
+	var clip := stride.step(delta, walking, flood_t > 0., locked_enemy != null, velocity.length())
 	anim.speed_scale = Art.Stride.rate(clip,velocity,facing_vec)
+	weapon_pose.travel = velocity.normalized() * signf(anim.speed_scale)
 	show_motion(clip)
 
 
@@ -811,7 +819,7 @@ func _advance_attack(delta: float) -> void:
 	if special:
 		Combat.shake(_camera(), 2.5, 0.12)
 		Combat.popup_text(get_parent(), global_position,
-			GameState.WEAPONS.get(weapon_pose.weapon, {"skill":"回旋斩"}).skill, Color(0.95, 0.9, 0.6), 12)
+			GameState.WEAPONS.get(weapon_pose.weapon, {"skill":"回旋斩"}).skill, Color(0.95, 0.9, 0.6), 12, self)
 	if bow:
 		if special:
 			for i in range(-2, 3):

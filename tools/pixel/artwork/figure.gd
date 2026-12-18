@@ -80,7 +80,7 @@ func render(direction: int, phase: int, variant: int) -> Image:
 	waist = _joint(4)
 	shoulder = _joint(2)
 	head = _joint(0)
-	grip = Vector2i(Rig.ORIGIN + Rig.hand(direction, phase))
+	grip = Vector2i(Rig.ORIGIN + Rig.merchant_hand(direction, phase))
 	if phase >= 61:
 		_fallen()
 		return image

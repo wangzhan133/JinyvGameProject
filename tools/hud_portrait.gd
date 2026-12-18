@@ -2,7 +2,7 @@ extends Panel
 ## 头像取自新版图鉴的静止帧，不随角色转向、动作或镜头缩放而变化。
 const Art := preload("res://tools/tide_art.gd")
 const UI := preload("res://tools/harbor_ui.gd")
-const HERO := Rect2(58, 23, 28, 28)
+const HERO := Rect2(56, 17, 32, 34)
 # 每个形态的裁框相对自己的画格，保留耳朵、王冠、触角等特征。
 const FACES := {
 	"watercat": [Rect2(0, 1, 20, 20), Rect2(1, 5, 22, 22), Rect2(2, 8, 26, 26)],

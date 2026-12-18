@@ -111,10 +111,11 @@ func _render(item: String, name: String, action := 0, cut := 0) -> void:
 		var sprite := sample.get_child(0) as Sprite2D
 		var pose := sample.get_child(1) as Node2D
 		var phase: int = phases[f] if body else Stride.STILL
+		var shown := posmod(dir + Stride.turn_offset(phase), 8)
 		sprite.visible = body
-		sprite.flip_h = dir > 4
-		sprite.texture = Art.hero_frame(mini(dir, 8 - dir), phase, int(item == "twin_lance"))
-		pose.carry(item, dir, phase)
+		sprite.flip_h = shown > 4
+		sprite.texture = Art.hero_frame(mini(shown, 8 - shown), phase, int(item == "twin_lance"))
+		pose.carry(item, shown, phase)
 		var face := Vector2.from_angle((2 - dir) * PI / 4.)
 		pose.pose_at(action, face, 0., cut)
 		if body:

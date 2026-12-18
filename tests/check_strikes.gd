@@ -41,6 +41,7 @@ func _initialize() -> void:
 	root.get_node("Combat").set_volume(0)
 	root.get_node("Music").set_volume(0)
 	stage=root.get_node("PixelStage")
+	_skill_visibility()
 	_boundaries()
 	for area in ["wild","arena"]:
 		change_scene_to_file("res://scenes/"+area+".tscn")
@@ -85,6 +86,25 @@ func _pump() -> void:
 	await process_frame
 	await process_frame
 	if DisplayServer.get_name()!="headless": await RenderingServer.frame_post_draw
+
+
+func _skill_visibility() -> void:
+	var previous: float = stage.lens.zoom
+	var label := Label.new()
+	label.size = Vector2(48,18)
+	for scale in [.8,1.,1.5]:
+		label.scale = Vector2.ONE * scale
+		for zoom in Lens.ZOOM_STEPS:
+			stage.lens.zoom = zoom
+			for feet in [Vector2(320,191), Vector2(36,79), Vector2(604,79)]:
+				var at: Vector2 = stage._skill_label(feet,label)
+				var half := label.size.x * label.scale.x / 2.
+				var top := at.y - 22. + minf(0.,1.-label.scale.y)*label.size.y
+				var space: bool = at.y + label.size.y < feet.y - 87.*zoom
+				var offset: bool = absf(at.x-feet.x) >= half + 25.*zoom
+				_check((space or offset) and top >= 0., "战技名避开头部和上沿 %s/%s/%s" % [scale,zoom,feet])
+	stage.lens.zoom = previous
+	label.free()
 
 
 func _boundaries() -> void:

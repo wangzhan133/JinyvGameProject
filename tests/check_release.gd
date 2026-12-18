@@ -46,7 +46,7 @@ func _initialize() -> void:
 			"tools/world/garden.gd","tools/world/garden_walk.gd","tools/pixel/garden_gate.gd","tools/harbor_actors.gd",
 			"tools/sky_light.gdshader","tools/combat/weapon_pose.gd","assets/sound/whale.wav",
 			"tools/combat/shot.gd","tools/combat/strike_area.gd","tools/combat/strike_art.gd","tools/arrow.gd",
-			"tools/combat/targeting.gd","tools/pixel/traveler.gdshader","tools/pixel/present.gdshader",
+			"tools/combat/targeting.gd","tools/pixel/travel_pose.gd","tools/pixel/traveler.gdshader","tools/pixel/present.gdshader",
 			"assets/sound/wade_1.wav","assets/sound/wade_2.wav","assets/sound/wade_3.wav",
 			"assets/sound/puddle_1.wav","assets/sound/puddle_2.wav","assets/sound/puddle_3.wav"]:
 		_check(load("res://" + resource)!=null,"加载 "+resource)
