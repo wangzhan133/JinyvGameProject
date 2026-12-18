@@ -6,8 +6,8 @@ signal message(text: String)
 
 const PORT := 24870
 const BEACON_PORT := 24871
-# 新增可单独进出的花园地图，旧客户端没有对应场景。
-const PROTOCOL := "WhaleRealm/11"
+# 飞箭高度曲线与命中方向一并同步。旧版本没有对应的瞄准数据。
+const PROTOCOL := "WhaleRealm/12"
 const CAPACITY := 4
 const MAPS := ["city", "wild", "garden"]
 const TIMEOUT_MS := 8000
@@ -555,8 +555,13 @@ func _process(delta: float) -> void:
 			_last_buttons = buttons
 			if zone != "wild":
 				_send_profile()
-			_input_state.rpc_id(1, _generation, Vector2.ZERO if blocked else player.read_move(),
-				player._aim_dir(), buttons)
+			var ray := Vector4.ZERO
+			if not blocked and player.weapon_pose.weapon=="wood_bow":
+				ray=player.bow_input()
+			else:
+				var look: Vector2=player._aim_dir()
+				ray=Vector4(look.x,look.y,0.,0.)
+			_input_state.rpc_id(1,_generation,Vector2.ZERO if blocked else player.read_move(),ray,buttons,player.bow_click_id)
 	elif now >= _next_tick:
 		_next_tick = now + 33
 		for room in rooms.values():
@@ -578,20 +583,21 @@ func _drop(id: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
-func _input_state(generation: int, direction: Vector2, aim: Vector2, buttons: int) -> void:
+func _input_state(generation: int, direction: Vector2, ray: Vector4, buttons: int, click_id: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not hosting or _generations.get(id) != generation or _loading.has(id):
 		return
 	var room = rooms.get(locations[id])
 	if not room or not room.heroes.has(id):
 		return
-	if not direction.is_finite() or not aim.is_finite() or direction.length_squared() > 1.01 or aim.length_squared() > 1.01:
+	var aim := Vector2(ray.x,ray.y)
+	if not direction.is_finite() or not ray.is_finite() or direction.length_squared() > 1.01 or aim.length_squared() > 1.01:
 		return
 	var hero: Node = room.heroes[id]
 	hero.net_move = direction
 	hero.external_aim = aim
-	hero.net_buttons = buttons & hero.BUTTON_MASK
-	hero.net_input_time = Time.get_ticks_msec()
+	hero.net_flight=Vector2(clampf(ray.z,0.,4096.),clampf(ray.w,0.,64.))
+	hero.receive_controls(buttons,click_id)
 
 
 func send_action(action: String, point: Vector2) -> void:

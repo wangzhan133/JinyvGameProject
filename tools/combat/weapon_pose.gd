@@ -3,10 +3,13 @@ extends Node2D
 
 const Art := preload("res://tools/tide_art.gd")
 const Arrow := preload("res://tools/arrow.gd")
+const Targeting := preload("res://tools/combat/targeting.gd")
+const ArtStroke := preload("res://tools/combat/strike_art.gd")
+const Shot := preload("res://tools/combat/shot.gd")
 const IDLE := 0
 const BASIC := 1
 const SPECIAL := 2
-const CHEST := Vector2(0, -42)
+const CHEST := Shot.CHEST
 const WORLD_CHEST := Art.Traveler.WORLD_OFFSET + CHEST * Art.Traveler.WORLD_SCALE
 # 每段的首格、格数、命中格。衔接破晓时跳过蓄力三格，沿用独立的速击收势。
 const LANCE_SHOTS := [[0, 8, 2], [8, 8, 1], [16, 7, 1], [23, 8, 2], [31, 14, 8], [45, 11, 5]]
@@ -21,22 +24,32 @@ var weapon := "none"
 var action := IDLE
 var cut := 0
 var aim := Vector2.RIGHT
+var flight := Vector2.ZERO
 var elapsed := 0.0
 var display_dir := 0
 var _column := Art.Stride.STILL
-# 行囊、倒影和残影直接使用屏幕坐标，场景里的持械动作才需要投影。
+# 行囊、导出素材和残影可以直接使用屏幕坐标。场景和倒影使用同一套投影。
 var _bearing := INF
 var _pitch := .5
+var _scale := 1.
 
 
-func set_bearing(angle: float, pitch := .5) -> void:
-	if angle != _bearing or pitch != _pitch:
+func set_bearing(angle: float, pitch := .5, factor := 1.) -> void:
+	if angle != _bearing or pitch != _pitch or factor != _scale:
 		_bearing = angle
 		_pitch = pitch
+		_scale = factor
 		queue_redraw()
 
 
+func plane() -> Transform2D:
+	if _bearing==INF: return Transform2D.IDENTITY
+	var a := Vector2.from_angle(_bearing)*_scale
+	return Transform2D(Vector2(a.x,a.y*_pitch),Vector2(-a.y,a.x*_pitch),Vector2.ZERO)
+
+
 func view_aim() -> Vector2:
+	if weapon=="wood_bow": return Shot.view_dir(aim,plane(),flight)
 	return screen_direction(aim)
 
 
@@ -140,8 +153,10 @@ func _draw() -> void:
 		_lance()
 	elif weapon == "wood_bow":
 		_shoot()
+	elif weapon=="tide_sword":
+		_sabre()
 	else:
-		_swing()
+		_unarmed()
 
 
 func _hand(direction: int, column: int) -> Vector2:
@@ -158,40 +173,203 @@ func facing_index(direction: Vector2) -> int:
 	return posmod(roundi((PI * 0.5 - direction.angle()) / (PI * 0.25)), 8)
 
 
-# 连段有各自的预备、接触和回收姿态。保持重心直立，仅旋转独立的月弧和突刺光效。
+## 步幅由角色控制器推进。在原地挥击时再调出跨步姿势，肩背随重心偏移。
+func _stance(facing: int,lean: Vector2,weight: float) -> void:
+	var old := _column
+	if _column>=8 and (_column<25 or _column>30) and weight>.13:
+		_column=clampi(roundi(lerpf(2.,4.,weight)),2,4)
+		if cut%2: _column=posmod(_column+4,8)
+	elif _column>=25 and _column<=30:
+		_column=roundi((_column-25)*8./6.)%8
+	_body(facing,lean)
+	_column=old
+
+
+func _cut_height(turn: float) -> float:
+	if action==SPECIAL: return -35.+sin(turn*TAU)*4.
+	var v := turn*2.-1.
+	match cut:
+		0: return -21.+v*9.
+		1: return -22.-v*10.
+		2: return -27.+v*25.-12.*maxf(0.,-v)
+		_: return -26.-v*26.-10.*maxf(0.,v)
+
+
+func swing_half_time() -> float:
+	return .126 if action==SPECIAL else (.093 if cut>=2 else .073)
+
+
+func swing_turn() -> float:
+	var lead := swing_half_time()
+	return smoothstep(contact_time()-lead,contact_time()+lead,elapsed)
+
+
+func sweep_side() -> float:
+	return -1. if cut%2 else 1.
+
+
+func _ray_at(turn: float,sense: float) -> Vector2:
+	var angle := turn*TAU if action==SPECIAL else (turn*2.-1.)*Targeting.SWORD_HALF_ANGLE
+	return aim.rotated(angle*sense)
+
+
+func _edge_at(turn: float,sense: float) -> Vector2:
+	var edge := Targeting.reach(weapon,action==SPECIAL)
+	var offset := plane().basis_xform(_ray_at(turn,sense)*edge)
+	# 一次横扫保持同一握剑高度，回旋走略倾斜的整圆，避免剑光在后脑处折弯。
+	if action==SPECIAL:
+		offset.y=offset.y*1.48-35.
+		return offset
+	var lift := smoothstep(.32,.98,-view_aim().y)
+	var y := lerpf(_cut_height(turn),-58.+(_cut_height(turn)+25.)*.36,lift)
+	return Vector2(0,minf(y,5.))+offset
+
+
+func _sabre() -> void:
+	var look := view_aim()
+	var special := action==SPECIAL
+	var sign_x := -1. if look.x<0. else 1.
+	var sense := sweep_side()
+	var contact := contact_time()
+	var lead := swing_half_time()
+	var opening := contact-lead
+	var ending := contact+lead
+	var lifted := smoothstep(0.,opening,elapsed)
+	var turn := swing_turn()
+	var recover := smoothstep(ending,duration(),elapsed)
+	var weight := lifted*(1.-recover)
+	var press := sin(turn*PI)
+	var strong := weight*press
+	var blade := plane().basis_xform(_ray_at(turn,sense)).normalized()
+	var body_angle := turn*TAU*sense if special else (turn-.5)*.91*sense*weight
+	var body_aim := screen_direction(aim.rotated(body_angle))
+	if special: sign_x=-1. if body_aim.x<0. else 1.
+	var facing := facing_index(body_aim)
+	var lean := look*(3.2*press-1.1)*weight
+	lean.y=clampf(lean.y+weight*(1.5 if cut==3 else -1.)+strong*.9,-2.5,2.8)
+	var shoulder := CHEST+lean+Vector2(sign_x*3.5,-1.2)
+	var counter := CHEST+lean+Vector2(-sign_x*3.5,-1.)
+	var rest := _hand(facing_index(look),Art.Stride.STILL)
+	var rest_blade := Vector2(signf(rest.x),.55).normalized()
+	var contact_tip := _edge_at(turn,sense)
+	var reach := shoulder.direction_to(contact_tip)
+	var hand := shoulder+reach*clampf(shoulder.distance_to(contact_tip)*.38,9.,18.)
+	hand.y+=clampf((_cut_height(turn)+36.)*.23,-6.,5.)
+	var grip := rest.lerp(hand,weight)
+	# 收招时让刀身绕腕转回，避免刃尖直线穿过握点导致武器缩成一点。
+	var edge_angle := lerp_angle(rest_blade.angle(),hand.direction_to(contact_tip).angle(),weight)
+	var tip := grip+Vector2.from_angle(edge_angle)*lerpf(27.,hand.distance_to(contact_tip),weight)
+	var free := counter+Vector2(-sign_x*8.,12.).lerp(-blade*10.+Vector2(-sign_x*6.,4.),weight)
+	var behind := blade.y<-.45 and body_aim.y<-.18
+	var flash := 1.-smoothstep(.004,.060,absf(elapsed-contact))
+	var tint: Color = Color("ffca58") if special else [Color("4deaff"),Color("6dfcdf"),Color("56bcff"),Color("80fdeb")][cut]
+	_arm(counter,free,Vector2(-sign_x*3.,3.))
+	_fist(free)
+	if not behind: _stance(facing,lean,strong)
+	if turn>.004 and recover<.86:
+		var tips := PackedVector2Array()
+		var inside := PackedVector2Array()
+		var length := minf(turn,.56 if special else .70)
+		var fade := 1.-smoothstep(.0,.86,recover)
+		for j in 26:
+			var f := float(j)/25.
+			var part := turn-length*(1.-f)*fade
+			var p := _edge_at(part,sense)
+			var radial := plane().basis_xform(_ray_at(part,sense))
+			tips.append(p)
+			if special: radial.y*=1.48
+			inside.append(p-radial*(13. if special else 10.)*f*fade)
+		ArtStroke.wake(self,tips,inside,tint,fade)
+	_arm(shoulder,grip,Vector2(-sense*2.,2.9-strong))
+	ArtStroke.steel(self,grip,tip,flash)
+	_fist(grip)
+	if behind: _stance(facing,lean,strong)
+	if not behind or tip.y< -73.: ArtStroke.star(self,tip,flash,tint,8. if special else 6.)
+	if not special and cut==2 and turn>.6:
+		_breakers(plane().basis_xform(aim*Targeting.SWORD_REACH),(elapsed-contact-.01)/.19)
+
+
+## 长枪跨步后前手定向，后手送杆。枪头、突刺尾迹和地面通道沿同一根世界轴。
 func _lance() -> void:
+	var special := action==SPECIAL
 	var look := view_aim()
 	var facing := facing_index(look)
-	var flip := Vector2(-1 if facing > 4 else 1, 1)
-	var shot := lance_shot()
-	var f := mini(floori(elapsed * shot[1] / duration() + .00001), shot[1] - 1)
-	var index: int = shot[0] + f
-	var row := mini(facing, 8 - facing)
-	var subrow := Art.Traveler.STRIKE_ROWS.find(row)
-	var flash: bool = f == shot[2] or f == shot[2] + 1
-	if flash and look.y < -.35:
-		_lance_flash(index, look, flip)
-	draw_set_transform(Vector2.ZERO, 0, flip)
-	if f >= shot[1] - 1 or (f == 0 and index in [0,31,45]):
-		var still := Art.hero_frame(row, Art.Stride.STILL, Art.Traveler.LANCE)
-		draw_texture(still, -Art.Traveler.ORIGIN)
-	elif subrow >= 0:
-		var baked := Art.Traveler.STRIKE_START + subrow * Art.Traveler.STRIKE_COUNT + index
-		draw_texture(Art.traveler_cell(baked), -Art.Traveler.ORIGIN)
-	else:
-		draw_texture(Art.lance_frame(index), -Art.Traveler.ATTACK_ORIGIN)
-	if flash and look.y >= -.35:
-		_lance_flash(index, look, flip)
-	draw_set_transform(Vector2.ZERO)
-
-
-func _lance_flash(index: int, look: Vector2, flip: Vector2) -> void:
-	var anchor := Vector2(0, -20 if index >= 16 else -37)
-	var angle := look.angle() - (PI if flip.x < 0 else 0.)
-	draw_set_transform(anchor, angle, flip)
-	draw_texture(Art.lance_frame(index, true), -Art.Traveler.ATTACK_ORIGIN - anchor)
-	draw_set_transform(Vector2.ZERO)
-
+	var contact := contact_time()
+	var after := elapsed-contact
+	var lead := minf(contact*.74,.13 if special else .103)
+	var lift := smoothstep(0.,contact-lead,elapsed)
+	var lunge := smoothstep(contact-lead,contact,elapsed)
+	var withdraw := smoothstep(.036,.20 if not special else .23,after)
+	var recovery := smoothstep(.095,duration()-contact,after)
+	var weight := lift*(1.-recovery)
+	var thrust := lunge*(1.-withdraw)
+	var side := -1. if look.x<0. else 1.
+	var cross_side := side*(-1. if cut%2 else 1.)
+	var right := Vector2(-look.y,look.x)
+	var reach := Targeting.reach(weapon,special)
+	var ground := plane()
+	var world_forward := ground.basis_xform(aim)
+	var lateral := ground.basis_xform(Vector2(-aim.y,aim.x))
+	var edge := world_forward*reach
+	var lean := look*clampf(4.4*thrust-1.8*weight,-1.65,3.25)
+	lean.y=clampf(lean.y+1.8*weight,-2.6,2.7)
+	var chest := CHEST+lean+Vector2(0,6.)
+	var angle: float = [.49,-.51,.14,-.18][cut]
+	if special: angle=-.12
+	var wind := weight*(1.-lunge)
+	var ready := screen_direction(aim.rotated(angle*side*(1.-smoothstep(.01,.15,after)*1.48)))
+	var rest_dir := Vector2(side*.79,-.61)
+	var grip_axis := rest_dir.lerp(ready,weight).lerp(look,thrust).normalized()
+	if grip_axis.is_zero_approx(): grip_axis=look
+	var lift_y := 9. if cut==2 else (-8. if cut==3 else 0.)
+	var line := chest+right*(side*2.)+Vector2(0,lift_y*wind)
+	var hold := line-grip_axis*(6.+wind*10.)+look*(thrust*8.)
+	var idle := hold+grip_axis*clampf(world_forward.length()*38.,36.,55.)
+	var far_side := smoothstep(.29,.98,-look.y)
+	var height := lerpf(-13.,-58.,far_side)
+	var draw_tip := Vector2(0,height)+edge
+	var source := Vector2(0,-36.)
+	var at := source.lerp(draw_tip,Targeting.LANCE_REACH/reach)
+	var tip := idle.lerp(at,thrust)
+	var axis := hold.direction_to(tip)
+	var front := hold+axis*minf(18.,hold.distance_to(tip)*.43)
+	var rear := hold-axis*6.
+	var shoulder := CHEST+lean+Vector2(side*3.5,-2.)
+	var other := CHEST+lean+Vector2(-side*3.5,-2.)
+	var behind := look.y<-.32
+	var flash := lunge*(1.-smoothstep(.0,.085,absf(after)))
+	var accent := Color("ffcd65") if special else Color("6be3ff")
+	if not behind: _stance(facing,lean,thrust)
+	_arm(other,rear,Vector2(-side*4.,4.))
+	if after>=-lead and after<.15:
+		var strength := lunge*(1.-smoothstep(.024,.15,after))
+		var width := Targeting.half_width(special)
+		var extent := .48+.52*lunge
+		for flank: float in [-1.,1.]:
+			var tips := PackedVector2Array()
+			var inner := PackedVector2Array()
+			for j in 21:
+				var f := float(j)/20.
+				var u := (.18+.82*f)*extent
+				var sweep := sin(PI*f)
+				var off := width*(.88 if special else .73)*sweep*flank
+				var p := source.lerp(draw_tip,u)
+				tips.append(p+lateral*off)
+				inner.append(p+lateral*off*(.49 if special else .63))
+			ArtStroke.wake(self,tips,inner,accent,strength*(.93 if special or flank==cross_side else .51))
+		if special:
+			var begin := source.lerp(draw_tip,.44)
+			var far := source.lerp(draw_tip,extent)
+			draw_line(begin,far,Color(accent,.36*strength),5.)
+			draw_line(begin,far,Color("fff8ce",strength),1.7)
+			for s in [-1.,1.]:
+				draw_line(far,far-(draw_tip-source)*.145+lateral*width*.66*s,Color(accent,strength),1.9)
+	_arm(shoulder,front,Vector2(-side*2.,3.3))
+	ArtStroke.spear(self,rear,front,tip,special,flash,elapsed*15.)
+	_fist(rear)
+	_fist(front)
+	if behind: _stance(facing,lean,thrust)
+	if not behind or draw_tip.y< -73.: ArtStroke.star(self,draw_tip,flash,accent,8. if special else 5.)
 
 # 弓、短剑和徒手的双脚沿用当前步幅。腰带重叠六行，俯身时不会断开。
 func _body(facing: int, lean: Vector2) -> void:
@@ -270,6 +448,8 @@ func _shoot() -> void:
 	var side := -1.0 if look.x < 0 else 1.0
 	var near := CHEST + lean + Vector2(-side * 3.5, -2)
 	var far := CHEST + lean + Vector2(side * 3.5, -2)
+	if elapsed<release and raised>.35 and is_instance_valid(actor):
+		_guide(raised)
 	if look.y > -0.5:
 		_body(facing, lean)
 	_arm(far, grip, Vector2(side * 1.6, 1.6))
@@ -279,10 +459,11 @@ func _shoot() -> void:
 		draw_set_transform(nock + forward * 10, angle)
 		Arrow.paint(self, Color(Color.WHITE, smoothstep(0.25, 0.5, raised)))
 		if action == SPECIAL:
-			for i in [-1, 1]:
-				var spread: float = angle + i * 0.24
+			for i in [-2,-1,1,2]:
+				var projected := Shot.view_dir(aim.rotated(Shot.SPREAD*i),plane(),flight)
+				var spread := lerp_angle(angle,projected.angle(),raised)
 				draw_set_transform(nock + Vector2.from_angle(spread) * 10, spread)
-				Arrow.paint(self, Color(0.5, 1, 1, raised * 0.8))
+				Arrow.paint(self, Color(0.5, 1, 1, raised * .58))
 		draw_set_transform(Vector2.ZERO)
 	_fist(grip)
 	_fist(fingers)
@@ -290,126 +471,57 @@ func _shoot() -> void:
 		_body(facing, lean)
 
 
-func _swing() -> void:
+func _guide(raised: float) -> void:
+	# 中箭与四支侧箭都先在地图上分向，再投影到此刻的镜头。
+	var ground := plane()
+	var distance := minf(flight.x,Shot.REACH) if flight.x>0. else 122.
+	var count := 2 if action==SPECIAL else 0
+	for i in range(-count,count+1):
+		var reach := distance if i==0 else minf(distance,98.)
+		var ray := Shot.view_leg(aim.rotated(Shot.SPREAD*i),ground,flight,reach)
+		var forward := ray.normalized()
+		var near := 31.
+		var end := ray.length()-6.
+		var tint := Color("ffdf8c") if i==0 else Color("74eee5")
+		if end>near:
+			var a := CHEST+forward*near
+			var b := CHEST+forward*end
+			draw_dashed_line(a,b,Color("12282c",raised*.60),2.0,5.)
+			draw_dashed_line(a,b,Color(tint,raised*(.85 if i==0 else .52)),1.0,5.)
+		if i==0 and flight.x>.01 and flight.x<=Shot.REACH:
+			for j in 4:
+				var d := Vector2.from_angle(j*PI*.5)
+				draw_line(CHEST+ray+d*4.,CHEST+ray+d*8.,Color(INK,raised),2.)
+				draw_line(CHEST+ray+d*4.,CHEST+ray+d*8.,Color(tint,raised),1.)
+
+
+func _unarmed() -> void:
 	var look := view_aim()
-	var special := action == SPECIAL
-	var armed := weapon == "tide_sword"
-	var side := -1.0 if look.x < 0 else 1.0
-	var chop := armed and not special and cut == 2
-	var rising := armed and not special and cut == 3
-	var reverse := armed and (cut == 1 or rising)
-	var sense := -side if reverse else side
+	var side := signf(look.x) if not is_zero_approx(look.x) else 1.
 	var contact := contact_time()
-	var sweep_start := contact - (.105 if special else .082 if chop or rising else .065)
-	var sweep_end := contact + (.105 if special else .082 if chop or rising else .065)
-	var turn := smoothstep(sweep_start, sweep_end, elapsed)
-	var lift := smoothstep(0, sweep_start, elapsed)
-	var recover := smoothstep(sweep_end, duration(), elapsed)
-	# 横扫与回手共享转向点。下劈时手肘举高，上挑则先沉肩再向上送出。
-	var arc := 6.45 if special else 2.94 if chop else 3.18 if rising else 2.36
-	var windup := arc * .5
-	var angle := look.angle() + sense * (arc * turn - windup)
-	var blade := Vector2.from_angle(angle)
-	var spin := arc * turn - windup * lift + (TAU - arc + windup) * recover
-	var facing := facing_index(look.rotated(sense * spin) if special else look)
-	var rest := _hand(facing, Art.Stride.STILL)
-	var extend := lift * (1.0 - recover)
-	var press := sin(turn * PI)
-	var lean := look * (3.2 * press - 1.3) * extend
-	if chop or rising:
-		lean.y += (1. if chop else -1.) * (turn * 3.0 - 1.4) * extend
-		lean.y = clampf(lean.y, -2.0, 2.0)
-	var heel := Vector2.ZERO
-	if chop or rising:
-		heel.y = lerpf(-6., 4., turn) * (1. if chop else -1.)
-	elif special and cut == 1:
-		heel.y = -4. * (1. - turn)
-	elif armed and not special:
-		heel.y = 2. * (turn - .5) * sense
-	var grip := rest.lerp(CHEST + lean + heel + _reach(angle), extend)
-	var wrist := lerp_angle(Vector2(signf(rest.x), 0.55).angle(), angle, extend)
-	var arm_side := signf(rest.x)
-	var offhand := CHEST + lean - blade * (5 * extend) + Vector2(-5 * arm_side, 5)
-	_arm(CHEST + lean + Vector2(-arm_side * 3, -2), offhand, Vector2(-arm_side * 2, 1))
-	_fist(offhand)
-	var behind := blade.y < -0.55 and (special or look.y < -0.4)
-	if not behind:
-		_body(facing, lean)
-	var shoulder := CHEST + lean + Vector2(3.5 * arm_side, -2)
-	_arm(shoulder, grip, Vector2(-sense, 2.8))
-	if turn > 0 and recover < 0.85:
-		var length := minf(turn * arc, 3.9 if special else 2.12 if chop or rising else 1.55)
-		_trail(grip - _reach(wrist), wrist, sense * length, 1 - recover / 0.85)
-	if chop and turn > .77:
-		_breakers(look, (elapsed - contact - .03) / .15)
-	if armed:
-		_sword(grip, wrist)
-	else:
-		_fist(grip)
-	if behind:
-		_body(facing, lean)
+	var push := smoothstep(0.,contact,elapsed)*(1.-smoothstep(contact,duration(),elapsed))
+	var lean := look*(1.6*push)
+	var facing := facing_index(look)
+	var grip := _hand(facing,Art.Stride.STILL).lerp(CHEST+look*21.,push)
+	var guard := CHEST+Vector2(-side*8,8)-look*push*4.
+	_arm(CHEST+lean+Vector2(-side*3,-1),guard,Vector2(-side*3,4))
+	_fist(guard)
+	if look.y>=-.5: _body(facing,lean)
+	_arm(CHEST+lean+Vector2(side*4,-2),grip,Vector2(side*2,2.8))
+	_fist(grip)
+	if look.y<-.5: _body(facing,lean)
+	if action==SPECIAL:
+		var p := clampf(elapsed/duration(),0.,1.)
+		draw_arc(CHEST,27.,look.angle()-PI,look.angle()-PI+TAU*p,36,Color("fffa9a",sin(p*PI)),1.8)
 
 
-# 普攻时手腕的转动幅度大于肩膀，抬剑时手留在身前。战技随全身转动。
-func _reach(angle: float) -> Vector2:
-	var look := view_aim()
-	var arm_angle := angle if action == SPECIAL else lerp_angle(look.angle(), angle, 0.5)
-	var reach := 20.
-	if weapon == "tide_sword":
-		reach = 17. if action == SPECIAL else float([14., 16., 18., 15.][cut])
-	return Vector2.from_angle(arm_angle) * reach
-
-
-func _breakers(look: Vector2, t: float) -> void:
+func _breakers(edge: Vector2, t: float) -> void:
 	if t < 0. or t >= 1.:
 		return
-	var origin := Vector2(0., 5.) + look * Vector2(27., 15.)
+	var origin := Shot.FEET+edge
 	for i in 7:
 		var side := 1. if i % 2 else -1.
 		var height := 5. + i * 1.7
 		var point := origin + Vector2(side * (4. + i * 1.3) * t, -height * t * (2. - t))
 		var tint := Color("a6faff") if i % 3 else Color("fff6c1")
 		draw_line(point.round(), point.round() + Vector2(-side, 3. * (1. - t)), Color(tint, 1. - t), 1.3)
-
-
-# 沿刀尖已扫过的轨迹向后收尖。
-func _trail(center: Vector2, angle: float, span: float, opacity: float) -> void:
-	if absf(span) < 0.015:
-		return
-	var outer := PackedVector2Array()
-	var inner := PackedVector2Array()
-	var special := action == SPECIAL
-	var length := 23.0 if weapon == "tide_sword" else 19.0 if special else 3.0
-	for i in 19:
-		var progress := i / 18.0
-		var step_angle := angle - span * (1.0 - progress)
-		var ray := Vector2.from_angle(step_angle)
-		var tip := center + _reach(step_angle) + ray * length
-		outer.append(tip)
-		inner.append(tip - ray * (10 if special else 6) * progress)
-	var tint := Color("ffe27a") if special else Color("66e9ff")
-	if special and cut == 1:
-		tint = Color("fc914f")
-	elif not special and cut >= 2:
-		tint = Color("55aaff") if cut == 2 else Color("70ffd8")
-	# 每段按弧长拆成独立三角形。急转时两侧轨迹可能相交，不能把整道残光当成简单多边形。
-	for i in range(1, outer.size()):
-		var shade := Color(tint, (.18 + i * .023) * opacity)
-		_triangle(outer[i-1], outer[i], inner[i], shade)
-		_triangle(outer[i-1], inner[i], inner[i-1], shade)
-	draw_polyline(outer, Color(tint, opacity), 2.0)
-	draw_polyline(outer.slice(9), Color(1, 1, 1, opacity), 1.0)
-	if weapon == "tide_sword" and absf(span) > 0.5:
-		for i: int in [4, 10, 15]:
-			var ray := center.direction_to(outer[i])
-			var start := outer[i] + ray * (2.0 + i % 3)
-			draw_line(start, start + ray.orthogonal() * signf(span) * 3.0, Color(tint, opacity), 1.0)
-		var flash := maxf(0.0, 1.0 - absf(elapsed - contact_time()) / 0.052)
-		var tip := outer[-1]
-		draw_line(tip - Vector2(0, 7) * flash, tip + Vector2(0, 7) * flash, Color(1, 1, 1, flash), 1.5)
-		draw_line(tip - Vector2(5, 0) * flash, tip + Vector2(5, 0) * flash, Color(1, 1, 1, flash), 1.5)
-
-
-func _triangle(a: Vector2, b: Vector2, c: Vector2, ink: Color) -> void:
-	if absf((b - a).cross(c - a)) > .001:
-		draw_colored_polygon(PackedVector2Array([a, b, c]), ink)

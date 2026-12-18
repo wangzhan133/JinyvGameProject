@@ -45,6 +45,7 @@ func _initialize() -> void:
 			"tools/garden.gd","tools/garden_book.gd","tools/garden_resident.gd","tools/garden_companion.gd",
 			"tools/world/garden.gd","tools/world/garden_walk.gd","tools/pixel/garden_gate.gd","tools/harbor_actors.gd",
 			"tools/sky_light.gdshader","tools/combat/weapon_pose.gd","assets/sound/whale.wav",
+			"tools/combat/shot.gd","tools/combat/strike_area.gd","tools/combat/strike_art.gd","tools/arrow.gd",
 			"tools/combat/targeting.gd","tools/pixel/traveler.gdshader","tools/pixel/present.gdshader",
 			"assets/sound/wade_1.wav","assets/sound/wade_2.wav","assets/sound/wade_3.wav",
 			"assets/sound/puddle_1.wav","assets/sound/puddle_2.wav","assets/sound/puddle_3.wav"]:
@@ -183,6 +184,11 @@ func _check_handling() -> void:
 	_check(hero.velocity.x < 0. and hero.velocity.length() < hero.speed, "发布包起步逐步加速")
 	_check(hero.locked_enemy == target and hero.facing_vec.x > .99, "发布包后撤锁敌")
 	_check(hero._automatic and hero.weapon_pose.action == hero.weapon_pose.BASIC, "发布包近战自动起手")
+	_check(hero.strike_area.get_parent()==hero,"发布包角色带有攻击范围显示")
+	var screen: Vector2 = stage.shoulder(hero)+Vector2(116.,-21.)
+	var ray: Vector4 = stage.bow_ray(hero,screen)
+	var local: Vector2 = hero.weapon_pose.plane().basis_xform(Vector2(ray.x,ray.y)*ray.z)+Vector2.DOWN*ray.w
+	_check((stage.shoulder(hero)+local*stage.lens.zoom).distance_to(screen)<.01,"发布包弓箭反投影和准星对齐")
 	hero.external_move = Vector2.ZERO
 	_gs.equipped_weapon = original
 

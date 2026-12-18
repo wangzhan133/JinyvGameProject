@@ -31,7 +31,8 @@ static func capture(field: Node) -> Dictionary:
 		if fx.is_queued_for_deletion():
 			continue
 		if fx is Arrow:
-			effects[fx.get_instance_id()] = ["arrow", fx.position, fx.rotation]
+			var owner_id := int(fx.archer.peer_id) if is_instance_valid(fx.archer) else -1
+			effects[fx.get_instance_id()] = ["arrow",fx.position,fx.rotation,fx.origin,fx.path,owner_id if fx.show_point else -1]
 		elif fx is Bolt:
 			effects[fx.get_instance_id()] = ["bolt", fx.position, fx.skill_id]
 		elif fx is Telegraph:
@@ -140,6 +141,10 @@ func _create_effect(data: Array) -> Node2D:
 		_:
 			node = Arrow.new()
 			node.rotation = data[2]
+			node.dir=Vector2.from_angle(node.rotation)
+			node.origin=data[3]
+			node.path=data[4]
+			node.show_point=data[5]==Lan.local_id
 	node.position = data[1]
 	add_child(node)
 	node.set_physics_process(false)

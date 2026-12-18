@@ -308,7 +308,8 @@ func snapshot() -> Array:
 			"flood": h.flood_t, "cmd": h.pet_cmd, "fruit": h.used_fruit,
 			"dash": h._dash_cd, "skill": h._skill_cd, "ball": h._catch_cd,
 			"balls": h.inventory.available_balls(), "weapon": h.weapon_pose.weapon,
-			"attack": h._attack_cd, "aim": h.weapon_pose.aim,
+			"attack": h._attack_cd, "aim": h.weapon_pose.aim, "flight": h.weapon_pose.flight,
+			"strike": h.strike_area.snapshot(),
 			"motion": h.weapon_pose.action, "elapsed": h.weapon_pose.elapsed, "cut": h.weapon_pose.cut,
 			"pet": p.position, "moving": p.velocity, "family": p.instance.get("family_id", ""),
 			"stage": p._stage, "level": p._last_level, "health": p.hp, "max": p.max_hp,
@@ -351,7 +352,9 @@ func apply_snapshot(state: Array) -> void:
 		if data.dash > h._dash_cd and not fresh:
 			h._spawn_afterimage()
 		if h.inventory.equipped_weapon == data.weapon:
+			h.weapon_pose.flight=data.flight
 			h.weapon_pose.pose_at(data.motion, data.aim, data.elapsed, data.get("cut", 0))
+			h.strike_area.replay(data.strike)
 		# 客机刚换装时可能收到旧快照。保留本地新上限，只同步房主计算的生命比例。
 		if id != Lan.local_id:
 			h.hp = data.hp
