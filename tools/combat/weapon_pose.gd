@@ -15,6 +15,7 @@ const WORLD_CHEST := Art.Traveler.WORLD_OFFSET + CHEST * Art.Traveler.WORLD_SCAL
 const LANCE_SHOTS := [[0, 8, 2], [8, 8, 1], [16, 7, 1], [23, 8, 2], [31, 14, 8], [45, 11, 5]]
 const LANCE_LINK := [4, 3, 3, 4] # 连按下一击时只演出这部分，其余帧留给松键收招。
 const LANCE_FPS := 10.
+const SHAFT_REACH := 40. # 实体枪杆沿用原握距，向前的枪芒补足攻击距离。
 const INK := Color("16151f")
 const CLOTH := Color("363533")
 const GOLD := Color("eda647")
@@ -329,7 +330,8 @@ func _lance() -> void:
 	var height := lerpf(-13.,-58.,far_side)
 	var draw_tip := Vector2(0,height)+edge
 	var source := Vector2(0,-36.)
-	var at := source.lerp(draw_tip,Targeting.LANCE_REACH/reach)
+	var shaft := minf(1.,SHAFT_REACH/reach)
+	var at := source.lerp(draw_tip,shaft)
 	var tip := idle.lerp(at,thrust)
 	var axis := hold.direction_to(tip)
 	var front := hold+axis*minf(18.,hold.distance_to(tip)*.43)
@@ -344,7 +346,7 @@ func _lance() -> void:
 	if after>=-lead and after<.15:
 		var strength := lunge*(1.-smoothstep(.024,.15,after))
 		var width := Targeting.half_width(special)
-		var extent := .48+.52*lunge
+		var extent := lerpf(shaft,1.,lunge)
 		for flank: float in [-1.,1.]:
 			var tips := PackedVector2Array()
 			var inner := PackedVector2Array()
@@ -357,13 +359,14 @@ func _lance() -> void:
 				tips.append(p+lateral*off)
 				inner.append(p+lateral*off*(.49 if special else .63))
 			ArtStroke.wake(self,tips,inner,accent,strength*(.93 if special or flank==cross_side else .51))
-		if special:
-			var begin := source.lerp(draw_tip,.44)
-			var far := source.lerp(draw_tip,extent)
-			draw_line(begin,far,Color(accent,.36*strength),5.)
-			draw_line(begin,far,Color("fff8ce",strength),1.7)
-			for s in [-1.,1.]:
-				draw_line(far,far-(draw_tip-source)*.145+lateral*width*.66*s,Color(accent,strength),1.9)
+		# 从实际枪尖送出枪芒，命中时光尖与地面判定带在同一世界距离。
+		var far := source.lerp(draw_tip,extent)
+		var barb := minf(12./reach,extent-shaft)
+		draw_line(tip,far,Color(accent,.36*strength),5. if special else 3.5)
+		draw_line(tip,far,Color("fff8ce" if special else "d9ffff",strength),1.7 if special else 1.2)
+		for s in [-1.,1.]:
+			draw_line(far,far-(draw_tip-source)*barb+lateral*width*(.66 if special else .32)*s*lunge,
+				Color(accent,strength),1.9 if special else 1.4)
 	_arm(shoulder,front,Vector2(-side*2.,3.3))
 	ArtStroke.spear(self,rear,front,tip,special,flash,elapsed*15.)
 	_fist(rear)

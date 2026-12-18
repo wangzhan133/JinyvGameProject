@@ -5,9 +5,9 @@ const SWITCH_MARGIN := 12.0
 const SWORD_REACH := 36.
 const SWORD_HALF_ANGLE := 68.*PI/180.
 const SPIN_RADIUS := 34.
-const LANCE_REACH := 40.
+const LANCE_REACH := 80.
 const LANCE_WIDTH := 14. # 半宽
-const PIERCE_REACH := 68.
+const PIERCE_REACH := 136.
 const PIERCE_WIDTH := 9.
 
 

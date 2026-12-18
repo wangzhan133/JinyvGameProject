@@ -189,15 +189,11 @@ func _movie() -> bool:
 	var feet := Vector2i(960, 920)
 	_backdrop(MOVIE, feet, 348)
 	_header(MOVIE.x, 124, "")
-	var cell := _pair(manifest.cell)
-	var pivot := _pair(manifest.feet)
 	var direction: int = manifest.columns.find("E")
 	var actor := Sprite2D.new()
 	actor.centered = false
 	actor.region_enabled = true
 	actor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	actor.scale = Vector2.ONE * 7
-	actor.position = feet - pivot * 7
 	view.add_child(actor)
 	var previous := ""
 	for scene in REEL:
@@ -206,11 +202,17 @@ func _movie() -> bool:
 		var names: Array = scene[2]
 		for i in names.size():
 			var name := "%s/%s.png" % [scene[0], names[i]]
-			var durations: Array = manifest.sheets.get(name, {}).get("durations_ms", [])
+			var sheet_info: Dictionary = manifest.sheets.get(name,{})
+			var durations: Array = sheet_info.get("durations_ms", [])
+			var cell := _pair(sheet_info.get("cell",manifest.cell))
 			if durations.is_empty() or direction < 0:
 				printerr("动作索引不完整：", name)
 				return false
 			if name != previous:
+				var pivot := _pair(sheet_info.get("feet",manifest.feet))
+				var zoom := mini(7,(MOVIE.x-feet.x)/(cell.x-pivot.x))
+				actor.scale = Vector2.ONE*zoom
+				actor.position = feet-pivot*zoom
 				var sheet := _read(name)
 				if not sheet or sheet.get_size() != cell * Vector2i(manifest.columns.size(), durations.size()):
 					printerr("动作图集尺寸错误：", name)

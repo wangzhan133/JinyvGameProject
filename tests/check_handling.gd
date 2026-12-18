@@ -159,7 +159,7 @@ func _auto() -> void:
 	for w in ["tide_sword","twin_lance"]:
 		gear.equipped_weapon = w
 		hero._attack_cd = 0.
-		var limit := 50. if w == "tide_sword" else 54.
+		var limit := (36. if w == "tide_sword" else 80.) + float(a.hit_radius)
 		a.position = hero.position + Vector2(limit+.1,0)
 		hero._physics_process(DT)
 		_check(pose.action == pose.IDLE,"范围外不空挥 "+w)

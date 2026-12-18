@@ -88,6 +88,8 @@ func _pump() -> void:
 
 
 func _boundaries() -> void:
+	_check(Targeting.reach("twin_lance",false)==80. and Targeting.half_width(false)==14.,"普攻长 80，宽 28")
+	_check(Targeting.reach("twin_lance",true)==136. and Targeting.half_width(true)==9.,"破晓长 136，宽 18")
 	for w in ["tide_sword","twin_lance"]:
 		for special in [true,false]:
 			var shape := Targeting.outline(w,special)
@@ -372,10 +374,10 @@ func _contact_checks() -> void:
 			[Vector2(-11,0),Vector2(38.4,0),Vector2(5,28)]],
 		["tide_sword",true,[Vector2(-34.2,0),Vector2(0,-35.4),Vector2(16,16)],
 			[Vector2(36.4,0),Vector2(0,36.4),Vector2(-27,28)]],
-		["twin_lance",false,[Vector2(25,15),Vector2(41.6,0),Vector2(17,-14)],
-			[Vector2(-6,0),Vector2(42.5,0),Vector2(20,16.4),Vector2(41.8,15.6)]],
-		["twin_lance",true,[Vector2(69.5,0),Vector2(38,10),Vector2(24,-8)],
-			[Vector2(-8,0),Vector2(70.1,0),Vector2(21,-11.4),Vector2(69.7,10.7)]]
+		["twin_lance",false,[Vector2(25,15),Vector2(60,0),Vector2(81.6,0),Vector2(78,-14)],
+			[Vector2(-6,0),Vector2(82.5,0),Vector2(72,16.4),Vector2(81.8,15.6)]],
+		["twin_lance",true,[Vector2(137.5,0),Vector2(38,10),Vector2(112,-8),Vector2(88,0)],
+			[Vector2(-8,0),Vector2(138.1,0),Vector2(122,-11.4),Vector2(137.7,10.7)]]
 	]
 	for sample in data:
 		gs.equipped_weapon=sample[0]

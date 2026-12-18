@@ -79,6 +79,7 @@ func _wait(label: String, test: Callable) -> void:
 
 
 const FAR := Vector2(-26624, 41216)
+const WAITING_TARGET := FAR+Vector2(120,0) # 标记完成前，先留在长枪普攻范围外。
 const COAST := Vector2(-3072,5568)
 
 
@@ -119,7 +120,7 @@ func _host() -> void:
 			target = m
 	_check(target!=null and other!=null and target!=other,"两端均有独立生成的精灵")
 	if not (target and other): return
-	other.position = FAR+Vector2(90,0)
+	other.position = WAITING_TARGET
 	target.position = east.position+Vector2(76,0)
 	target.hp = 1
 	var before: float = other.hp
@@ -138,7 +139,7 @@ func _host() -> void:
 	await _wait("客机按键触发箭雨",func(): return west.weapon_pose.action==2 and west.weapon_pose.aim==Vector2.LEFT)
 	await _wait("房主只生成五支箭",func(): return lan.members(room.scene,"wave_effects").filter(func(n): return n.get("archer")==west).size()==5)
 	_check(lan.members(current_scene,"wave_effects").is_empty(),"主城没有野外投射物")
-	other.position = FAR+Vector2(20,0)
+	other.position = FAR+Vector2(75,0)
 	other.hp = 15
 	await _wait("远处的客机触发自动攻击并保护标记",func(): return north.locked_enemy==other and other.hp==1)
 	_check(north.facing_vec.x>.99,"远方精灵朝向正确")
@@ -183,7 +184,7 @@ func _guest() -> void:
 	await _wait("首屏后继续收到完整快照",func(): return lan._last_snapshot>first)
 	await _report("到达")
 	if role=="north":
-		var point := FAR+Vector2(90,0)
+		var point := WAITING_TARGET
 		await _wait("远端目标存在",func(): return get_nodes_in_group("monsters").any(func(m): return m.position.distance_to(point)<2.))
 		lan.send_action("mark",point)
 		await _wait("标记传回",func(): return gs.marked_monster!=null)

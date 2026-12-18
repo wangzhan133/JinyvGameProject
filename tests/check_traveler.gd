@@ -106,7 +106,7 @@ func _lance() -> void:
 		enemy.hp = 1500.
 		enemy.max_hp = 1500.
 		enemy.family_id = "emberfox"
-	victim.position = player.position + Vector2(30,0)
+	victim.position = player.position + Vector2(64,0)
 	behind.position = player.position - Vector2(30,0)
 	player.update_bearing(0.)
 	for i in 8:
@@ -129,10 +129,12 @@ func _lance() -> void:
 		_check(pose.can_link(), "命中后可跳过收招 %d" % i)
 		player._advance_attack(pose.duration())
 		_check(victim.hp == after and player.anim.visible, "长枪收势 %d" % i)
-	victim.position = player.position + Vector2(60,0)
+	victim.position = player.position + Vector2(122,0)
+	var before_quick: float = victim.hp
 	player._use_skill(Vector2.RIGHT)
 	_check(pose.cut == 1 and pose.lance_shot()[1] == 11, "连段后接速击")
 	player._advance_attack(1.)
+	_check(victim.hp < before_quick and behind.hp == 1500., "速击破晓也能击中远处目标")
 	var before: float = victim.hp
 	player._use_skill(Vector2.RIGHT)
 	_check(pose.cut == 0 and pose.lance_shot()[1] == 14, "独立战技保留蓄力")

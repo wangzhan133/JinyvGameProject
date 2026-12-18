@@ -7,6 +7,9 @@ const Stride := Art.Stride
 const OUT := "res://build/WhaleRealm-Pixel/traveler"
 const CELL := Vector2i(256, 256)
 const ANCHOR := Vector2i(128, 156)
+# 破晓的枪芒可到 136 单位，向北还需容纳肩线高度，单独扩展这两张动作表。
+const PIERCE_CELL := Vector2i(304, 352)
+const PIERCE_ANCHOR := Vector2i(152, 216)
 const CROP := Rect2i(56, 52, 144, 128)
 const EQUIPMENT := ["twin_lance", "none", "wood_bow", "tide_sword"]
 const ROWS := 16
@@ -77,7 +80,6 @@ func _prepare() -> void:
 	root.add_child(view)
 	for i in 8 * ROWS:
 		var pivot := Node2D.new()
-		pivot.position = Vector2(Vector2i(i % 8, i / 8) * CELL + ANCHOR) - Vector2(0, 8)
 		var sprite := Sprite2D.new()
 		sprite.position = Vector2(Art.Traveler.SIZE) * .5 - Art.Traveler.ORIGIN
 		pivot.add_child(sprite)
@@ -92,6 +94,10 @@ func _render(item: String, name: String, action := 0, cut := 0) -> void:
 	var count := phases.size() if body else 14 if action == Pose.SPECIAL else 12
 	if item == "twin_lance" and not body:
 		count = Pose.LANCE_SHOTS[4 + cut if action == Pose.SPECIAL else cut][1]
+	var long_thrust: bool = item == "twin_lance" and action == Pose.SPECIAL
+	var cell := PIERCE_CELL if long_thrust else CELL
+	var anchor := PIERCE_ANCHOR if long_thrust else ANCHOR
+	view.size = cell * Vector2i(8,14 if long_thrust else ROWS)
 	var durations := []
 	var contact := -1.
 	for i in samples.size():
@@ -101,6 +107,7 @@ func _render(item: String, name: String, action := 0, cut := 0) -> void:
 		sample.visible = f < count
 		if f >= count:
 			continue
+		sample.position = Vector2(Vector2i(dir,f)*cell+anchor)-Vector2(0,8)
 		var sprite := sample.get_child(0) as Sprite2D
 		var pose := sample.get_child(1) as Node2D
 		var phase: int = phases[f] if body else Stride.STILL
@@ -122,10 +129,13 @@ func _render(item: String, name: String, action := 0, cut := 0) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var full := view.get_texture().get_image()
-	var strip := full.get_region(Rect2i(Vector2i.ZERO, CELL * Vector2i(8, count)))
+	var strip := full.get_region(Rect2i(Vector2i.ZERO, cell * Vector2i(8, count)))
 	var path := item + "/" + name + ".png"
 	_save(strip, path)
 	var info := {"durations_ms": durations, "loop": name in Stride.LOOP}
+	if long_thrust:
+		info["cell"]=[cell.x,cell.y]
+		info["feet"]=[anchor.x,anchor.y]
 	if contact >= 0.:
 		info["contact_ms"] = roundi(contact * 1000.)
 	if item == "twin_lance" and action == Pose.BASIC:
@@ -133,9 +143,9 @@ func _render(item: String, name: String, action := 0, cut := 0) -> void:
 	clips[path] = info
 	for f in count:
 		for dir in 8:
-			var tile := strip.get_region(Rect2i(Vector2i(dir, f) * CELL, CELL))
+			var tile := strip.get_region(Rect2i(Vector2i(dir,f)*cell,cell))
 			var used := tile.get_used_rect()
-			if not used.has_area() or not Rect2i(Vector2i.ONE, CELL - Vector2i(2, 2)).encloses(used):
+			if not used.has_area() or not Rect2i(Vector2i.ONE, cell - Vector2i(2, 2)).encloses(used):
 				printerr("画格为空或越界 ", path, " ", dir, "/", f, " ", used)
 				failed = true
 			if name == "idle" and f == 0:
