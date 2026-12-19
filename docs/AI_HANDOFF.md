@@ -1,6 +1,6 @@
 # 鲸域 · AI 开发交接
 
-**接手分支为 [`develop`](https://github.com/wangzhan133/JinyvGameProject/tree/develop)。** 精灵回合对战已在此分支接入，运行时以当前工作树为准。前一版已验证的游戏代码为 [`412bd01`](https://github.com/wangzhan133/JinyvGameProject/commit/412bd01e15a6ea146f747587f89b363cdd0cb1f3)，包含长枪距离翻倍和旅人重绘。交接时 `main` 停在 `f567ad3`。后续如有更新，以最新分支、实际代码和测试为准，保留新提交。
+**先核对版本，再继续开发。** 截至 2026-12-19，本地 `develop` 含精灵回合对战 `b694fe2`。[远端 develop](https://github.com/wangzhan133/JinyvGameProject/tree/develop) 停在光影更新 `4f2391b`，远端 `main` 为 `4bf440e`。两条进度分别基于 `ca471ae`。要同时取得两者，请先读 [精灵对战版交接与恢复步骤](AI_HANDOFF_DUEL.md)。后续以实际提交、代码和测试为准。
 
 > 给接手的 AI　先核对工作树和分支，读完下方的试玩路线，再按用户最新任务选模块。用户希望保留古风像素风格，转动镜头时建筑各面和人物朝向都自然，移动攻击时身体与装备完整。另有协作者负责画质，改动共用渲染文件前先看差异，保留对方的工作。
 
@@ -51,6 +51,8 @@ godot --path .
 ## 4. 修改前要知道的约定
 
 ### 精灵回合对战
+
+[专项交接](AI_HANDOFF_DUEL.md) 包含源码包和增量包的使用方法、七族专属技、存档字段和回归步骤。
 
 - 在 `tools/port_guide.gd` 打开独立面板。新玩法在 [tools/duel](../tools/duel/) 内。`book.gd` 读取 [duel_skills.json](../data/duel_skills.json)，区分四格普通招式与满怒专属技。`battle.gd` 统一校验和结算回合，`contest.gd` 管理选招顺序、撤回、换边与奖励。
 - 不改变原有野外、伙伴和演武场的技能表。精灵可选字段 `duel.learned` 和 `duel.slots` 跟随个体保存。沿用版本 8，旧档缺字段时自动补齐。局域网房间内暂不开放此模式。
