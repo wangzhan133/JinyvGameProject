@@ -1,0 +1,57 @@
+{
+  "shared": [
+    {"id":"swift", "name":"疾袭", "level":1, "element":"", "power":85, "effect":"first", "cd":0},
+    {"id":"guard", "name":"铁衣撞", "level":1, "element":"", "power":75, "effect":"guard", "cd":2},
+    {"id":"pulse", "name":"聚气击", "level":1, "element":"", "power":92, "effect":"charge", "cd":1},
+    {"id":"leech", "name":"汲生", "level":9, "element":"", "power":103, "effect":"drain", "cd":2},
+    {"id":"sweep", "name":"扫千军", "level":12, "element":"own", "power":84, "effect":"hit", "all":true, "cd":1},
+    {"id":"pursue", "name":"乘胜追击", "level":24, "element":"own", "power":128, "effect":"execute", "cd":2},
+    {"id":"bud", "name":"回春藤", "material":"dewfruit", "cost":1, "element":"grass", "power":96, "effect":"bloom", "cd":2},
+    {"id":"pearl", "name":"凝珠潮汐", "material":"jelly", "cost":1, "element":"water", "power":80, "effect":"mark", "all":true, "cd":2},
+    {"id":"shell", "name":"甲片突刺", "material":"sandcrab", "cost":1, "element":"rock", "power":125, "effect":"pierce", "cd":1}
+  ],
+  "families": {
+    "watercat": [
+      {"id":"watercat_jet", "name":"水弹", "level":1, "power":108, "effect":"hit", "cd":0},
+      {"id":"watercat_eddy", "name":"漩涡爪", "level":6, "power":104, "effect":"mark", "cd":1},
+      {"id":"watercat_mist", "name":"雾隐流光", "level":18, "power":128, "effect":"first", "cd":2},
+      {"id":"watercat_moon", "name":"沧海映月", "special":true, "power":178, "effect":"drain", "all":true}
+    ],
+    "emberfox": [
+      {"id":"emberfox_claw", "name":"焰爪", "level":1, "power":110, "effect":"hit", "cd":0},
+      {"id":"emberfox_fang", "name":"火牙", "level":6, "power":113, "effect":"execute", "cd":1},
+      {"id":"emberfox_dance", "name":"流火乱舞", "level":18, "power":107, "effect":"hit", "all":true, "cd":2},
+      {"id":"emberfox_tail", "name":"九尾焚心", "special":true, "power":210, "effect":"execute"}
+    ],
+    "grass": [
+      {"id":"grass_seed", "name":"种子弹", "level":1, "power":105, "effect":"hit", "cd":0},
+      {"id":"grass_leaf", "name":"飞叶刃", "level":6, "power":112, "effect":"first", "cd":1},
+      {"id":"grass_flower", "name":"百花缠", "level":18, "power":125, "effect":"drain", "cd":1},
+      {"id":"grass_spring", "name":"万木逢春", "special":true, "power":185, "effect":"bloom"}
+    ],
+    "rock": [
+      {"id":"rock_horn", "name":"岩角击", "level":1, "power":108, "effect":"hit", "cd":0},
+      {"id":"rock_quake", "name":"震山崩", "level":6, "power":120, "effect":"pierce", "cd":1},
+      {"id":"rock_rampart", "name":"石垒冲锋", "level":18, "power":106, "effect":"wall", "cd":2},
+      {"id":"rock_peak", "name":"千峰镇岳", "special":true, "power":192, "effect":"wall"}
+    ],
+    "treant": [
+      {"id":"treant_spike", "name":"地刺", "level":1, "power":108, "effect":"hit", "cd":0},
+      {"id":"treant_root", "name":"盘根刺", "level":6, "power":105, "effect":"drain", "cd":1},
+      {"id":"treant_branch", "name":"青枝破阵", "level":18, "power":134, "effect":"mark", "cd":2},
+      {"id":"treant_forest", "name":"森罗万象", "special":true, "power":165, "effect":"mark", "all":true}
+    ],
+    "jelly": [
+      {"id":"jelly_light", "name":"微光泡", "level":1, "power":105, "effect":"hit", "cd":0},
+      {"id":"jelly_dew", "name":"甘霖", "level":6, "power":89, "effect":"bloom", "cd":1},
+      {"id":"jelly_mirror", "name":"镜潮", "level":18, "power":110, "effect":"charge", "cd":1},
+      {"id":"jelly_whale", "name":"鲸灯引潮", "special":true, "power":156, "effect":"tide", "all":true}
+    ],
+    "sandcrab": [
+      {"id":"sandcrab_clamp", "name":"钳击", "level":1, "power":109, "effect":"hit", "cd":0},
+      {"id":"sandcrab_burrow", "name":"潜沙伏击", "level":6, "power":112, "effect":"guard", "cd":2},
+      {"id":"sandcrab_split", "name":"裂甲双钳", "level":18, "power":136, "effect":"pierce", "cd":1},
+      {"id":"sandcrab_dune", "name":"断岳金钳", "special":true, "power":225, "effect":"pierce"}
+    ]
+  }
+}

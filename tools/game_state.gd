@@ -184,22 +184,24 @@ func dex_count() -> int:
 	return count
 
 
-func _gain_exp(amount: int) -> String:
-	if pet_inst.is_empty() or amount <= 0:
+func _gain_exp(amount: int, recipient: Dictionary = {}) -> String:
+	# 回合战的两名队员可分别成长，不切换当前野外跟随者。
+	var pet := pet_inst if recipient.is_empty() else recipient
+	if pet.is_empty() or amount <= 0:
 		return ""
-	var old_level := int(pet_inst["level"])
-	var old_form := str(pet_inst["form_id"])
-	pet_inst["exp"] = int(pet_inst.get("exp", 0)) + amount
-	while int(pet_inst["exp"]) >= exp_need():
-		pet_inst["exp"] -= exp_need()
-		pet_inst["level"] += 1
-	if old_level == int(pet_inst["level"]):
+	var old_level := int(pet["level"])
+	var old_form := str(pet["form_id"])
+	pet["exp"] = int(pet.get("exp", 0)) + amount
+	while int(pet["exp"]) >= exp_need(pet):
+		pet["exp"] -= exp_need(pet)
+		pet["level"] += 1
+	if old_level == int(pet["level"]):
 		return ""
-	PetData.refresh_growth(pet_inst)
-	if int(pet_inst.level) >= 12:
+	PetData.refresh_growth(pet)
+	if int(pet.level) >= 12:
 		hunts_unlocked = true
-	var action := "进化为 " if old_form != pet_inst["form_id"] else ""
-	return "%s%s Lv.%d" % [action, pet_inst["form_name"], pet_inst["level"]]
+	var action := "进化为 " if old_form != pet["form_id"] else ""
+	return "%s%s Lv.%d" % [action, pet["form_name"], pet["level"]]
 
 
 func add_exp(amount: int) -> void:

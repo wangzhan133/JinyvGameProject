@@ -156,6 +156,17 @@ func _battle() -> void:
 	_play("breakers", 0.42, offset)
 
 
+# 皇城中的独立回合赛不改变旷野警戒，也不触发野外奖励。
+func duel(active: bool, won := false) -> void:
+	if _zone!="city": return
+	if active:
+		_battle()
+	elif won:
+		_play("triumph",.45)
+	elif _song=="breakers":
+		_resume()
+
+
 func _on_field_reward(objective_complete: bool) -> void:
 	var scene := get_tree().current_scene
 	if not scene or scene.scene_file_path != "res://scenes/wild.tscn":

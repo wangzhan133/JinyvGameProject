@@ -7,6 +7,7 @@ const Landscape := preload("res://tools/sky_landscape.gd")
 const UI := preload("res://tools/harbor_ui.gd")
 const Rules := preload("res://tools/combat/trial_rules.gd")
 const Art := preload("res://tools/tide_art.gd")
+const Duel := preload("res://tools/duel/hall.gd")
 const DESTINATIONS := [
 	["wild", "出城 · 旷野", "望潮桥南通往旷野", "河流 · 灯水母  沙滩 · 沙蟹"],
 	["notice", "告示坊", "探索与追猎规则"],
@@ -51,6 +52,7 @@ func open(page: String, from_guide := false, notice := "") -> void:
 		"arena":
 			name_text = "涨潮竞技场"
 			_trial()
+			UI.button(_items,Rect2(127,11,90,25),"精灵对战",_duel,true,11)
 		"smith", "charms":
 			name_text = "铁砧铺"
 			UI.button(_items, Rect2(92, 11, 82, 25), "潮鳞甲", open.bind("smith", from_guide), page == "smith", 11)
@@ -110,19 +112,26 @@ func _destinations() -> void:
 	sky.disabled = Lan.active
 	if Lan.active:
 		sky.text = "房主授时"
-	var arena := UI.button(_items, Rect2(16, 49, 186, 184), "", open.bind("arena", true), true)
+	var arena := UI.button(_items, Rect2(16, 49, 186, 99), "", open.bind("arena", true), true)
 	var art := TextureRect.new()
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	art.texture = Art.whale()
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.position = Vector2(12, 8)
-	art.size = Vector2(162, 90)
+	art.position = Vector2(6, 10)
+	art.size = Vector2(81, 77)
 	arena.add_child(art)
-	UI.label(arena, Rect2(3, 98, 180, 24), "涨潮竞技场", 16, UI.SEA, HORIZONTAL_ALIGNMENT_CENTER)
-	UI.label(arena, Rect2(3, 127, 180, 19), "五波挑战 · 潮汐鲸影", 11, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	UI.label(arena, Rect2(3, 150, 180, 19), "按 1 选择难度", 10, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(arena,Rect2(86,13,96,23),"涨潮竞技场",14,UI.SEA,HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(arena,Rect2(85,39,98,20),"五波挑战",11,UI.TEXT,HORIZONTAL_ALIGNMENT_CENTER)
+	UI.label(arena,Rect2(82,62,103,20),"按 1 选择难度",10,UI.GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	var duel := UI.button(_items,Rect2(16,156,186,77),"",_duel,true)
+	duel.name = "DuelEntry"
+	duel.disabled = Lan.active
+	UI.icon(duel,Rect2(8,18,41,41),Art.portrait("emberfox"))
+	UI.label(duel,Rect2(55,7,124,23),"精灵对战",15,UI.GOLD)
+	UI.label(duel,Rect2(55,30,125,19),"1v1  ·  2v2 回合制",11,UI.TEXT)
+	UI.label(duel,Rect2(55,49,124,18),"离房后开放" if Lan.active else "按 2 进入选阵",10,UI.SEA)
 	for i in DESTINATIONS.size():
 		var data: Array = DESTINATIONS[i]
 		var at := Vector2(213 + (i % 2) * 179, 49 + floori(i / 2.0) * 64)
@@ -191,6 +200,20 @@ func _rest(index: int) -> void:
 	GameState.sky.local_minutes = GameState.sky.next_hour(Clock.HOURS[index])
 	_close()
 	GameState.save()
+
+
+func _duel() -> void:
+	if Lan.active or not _panel.visible: return
+	var page := _page
+	var parent := _from_guide
+	_close()
+	var hall := Duel.new()
+	hall.name = "DuelHall"
+	get_parent().add_child(hall)
+	hall.closed.connect(open.bind(page,parent))
+	if not hall.open():
+		hall.queue_free()
+		open(page,parent)
 
 
 func _visit(action: String) -> void:
@@ -375,6 +398,9 @@ func _input(event: InputEvent) -> void:
 		if k >= KEY_1 and k <= KEY_4 and _page == "sky":
 			get_viewport().set_input_as_handled()
 			_rest(k - KEY_1)
+		elif k == KEY_2 and _page == "guide":
+			get_viewport().set_input_as_handled()
+			_duel()
 		elif k == KEY_1 and _page == "guide":
 			get_viewport().set_input_as_handled()
 			open("arena", true)
